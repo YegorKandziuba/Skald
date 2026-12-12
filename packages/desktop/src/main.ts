@@ -15,17 +15,34 @@ app.setName(APP_NAME);
 app.setAppUserModelId('ru.kandjx.skald');
 
 // Before the rename the app kept its library and settings in %APPDATA%\Аудио-дека: move that folder over once.
-// If it cannot move (the old app is still running), use it where it is.
+// A file may be briefly held (an antivirus scan, the old app closing), so the move is tried a few times; if it
+// still cannot move, the old folder is used where it is. Every step goes to logs/migration.log.
+const migrationNotes: string[] = [];
 {
   const appData = app.getPath('appData');
   const legacy = path.join(appData, 'Аудио-дека');
   const current = path.join(appData, APP_NAME);
-  if (existsSync(path.join(legacy, 'config.json')) && !existsSync(path.join(current, 'config.json'))) {
-    try {
-      if (existsSync(current)) rmSync(current, { recursive: true, force: true });
-      renameSync(legacy, current);
-    } catch {
+  const legacyLibrary = existsSync(path.join(legacy, 'config.json'));
+  const currentLibrary = existsSync(path.join(current, 'config.json'));
+  if (legacyLibrary) {
+    migrationNotes.push(`старая папка «${legacy}» — библиотека есть; новая «${current}» — ${currentLibrary ? 'библиотека тоже есть, переезд не нужен' : 'библиотеки нет'}`);
+  }
+  if (legacyLibrary && !currentLibrary) {
+    let moved = false;
+    for (let attempt = 1; attempt <= 5 && !moved; attempt++) {
+      try {
+        if (existsSync(current)) rmSync(current, { recursive: true, force: true });
+        renameSync(legacy, current);
+        moved = true;
+        migrationNotes.push(`папка перенесена (попытка ${attempt})`);
+      } catch (err) {
+        migrationNotes.push(`попытка ${attempt} не удалась: ${(err as NodeJS.ErrnoException).code ?? ''} ${(err as Error).message}`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+      }
+    }
+    if (!moved) {
       app.setPath('userData', legacy);
+      migrationNotes.push(`перенести не удалось — программа работает со старой папкой на месте`);
     }
   }
 }
@@ -43,6 +60,9 @@ const windowStateFile = path.join(userData, 'window.json');
 const logDir = path.join(userData, 'logs');
 mkdirSync(logDir, { recursive: true });
 const logFile = path.join(logDir, `skald-${new Date().toISOString().slice(0, 10)}.log`);
+if (migrationNotes.length) {
+  try { appendFileSync(path.join(logDir, 'migration.log'), migrationNotes.map((n) => `${new Date().toISOString()} ${n}\n`).join('')); } catch { /* not critical */ }
+}
 // Logs from before the rename (audio-deck-…) age out with the rest.
 for (const f of readdirSync(logDir).filter((x) => /^(?:skald|audio-deck)-\d{4}-\d{2}-\d{2}\.log$/.test(x)).sort((a, b) => a.slice(-14).localeCompare(b.slice(-14))).slice(0, -14)) rmSync(path.join(logDir, f), { force: true });
 for (const level of ['log', 'info', 'warn', 'error'] as const) {
