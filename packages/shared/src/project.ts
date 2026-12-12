@@ -3,7 +3,7 @@ export const PROJECT = {
   name: 'Skald',
   title: 'Skald: Foundry Audio Deck',
   /** GitHub "owner/name" of the repository. */
-  repo: 'KandJX/skald',
+  repo: 'YegorKandziuba/skald',
 } as const;
 
 export const REPO_URL = `https://github.com/${PROJECT.repo}`;

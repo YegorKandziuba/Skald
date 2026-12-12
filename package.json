@@ -35,12 +35,12 @@
     "electron-winstaller": false
   },
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/KandJX/skald",
+  "homepage": "https://github.com/YegorKandziuba/skald",
   "bugs": {
-    "url": "https://github.com/KandJX/skald/issues"
+    "url": "https://github.com/YegorKandziuba/skald/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KandJX/skald.git"
+    "url": "git+https://github.com/YegorKandziuba/skald.git"
   }
 }

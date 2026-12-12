@@ -32,10 +32,10 @@
 
 Нужны **Windows 10/11** и **Foundry VTT v14**.
 
-1. **Программа.** Скачайте `Skald-Setup-<версия>.exe` со страницы [Releases](https://github.com/KandJX/skald/releases/latest) и установите. Установщик не подписан, поэтому Windows может показать окно «Система Windows защитила ваш компьютер»: нажмите «Подробнее» → «Выполнить в любом случае».
+1. **Программа.** Скачайте `Skald-Setup-<версия>.exe` со страницы [Releases](https://github.com/YegorKandziuba/skald/releases/latest) и установите. Установщик не подписан, поэтому Windows может показать окно «Система Windows защитила ваш компьютер»: нажмите «Подробнее» → «Выполнить в любом случае».
 2. **Модуль.** В Foundry откройте «Дополнения» → «Установить модуль» и вставьте в поле «Адрес манифеста»:
    ```
-   https://github.com/KandJX/skald/releases/latest/download/module.json
+   https://github.com/YegorKandziuba/skald/releases/latest/download/module.json
    ```
 3. Включите модуль **Skald: Foundry Audio Deck** в мире («Управление модулями»).
 4. Запустите Skald. Мастер первого запуска спросит, где ваша музыка и где работает Foundry. Папку Data Foundry на этом компьютере он найдёт сам.
@@ -95,6 +95,6 @@ Skald — независимый проект, не связанный с Foundr
 
 Skald is a sound desk for Foundry VTT v14 game masters. A Windows app scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks, ambience layers, sound effects and pads. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
 
-**Install:** get `Skald-Setup-<version>.exe` from [Releases](https://github.com/KandJX/skald/releases/latest). In Foundry, install the module with the manifest URL `https://github.com/KandJX/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
+**Install:** get `Skald-Setup-<version>.exe` from [Releases](https://github.com/YegorKandziuba/skald/releases/latest). In Foundry, install the module with the manifest URL `https://github.com/YegorKandziuba/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
 
 The interface is in Russian for now; an English translation and support for community translations are planned.
