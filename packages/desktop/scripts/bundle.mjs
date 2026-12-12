@@ -1,8 +1,9 @@
 // Stages the desktop app for Electron: bundles main + server and preload with esbuild, copies the built
-// web console, migrations, icon, better-sqlite3 (native, kept outside asar) and ffmpeg.exe.
+// web console, migrations, icon, better-sqlite3 (native, kept outside asar) and ffmpeg — both for the system
+// it runs on (Windows or Linux): the native pieces are built per system, so each system builds its own app.
 // Usage: node scripts/bundle.mjs   (then electron stage/app, or electron-builder)
 import { build } from 'esbuild';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,13 +30,17 @@ cpSync(path.join(pkgDir, 'build/icon.png'), path.join(appDir, 'assets/icon.png')
 
 // 2. better-sqlite3 is a native module: it stays a real folder (unpacked from asar) and is imported by path.
 const sqliteDir = path.dirname(require.resolve('better-sqlite3/package.json'));
-for (const part of ['package.json', 'lib', 'prebuilds/win32-x64.node']) {
+const prebuild = `prebuilds/${process.platform}-${process.arch}.node`;
+if (!existsSync(path.join(sqliteDir, prebuild))) throw new Error(`better-sqlite3: нет готовой сборки для ${process.platform}-${process.arch}`);
+for (const part of ['package.json', 'lib', prebuild]) {
   cpSync(path.join(sqliteDir, part), path.join(appDir, 'native/better-sqlite3', part), { recursive: true });
 }
 const sqliteImport = './native/better-sqlite3/lib/index.js';
 
-// 3. ffmpeg.exe from ffmpeg-static.
-cpSync(require('ffmpeg-static'), path.join(stage, 'resources/ffmpeg.exe'));
+// 3. ffmpeg from ffmpeg-static (it downloads the binary of the system npm install ran on).
+const ffmpegName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+cpSync(require('ffmpeg-static'), path.join(stage, 'resources', ffmpegName));
+if (process.platform !== 'win32') chmodSync(path.join(stage, 'resources', ffmpegName), 0o755);
 
 // 4. Bundle main (with the whole server) as ESM and the preload as CommonJS.
 const redirectSqlite = {
@@ -74,6 +79,9 @@ writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
   version,
   description: 'Skald: Foundry Audio Deck',
   author: 'KandJX',
+  homepage: 'https://github.com/YegorKandziuba/skald',
+  // Linux: Electron names its windows after this (app_id / WM_CLASS), so the panel links them to skald.desktop.
+  desktopName: 'skald.desktop',
   main: 'main.mjs',
 }, null, 2));
 

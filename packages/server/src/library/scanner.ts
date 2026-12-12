@@ -12,6 +12,7 @@ import type { Db } from '../db/index.ts';
 import { settings, tracks } from '../db/schema.ts';
 import { computePeaks, transcodeNormalized } from '../media/ffmpeg.ts';
 import { JobQueue } from '../media/queue.ts';
+import { caseInsensitiveFs, pathKey } from './paths.ts';
 import type { Hub } from '../ws/hub.ts';
 import type { LibraryRepo } from './repo.ts';
 
@@ -19,13 +20,13 @@ const AUDIO = new Set<string>(AUDIO_EXTENSIONS);
 const COVER_NAMES = ['cover', 'folder', 'front', 'album'];
 
 /** Id of a newly found track. A track keeps its id when its file is later renamed or moved (see #findMoved). */
-export const trackIdFor = (absPath: string) => createHash('sha1').update(path.resolve(absPath).toLowerCase()).digest('hex').slice(0, 16);
+export const trackIdFor = (absPath: string) => createHash('sha1').update(pathKey(path.resolve(absPath))).digest('hex').slice(0, 16);
 
 /** Source folders that are not inside another source folder: a nested one would list its tracks twice. */
-export function effectiveRoots(dirs: string[]): string[] {
+export function effectiveRoots(dirs: string[], insensitive = caseInsensitiveFs): string[] {
   const all = [...new Set(dirs.map((d) => path.resolve(d)))];
-  const low = (p: string) => p.toLowerCase().replace(/[\\/]+$/, '');
-  return all.filter((d) => !all.some((o) => o !== d && low(d).startsWith(low(o) + path.sep)));
+  const key = (p: string) => pathKey(p, insensitive).replace(/[\\/]+$/, '');
+  return all.filter((d) => !all.some((o) => o !== d && key(d).startsWith(key(o) + path.sep)));
 }
 
 const COMMENT_MAX = 2000;
@@ -69,7 +70,7 @@ export class Scanner {
    */
   #relDir(abs: string): string {
     const roots = this.#roots;
-    const root = roots.find((d) => abs.toLowerCase().startsWith(d.toLowerCase() + path.sep));
+    const root = roots.find((d) => pathKey(abs).startsWith(pathKey(d) + path.sep));
     if (!root) return path.basename(path.dirname(abs));
     const base = roots.length === 1 ? root : path.dirname(root);
     return path.relative(base, path.dirname(abs)).split(path.sep).join('/');

@@ -30,9 +30,9 @@
 
 ## Установка
 
-Нужны **Windows 10/11** и **Foundry VTT v14**.
+Нужны **Windows 10/11** или **Linux** (бета, см. ниже) и **Foundry VTT v14**.
 
-1. **Программа.** Скачайте `Skald-Setup-<версия>.exe` со страницы [Releases](https://github.com/YegorKandziuba/skald/releases/latest) и установите. Установщик не подписан, поэтому Windows может показать окно «Система Windows защитила ваш компьютер»: нажмите «Подробнее» → «Выполнить в любом случае».
+1. **Программа.** Скачайте `Skald-Setup-<версия>.exe` со страницы [Releases](https://github.com/YegorKandziuba/skald/releases/latest) и установите. Установщик не подписан, поэтому Windows может показать окно «Система Windows защитила ваш компьютер»: нажмите «Подробнее» → «Выполнить в любом случае». На Linux — [см. ниже](#linux-бета).
 2. **Модуль.** В Foundry откройте «Дополнения» → «Установить модуль» и вставьте в поле «Адрес манифеста»:
    ```
    https://github.com/YegorKandziuba/skald/releases/latest/download/module.json
@@ -43,9 +43,21 @@
 
 Подробная инструкция есть в самой программе (кнопка «Инструкция») и в Foundry (кнопка с книгой на панели Skald и пункт «Инструкция» в настройках модуля).
 
+### Linux (бета)
+
+Версия для Linux новая: если что-то работает не так, напишите в [Issues](https://github.com/YegorKandziuba/skald/issues) и приложите журнал из `~/.config/Skald/logs`.
+
+- **Ubuntu, Debian, Mint и похожие** — пакет `skald_<версия>_amd64.deb`:
+  ```
+  sudo apt install ./skald_<версия>_amd64.deb
+  ```
+- **Другие дистрибутивы** — `Skald-<версия>.AppImage`: сделайте файл исполняемым (`chmod +x Skald-*.AppImage`) и запустите. AppImage нужна библиотека FUSE 2: в Ubuntu 24.04 это пакет `libfuse2t64`, в 22.04 — `libfuse2`. Если в Ubuntu 24.04 AppImage не запускается из-за песочницы (sandbox), поставьте пакет .deb.
+- **Значок в трее.** В GNOME его видно только с расширением «AppIndicator and KStatusNotifierItem Support» (в Ubuntu оно уже включено). Без значка закрытие окна спрашивает, оставить ли Skald работать в фоне; окно вернётся, если снова запустить Skald, а выйти можно сочетанием Ctrl+Q.
+- Настройки и библиотека лежат в `~/.config/Skald`. Папку Data Foundry (`~/.local/share/FoundryVTT/Data`) мастер первого запуска находит сам.
+
 ### Foundry на сервере или The Forge
 
-Выберите в мастере первого запуска «На сервере или The Forge» и укажите адрес, по которому открываете Foundry. Программа готовит треки у себя, а модуль у мастера загружает их в Foundry обычной загрузкой файлов: сначала треки из плейлистов и пэдов, потом остальные. Первая загрузка большой библиотеки займёт время, дальше уходят только новые треки. Если браузер спросит, можно ли сайту подключаться к устройствам в локальной сети, — разрешите.
+Skald ставится на компьютер мастера, а не на сервер, поэтому сервер Foundry может работать на чём угодно, в том числе на Linux. Выберите в мастере первого запуска «На сервере или The Forge» и укажите адрес, по которому открываете Foundry. Программа готовит треки у себя, а модуль у мастера загружает их в Foundry обычной загрузкой файлов: сначала треки из плейлистов и пэдов, потом остальные. Первая загрузка большой библиотеки займёт время, дальше уходят только новые треки. Если браузер спросит, можно ли сайту подключаться к устройствам в локальной сети, — разрешите.
 
 ### Игрокам
 
@@ -55,7 +67,7 @@
 
 - Пульт открывается только с этого компьютера и из домашней сети. Из интернета и через VPN он недоступен, а чужие сайты не могут им управлять.
 - Папки с музыкой программа только читает.
-- Библиотека, теги, плейлисты и пэды хранятся у вас (`%APPDATA%\Skald`). Раз в день программа сама делает копию базы, а в настройках можно сохранить копию в файл.
+- Библиотека, теги, плейлисты и пэды хранятся у вас (`%APPDATA%\Skald` на Windows, `~/.config/Skald` на Linux). Раз в день программа сама делает копию базы, а в настройках можно сохранить копию в файл.
 - Раз в день пульт спрашивает у GitHub, не вышла ли новая версия. Это можно выключить в настройках. Больше программа никуда ничего не отправляет.
 
 ## Для разработчиков
@@ -67,7 +79,7 @@
 | `packages/server` | Сервер: библиотека (SQLite, Drizzle), перекодирование (ffmpeg), API, WebSocket, логика дек и плейлистов |
 | `packages/web` | Пульт: React, Vite, Tailwind, Zustand |
 | `packages/foundry-module` | Модуль Foundry: аудио-движок, связь с сервером, панель, загрузка треков на сервер Foundry |
-| `packages/desktop` | Программа для Windows на Electron: сервер и пульт в одном окне, значок в трее |
+| `packages/desktop` | Программа для Windows и Linux на Electron: сервер и пульт в одном окне, значок в трее |
 | `packages/shared` | Общие типы, протокол и инструкция (`guide/ru.md`) |
 
 ```
@@ -77,11 +89,13 @@ npm run build:web
 npm start                            # сервер и собранный пульт
 npm run dev:web                      # пульт с горячей перезагрузкой (Vite, порт 5173)
 npm run build:module                 # модуль; с config.json собирается прямо в Data/modules/skald
-npm test                             # автотесты сервера
+npm test                             # автотесты сервера, в том числе с настоящим ffmpeg
 npm run typecheck
-npm run dist                         # установщик: packages/desktop/release-<версия>/
-npm run release                      # архив модуля, манифест и установщик для выпуска на GitHub
+npm run dist                         # программа для этой системы: установщик Windows или AppImage и .deb на Linux
+npm run release                      # архив модуля, манифест и собранные программы для выпуска на GitHub
 ```
+
+Программа собирается на той системе, для которой она: в ней есть свои для каждой системы части (ffmpeg и база SQLite). Поэтому выпуски собирает GitHub Actions: каждый push проверяется тестами на Windows и Linux, а тег `v<версия>` собирает программу на обеих системах и создаёт черновик выпуска со всеми файлами. Черновик публикуется вручную на странице Releases.
 
 Если на компьютере уже работает установленный Skald (порт 30100), укажите серверу разработки в `config.json` другой порт, например 30101.
 
@@ -93,8 +107,8 @@ Skald — независимый проект, не связанный с Foundr
 
 ## In English
 
-Skald is a sound desk for Foundry VTT v14 game masters. A Windows app scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks, ambience layers, sound effects and pads. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
+Skald is a sound desk for Foundry VTT v14 game masters. An app for Windows and Linux (beta) scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks, ambience layers, sound effects and pads. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
 
-**Install:** get `Skald-Setup-<version>.exe` from [Releases](https://github.com/YegorKandziuba/skald/releases/latest). In Foundry, install the module with the manifest URL `https://github.com/YegorKandziuba/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
+**Install:** get `Skald-Setup-<version>.exe` (Windows), `skald_<version>_amd64.deb` (Ubuntu, Debian) or `Skald-<version>.AppImage` (other Linux) from [Releases](https://github.com/YegorKandziuba/skald/releases/latest). Skald runs on the GM's computer, so a Foundry server on any system works. In Foundry, install the module with the manifest URL `https://github.com/YegorKandziuba/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
 
 The interface is in Russian for now; an English translation and support for community translations are planned.

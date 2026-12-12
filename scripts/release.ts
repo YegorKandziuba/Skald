@@ -1,13 +1,15 @@
 // npm run release: gathers one GitHub release into release-assets/v<version>/:
 //   module.json — the manifest Foundry installs from and checks for updates (its download points at this release);
 //   module.zip  — the module itself (module.json and scripts/main.js);
-//   Skald-Setup-<version>.exe — the Windows installer (build it first: npm run dist);
+//   Skald-Setup-<version>.exe, Skald-<version>.AppImage, skald_<version>_amd64.deb — the apps for Windows and Linux,
+//     whichever were built (npm run dist on each system; GitHub Actions builds both);
 //   notes.md    — this version's section of CHANGELOG.md, for the release text.
 // Nothing is uploaded: the last lines say how to publish the release.
 import { execSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { REPO_URL } from '../packages/shared/src/project.ts';
+import { zip, type ZipEntry } from './zip.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
@@ -38,12 +40,23 @@ mkdirSync(out, { recursive: true });
 execSync('npm run build -w @skald/foundry-module', { cwd: root, stdio: 'inherit', env: { ...process.env, SKALD_MODULE_OUT: stage } });
 rmSync(path.join(stage, 'scripts', 'main.js.map'), { force: true });
 writeFileSync(path.join(out, 'module.json'), JSON.stringify(released, null, 2) + '\n');
-execSync(`powershell -NoProfile -Command "Compress-Archive -Path '${stage}\\*' -DestinationPath '${path.join(out, 'module.zip')}' -Force"`, { stdio: 'inherit' });
+// The archive holds module.json and scripts/main.js at its root, as Foundry expects.
+const entries: ZipEntry[] = [];
+const collect = (dir: string, prefix: string) => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) collect(full, `${prefix}${e.name}/`);
+    else entries.push({ name: `${prefix}${e.name}`, data: readFileSync(full) });
+  }
+};
+collect(stage, '');
+writeFileSync(path.join(out, 'module.zip'), zip(entries));
 rmSync(stage, { recursive: true, force: true });
 
-const installer = path.join(root, 'packages', 'desktop', `release-${version}`, `Skald-Setup-${version}.exe`);
-if (existsSync(installer)) copyFileSync(installer, path.join(out, path.basename(installer)));
-else console.warn(`\nУстановщика ${path.basename(installer)} нет: сначала соберите его командой npm run dist.`);
+const builds = path.join(root, 'packages', 'desktop', `release-${version}`);
+const apps = [`Skald-Setup-${version}.exe`, `Skald-${version}.AppImage`, `skald_${version}_amd64.deb`].filter((name) => existsSync(path.join(builds, name)));
+for (const name of apps) copyFileSync(path.join(builds, name), path.join(out, name));
+if (!apps.length) console.warn('\nСборок программы нет: сначала соберите её командой npm run dist (на Windows и/или Linux).');
 
 const changelog = read('CHANGELOG.md');
 const section = new RegExp(`^## ${version.replace(/\./g, '\\.')}\\s*$([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm').exec(changelog)?.[1]?.trim();
@@ -54,8 +67,8 @@ console.log(`
 Выпуск v${version} готов: ${rel}
 
 Как опубликовать на GitHub: Releases → Draft a new release → тег v${version}, заголовок «Skald ${version}»,
-текст из notes.md, файлы module.json, module.zip и Skald-Setup-${version}.exe.
+текст из notes.md, файлы: ${['module.json', 'module.zip', ...apps].join(', ')}.
 
 То же через утилиту gh:
-  gh release create v${version} ${rel}/module.json ${rel}/module.zip ${rel}/Skald-Setup-${version}.exe --title "Skald ${version}" --notes-file ${rel}/notes.md
+  gh release create v${version} ${['module.json', 'module.zip', ...apps].map((n) => `${rel}/${n}`).join(' ')} --title "Skald ${version}" --notes-file ${rel}/notes.md
 `);

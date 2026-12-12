@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchPatch, LibraryQuery, Tag, Track, TrackPatch } from '@skald/shared';
 import type { Db } from '../db/index.ts';
 import { tags, tracks, trackTags } from '../db/schema.ts';
+import { caseInsensitiveFs } from './paths.ts';
 
 type TrackRow = typeof tracks.$inferSelect;
 
@@ -67,8 +68,10 @@ export class LibraryRepo {
   rowByPath(absPath: string): TrackRow | undefined {
     // Same case rules on both sides: SQLite lower() changes only Latin letters, JS toLowerCase() changes all of them,
     // and mixing the two never matched a path with capital Cyrillic letters ("Тест", "Бордо").
-    return this.db.select().from(tracks).where(eq(tracks.sourcePath, absPath)).get()
-      ?? this.db.select().from(tracks).where(sql`lower(${tracks.sourcePath}) = lower(${absPath})`).get();
+    // On Linux file names are case-sensitive: only the exact path is the same file.
+    const exact = this.db.select().from(tracks).where(eq(tracks.sourcePath, absPath)).get();
+    if (exact || !caseInsensitiveFs) return exact;
+    return this.db.select().from(tracks).where(sql`lower(${tracks.sourcePath}) = lower(${absPath})`).get();
   }
 
   get(id: string): Track | null {

@@ -67,7 +67,11 @@ Hooks.once('ready', () => {
     if (bridge) bridge.clientStatus(status());
     else { const msg: SocketMessage = { kind: 'clientStatus', status: status() }; game.socket.emit(CHANNEL, msg); }
   };
-  engine.onError = (message) => { lastError = message; report(); };
+  engine.onError = (message) => {
+    if (message === lastError) return;
+    lastError = message;
+    report();
+  };
 
   game.socket.on(CHANNEL, (msg: SocketMessage) => {
     if (!engine) return;

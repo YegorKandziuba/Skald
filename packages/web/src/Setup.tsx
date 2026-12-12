@@ -6,6 +6,7 @@ import { api, type SetupDetect } from './api.ts';
 import { desktop } from './desktop.ts';
 import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
+import { useExamplePaths } from './examplePaths.ts';
 import { useStore } from './store.ts';
 
 const STEPS = ['Музыка', 'Foundry', 'Подключение'] as const;
@@ -15,6 +16,7 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
   const [s, setS] = useState<Settings | null>(null);
   const [found, setFound] = useState<SetupDetect | null>(null);
   const [newDir, setNewDir] = useState('');
+  const examples = useExamplePaths();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -94,14 +96,14 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
               ))}
             </ul>
             <div className="flex gap-2">
-              {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder="D:\Music" aria-label="Путь к папке с музыкой" className={field} />}
+              {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder={examples.music} aria-label="Путь к папке с музыкой" className={field} />}
               <button type="button" onClick={addDir} className={btn}>Добавить папку…</button>
             </div>
           </div>
         ) : step === 1 ? (
           <div className="space-y-3">
             <p className="text-ink-2">Где работает ваш Foundry? От этого зависит, как музыка попадёт к игрокам.</p>
-            {!found?.foundryData && s.delivery === 'local' && <p className="rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-[#ecd9ad]">Foundry на этом компьютере найти не получилось. Путь к данным пользователя виден в Foundry на стартовом экране, во вкладке «Конфигурация». Добавьте к нему <code>\Data</code>.</p>}
+            {!found?.foundryData && s.delivery === 'local' && <p className="rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-[#ecd9ad]">Foundry на этом компьютере найти не получилось. Путь к данным пользователя виден в Foundry на стартовом экране, во вкладке «Конфигурация». Добавьте к нему <code>{examples.dataSuffix}</code>.</p>}
             <DeliveryChoice s={s} onChange={setS} found={found?.foundryData} />
           </div>
         ) : (

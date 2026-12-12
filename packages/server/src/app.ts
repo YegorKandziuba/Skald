@@ -28,7 +28,7 @@ import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.13.2';
+export const VERSION = '0.14.0';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -210,7 +210,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
 
   const info = (): ServerInfo => ({
-    version: VERSION, port: cfg.port, sourceDirs: cfg.sourceDirs, foundryDataPath: cfg.foundryDataPath, delivery: cfg.delivery, foundryUrl: cfg.foundryUrl,
+    version: VERSION, platform: process.platform, port: cfg.port, sourceDirs: cfg.sourceDirs, foundryDataPath: cfg.foundryDataPath, delivery: cfg.delivery, foundryUrl: cfg.foundryUrl,
     cacheFolder: cfg.cacheFolder, lanUrls: lanUrls(cfg.port), problems: cfg.problems,
   });
   registerRoutes(app, { repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged });

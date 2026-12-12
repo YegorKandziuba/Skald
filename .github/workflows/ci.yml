@@ -1,0 +1,43 @@
+# Every push to main and every pull request: types, tests and builds on Linux and Windows.
+# The tests run the real server with real ffmpeg, so a green Linux run means the server works there.
+name: Проверка
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Тесты (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Сборка пульта и модуля
+        run: npm run build:web && npm run build:module
+
+  linux-app:
+    name: Программа для Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - name: Запуск собранной программы
+        run: bash packages/desktop/scripts/smoke-linux.sh "packages/desktop/release-$(node -p "require('./packages/desktop/package.json').version")"

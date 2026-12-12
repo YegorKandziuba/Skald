@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { ServerInfo, Settings } from '@skald/shared';
 import { cacheDirFor, readStoredConfig, saveSettings, type AppConfig } from '../config.ts';
 import { originOf } from './guard.ts';
+import { pathKey } from '../library/paths.ts';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
 import type { Hub } from '../ws/hub.ts';
@@ -116,7 +117,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     let moved = 0;
     const from = deps.cfg.cacheDir;
     const to = cacheDirFor(delivery, foundryDataPath, deps.cfg.dataDirAbs, before.cacheFolder);
-    if (from && to && path.resolve(from).toLowerCase() !== path.resolve(to).toLowerCase() && existsSync(from)) {
+    if (from && to && pathKey(path.resolve(from)) !== pathKey(path.resolve(to)) && existsSync(from)) {
       try {
         moved = await moveCache(from, to);
         repo.rebaseCachePaths(to);

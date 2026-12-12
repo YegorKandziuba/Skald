@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { BoardRepo } from '../src/board/repo.ts';
 import { LibraryRepo } from '../src/library/repo.ts';
+import { caseInsensitiveFs } from '../src/library/paths.ts';
 import { tracks } from '../src/db/schema.ts';
 import { QueueService } from '../src/playlists/queue.ts';
 import { PlaylistRepo } from '../src/playlists/repo.ts';
@@ -13,11 +14,12 @@ beforeEach(() => { t = tempDb(); });
 afterEach(() => t.close());
 
 describe('library', () => {
-  it('finds a track by its path with capital Cyrillic letters, whatever the drive letter case', () => {
+  it('finds a track by its path with capital Cyrillic letters; another letter case only where the system ignores it', () => {
     const repo = new LibraryRepo(t.db, 'skald-cache');
     t.db.insert(tracks).values({ id: 'cyr', sourcePath: 'D:\\Музыка\\Бордо\\Тема.flac', relDir: 'Бордо', fileSize: 1, mtimeMs: 1, title: 'Тема' }).run();
     assert.equal(repo.rowByPath('D:\\Музыка\\Бордо\\Тема.flac')?.id, 'cyr');
-    assert.equal(repo.rowByPath('d:\\Музыка\\Бордо\\Тема.flac')?.id, 'cyr');
+    // Windows and macOS ignore letter case in file names; on Linux another case is another file.
+    assert.equal(repo.rowByPath('d:\\Музыка\\Бордо\\Тема.flac')?.id, caseInsensitiveFs ? 'cyr' : undefined);
     assert.equal(repo.rowByPath('D:\\Музыка\\Бордо\\Другая.flac'), undefined);
   });
 });

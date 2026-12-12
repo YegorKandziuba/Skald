@@ -6,6 +6,7 @@ import { api } from './api.ts';
 import { desktop } from './desktop.ts';
 import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
+import { examplePaths } from './examplePaths.ts';
 import { setUpdatesEnabled, updatesEnabled } from './updates.ts';
 import { REPO_URL } from '@skald/shared';
 import { useStore } from './store.ts';
@@ -116,7 +117,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 {!s.sourceDirs.length && <li className="text-sm text-ink-3">Пока ни одной.</li>}
               </ul>
               <div className="flex gap-2">
-                {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder="D:\Music\Альбом" aria-label="Путь к папке" className={field} />}
+                {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder={examplePaths(info?.platform).album} aria-label="Путь к папке" className={field} />}
                 <button type="button" onClick={addDir} className={btn}>Добавить папку…</button>
               </div>
             </Section>

@@ -76,7 +76,7 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
           </div>
           <p className="rounded-md border border-line bg-panel-2/50 px-3 py-2 text-xs text-ink-3">
             Файл на диске не меняется: правки хранятся в библиотеке Skald. Копия для Foundry, пэды, плейлисты и теги остаются привязаны к треку,
-            даже если потом переименовать или перенести файл в Windows (пока он лежит в папке с музыкой).
+            даже если потом переименовать или перенести файл (пока он лежит в папке с музыкой).
           </p>
           <dl className="space-y-1 text-xs">
             {info.map(([k, v]) => (

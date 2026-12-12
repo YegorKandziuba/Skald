@@ -110,6 +110,8 @@ export interface ServerInfo {
   lanUrls: string[];
   /** What has to be set before the library works; empty when ready. */
   problems: string[];
+  /** The system the server runs on (Node's process.platform: win32, linux, darwin): paths are written its way. */
+  platform: string;
 }
 
 /** Settings the user can change from the console. */

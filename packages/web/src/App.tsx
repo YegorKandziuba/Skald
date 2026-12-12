@@ -65,8 +65,11 @@ function dropOnPlaylists(ids: string[]) {
 function LinkStatus() {
   const link = useStore((s) => s.link);
   const foundry = useStore((s) => s.foundry);
-  const players = (foundry.players ?? []).filter((p) => !p.isGM);
-  const deaf = players.filter((p) => !p.unlocked || p.error);
+  const all = foundry.players ?? [];
+  const players = all.filter((p) => !p.isGM);
+  // The game master's own client counts only when a track failed there (not having clicked yet is the GM's own
+  // business); playing alone, without players, it is the only one that can say a file is missing.
+  const deaf = [...all.filter((p) => p.isGM && p.error), ...players.filter((p) => !p.unlocked || p.error)];
   let tone: 'ok' | 'warn' | 'err' = 'ok';
   let title = '';
   let detail = '';
@@ -82,8 +85,9 @@ function LinkStatus() {
     tone = 'warn';
     title = `Не слышат: ${deaf.map((p) => p.name).join(', ')}`;
     detail = deaf.map((p) => (p.error ? `${p.name}: ${p.error}` : `${p.name} ещё не кликнул в окне Foundry — браузер не даёт звуку играть до первого клика`)).join(' · ');
+    if (deaf.some((p) => p.error?.includes('не загрузился'))) detail += ' · Foundry не нашёл файл: проверьте в настройках Skald папку Data Foundry.';
   }
-  const heard = players.length - deaf.length;
+  const heard = players.filter((p) => p.unlocked && !p.error).length;
   if (tone === 'ok') {
     return (
       <span className="inline-flex min-w-0 items-center gap-2 rounded-full border border-ok/40 bg-ok/10 px-3 py-1 text-xs text-[#a9e0bf]" title={`Мир «${foundry.world}», ${foundry.user}`}>

@@ -18,12 +18,6 @@
     "native/**"
   ],
   "npmRebuild": false,
-  "extraResources": [
-    {
-      "from": "stage/resources/ffmpeg.exe",
-      "to": "ffmpeg/ffmpeg.exe"
-    }
-  ],
   "win": {
     "target": [
       {
@@ -34,7 +28,13 @@
       }
     ],
     "icon": "build/icon.png",
-    "artifactName": "Skald-Setup-${version}.${ext}"
+    "artifactName": "Skald-Setup-${version}.${ext}",
+    "extraResources": [
+      {
+        "from": "stage/resources/ffmpeg.exe",
+        "to": "ffmpeg/ffmpeg.exe"
+      }
+    ]
   },
   "nsis": {
     "oneClick": false,
@@ -49,5 +49,40 @@
       "ru_RU"
     ],
     "deleteAppDataOnUninstall": false
+  },
+  "linux": {
+    "target": [
+      "AppImage",
+      "deb"
+    ],
+    "icon": "build/icon.png",
+    "category": "AudioVideo",
+    "executableName": "skald",
+    "synopsis": "Пульт звука для мастера Foundry VTT",
+    "description": "Skald: Foundry Audio Deck — пульт звука для мастера Foundry VTT: две деки с переходами, плейлисты, эмбиент, звуки и пэды.",
+    "maintainer": "KandJX",
+    "artifactName": "Skald-${version}.${ext}",
+    "extraResources": [
+      {
+        "from": "stage/resources/ffmpeg",
+        "to": "ffmpeg/ffmpeg"
+      }
+    ]
+  },
+  "deb": {
+    "artifactName": "skald_${version}_${arch}.${ext}",
+    "depends": [
+      "libgtk-3-0",
+      "libnotify4",
+      "libnss3",
+      "libxss1",
+      "libxtst6",
+      "xdg-utils",
+      "libatspi2.0-0",
+      "libuuid1",
+      "libsecret-1-0",
+      "libasound2",
+      "libgbm1"
+    ]
   }
 }

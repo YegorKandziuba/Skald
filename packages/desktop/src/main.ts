@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { format } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray, type Rectangle } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, shell, Tray, type Rectangle } from 'electron';
 import { ServerRunner, VERSION, type RunningServer } from '../../server/src/app.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -12,7 +12,8 @@ const APP_NAME = 'Skald';
 const APP_TITLE = 'Skald: Foundry Audio Deck';
 
 app.setName(APP_NAME);
-app.setAppUserModelId('ru.kandjx.skald');
+// Windows only (the method does not exist elsewhere): groups the taskbar button and notifications under Skald.
+if (process.platform === 'win32') app.setAppUserModelId('ru.kandjx.skald');
 
 // Before the rename the app kept its library and settings in %APPDATA%\Аудио-дека: move that folder over once.
 // A file may be briefly held (an antivirus scan, the old app closing), so the move is tried a few times; if it
@@ -27,7 +28,8 @@ const migrationNotes: string[] = [];
   if (legacyLibrary) {
     migrationNotes.push(`старая папка «${legacy}» — библиотека есть; новая «${current}» — ${currentLibrary ? 'библиотека тоже есть, переезд не нужен' : 'библиотеки нет'}`);
   }
-  if (legacyLibrary && !currentLibrary) {
+  // The old name existed only on Windows.
+  if (legacyLibrary && !currentLibrary && process.platform === 'win32') {
     let moved = false;
     for (let attempt = 1; attempt <= 5 && !moved; attempt++) {
       try {
@@ -55,6 +57,7 @@ if (!app.requestSingleInstanceLock()) {
 const userData = app.getPath('userData');
 const configFile = path.join(userData, 'config.json');
 const windowStateFile = path.join(userData, 'window.json');
+const prefsFile = path.join(userData, 'desktop.json');
 
 // A log file per day in the data folder (the last two weeks): the server log and everything the app prints.
 const logDir = path.join(userData, 'logs');
@@ -77,9 +80,10 @@ process.on('unhandledRejection', (err) => console.error('Необработан�
 console.info(`Skald запускается, версия ${app.getVersion()}`);
 
 // ffmpeg ships next to the app (resources/ffmpeg) when installed; the dev bundle points at ffmpeg-static.
+const FFMPEG = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
 process.env.SKALD_FFMPEG = app.isPackaged
-  ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg.exe')
-  : path.resolve(HERE, '../resources/ffmpeg.exe');
+  ? path.join(process.resourcesPath, 'ffmpeg', FFMPEG)
+  : path.resolve(HERE, '../resources', FFMPEG);
 
 function ensureConfig() {
   if (existsSync(configFile)) return;
@@ -91,6 +95,56 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 let trayHintShown = false;
+
+// Linux panels do not always show tray icons (GNOME needs an extension), so there closing the window asks whether
+// to keep working in the background or to quit, and can remember the answer; Ctrl+Q quits at any time.
+type CloseChoice = 'background' | 'quit';
+function readCloseChoice(): CloseChoice | undefined {
+  try { return (JSON.parse(readFileSync(prefsFile, 'utf8')) as { onClose?: CloseChoice }).onClose; } catch { return undefined; }
+}
+function writeCloseChoice(choice: CloseChoice | undefined) {
+  try { writeFileSync(prefsFile, JSON.stringify(choice ? { onClose: choice } : {})); } catch { /* not important */ }
+}
+
+function quitApp() {
+  quitting = true;
+  app.quit();
+}
+
+function hideToBackground() {
+  win?.hide();
+  if (trayHintShown) return;
+  trayHintShown = true;
+  if (process.platform === 'win32') {
+    tray?.displayBalloon({ title: APP_NAME, content: 'Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.', iconType: 'info' });
+  } else if (Notification.isSupported()) {
+    new Notification({ title: APP_NAME, body: 'Пульт работает в фоне: телефон и Foundry остаются на связи. Открыть снова — ярлыком Skald или через значок в трее.' }).show();
+  }
+}
+
+let closeAsking = false;
+async function closeOnLinux() {
+  if (closeAsking) return;
+  const saved = readCloseChoice();
+  if (saved === 'quit') return quitApp();
+  if (saved === 'background' || !win) return hideToBackground();
+  closeAsking = true;
+  const { response, checkboxChecked } = await dialog.showMessageBox(win, {
+    type: 'question',
+    title: APP_NAME,
+    message: 'Закрыть пульт?',
+    detail: 'В фоне Skald продолжает работать: Foundry и телефон остаются на связи. Окно вернётся, если снова запустить Skald. Выйти полностью можно в любой момент сочетанием Ctrl+Q.',
+    buttons: ['Работать в фоне', 'Выйти', 'Отмена'],
+    defaultId: 0,
+    cancelId: 2,
+    checkboxLabel: 'Запомнить выбор',
+  }).finally(() => { closeAsking = false; });
+  if (response === 2) return;
+  const choice: CloseChoice = response === 1 ? 'quit' : 'background';
+  if (checkboxChecked) writeCloseChoice(choice);
+  if (choice === 'quit') quitApp();
+  else hideToBackground();
+}
 
 const runner = new ServerRunner(
   { configFile, baseDir: userData, migrationsDir: path.join(HERE, 'drizzle'), webDist: path.join(HERE, 'web'), logFile },
@@ -134,17 +188,15 @@ function createWindow(s: RunningServer) {
     saveWindowState();
     if (quitting) return;
     e.preventDefault();
-    win?.hide();
-    if (!trayHintShown) {
-      tray?.displayBalloon({ title: APP_NAME, content: 'Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.', iconType: 'info' });
-      trayHintShown = true;
-    }
+    if (process.platform === 'linux') void closeOnLinux();
+    else hideToBackground();
   });
   // Links out of the console open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12') win?.webContents.toggleDevTools();
     if (input.type === 'keyDown' && input.key === 'F5') win?.webContents.reload();
+    if (process.platform === 'linux' && input.type === 'keyDown' && input.control && input.code === 'KeyQ') quitApp(); // by key position: works in any layout
   });
   void win.loadURL(consoleUrl(s));
 }
@@ -166,8 +218,14 @@ function updateTray(s: RunningServer) {
     { label: 'Папка настроек и базы', click: () => void shell.openPath(userData) },
     { label: 'Папка логов', click: () => void shell.openPath(logDir) },
     { label: 'Перезапустить сервер', click: () => void runner.restart() },
+    ...(process.platform === 'linux' ? [{
+      label: 'Спрашивать при закрытии окна',
+      type: 'checkbox' as const,
+      checked: !readCloseChoice(),
+      click: (item: Electron.MenuItem) => writeCloseChoice(item.checked ? undefined : 'background'),
+    }] : []),
     { type: 'separator' },
-    { label: 'Выход', click: () => { quitting = true; app.quit(); } },
+    { label: 'Выход', click: quitApp },
   ]));
 }
 
@@ -207,7 +265,9 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
-  tray = new Tray(icon().resize({ width: 16, height: 16 }));
+  // Windows draws tray icons at 16 px, Linux panels at about 22–24 px.
+  const traySize = process.platform === 'win32' ? 16 : 24;
+  tray = new Tray(icon().resize({ width: traySize, height: traySize }));
   tray.on('click', showWindow);
   updateTray(s);
   createWindow(s);

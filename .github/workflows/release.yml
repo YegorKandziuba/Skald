@@ -1,0 +1,76 @@
+# A release: pushing a tag v<version> (or "Run workflow" on the Actions tab) builds the app on Windows and on
+# Linux, packs the Foundry module and creates a DRAFT release on GitHub with all files. Nothing is public until
+# the draft is published by hand on the Releases page.
+name: Выпуск
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  app:
+    name: Программа (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: Запуск собранной программы
+        if: runner.os == 'Linux'
+        run: bash packages/desktop/scripts/smoke-linux.sh "packages/desktop/release-$(node -p "require('./packages/desktop/package.json').version")"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            packages/desktop/release-*/Skald-Setup-*.exe
+            packages/desktop/release-*/Skald-*.AppImage
+            packages/desktop/release-*/skald_*.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Черновик выпуска
+    needs: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - id: v
+        run: echo "version=$(node -p "require('./packages/desktop/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Тег совпадает с версией
+        if: github.ref_type == 'tag'
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.v.outputs.version }}" ]; then
+            echo "::error::Тег $GITHUB_REF_NAME не совпадает с версией программы ${{ steps.v.outputs.version }}"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: packages/desktop/release-${{ steps.v.outputs.version }}
+      - run: npm run release
+      - name: Черновик на GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          dir="release-assets/v$V"
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Skald $V" --notes-file "$dir/notes.md" \
+            "$dir/module.json" "$dir/module.zip" "$dir/Skald-Setup-$V.exe" "$dir/Skald-$V.AppImage" "$dir/skald_${V}_amd64.deb"

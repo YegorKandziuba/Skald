@@ -122,3 +122,16 @@ describe('versions', () => {
     assert.equal(newerVersion('0.12.9', '0.13.0'), false);
   });
 });
+
+describe('file name case on each system', () => {
+  it('Windows and macOS ignore letter case, Linux does not', async () => {
+    const { pathKey } = await import('../src/library/paths.ts');
+    assert.equal(pathKey('/Music/Track.mp3', true), '/music/track.mp3');
+    assert.equal(pathKey('/Music/Track.mp3', false), '/Music/Track.mp3');
+    const music = path.resolve('Music');
+    const lower = path.resolve('music');
+    // Linux: "Music" and "music" are two folders, both scanned; Windows: one folder, inside another counts once.
+    assert.equal(effectiveRoots([music, path.join(lower, 'Sub')], false).length, 2);
+    assert.equal(effectiveRoots([music, path.join(lower, 'Sub')], true).length, 1);
+  });
+});

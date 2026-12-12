@@ -2,6 +2,7 @@
 // or uploaded by the module into a Foundry on a server or The Forge. Used by the settings and the first-run steps.
 import type { Settings } from '@skald/shared';
 import { desktop } from './desktop.ts';
+import { useExamplePaths } from './examplePaths.ts';
 
 const field = 'min-w-0 flex-1 rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3';
 const btn = 'rounded-md border border-line bg-panel-2 px-3 py-2 text-sm text-ink hover:border-ink-3';
@@ -20,6 +21,7 @@ function Option({ on, title, text, onPick }: { on: boolean; title: string; text:
 }
 
 export function DeliveryChoice({ s, onChange, found }: { s: Settings; onChange: (next: Settings) => void; found?: string | null }) {
+  const examples = useExamplePaths();
   const pickData = async () => {
     const d = desktop ? await desktop.pickFolder('Папка Data Foundry', s.foundryDataPath || undefined) : null;
     if (d) onChange({ ...s, foundryDataPath: d });
@@ -39,7 +41,7 @@ export function DeliveryChoice({ s, onChange, found }: { s: Settings; onChange: 
           {found && s.foundryDataPath === found && <p className="text-xs text-[#a9e0bf]">Найдена по настройкам Foundry на этом компьютере.</p>}
           <div className="flex gap-2">
             <input value={s.foundryDataPath} onChange={(e) => onChange({ ...s, foundryDataPath: e.target.value })} aria-label="Папка Data Foundry"
-              placeholder="C:\Users\…\AppData\Local\FoundryVTT\Data" className={field} />
+              placeholder={examples.foundryData} className={field} />
             {desktop && <button type="button" onClick={pickData} className={btn}>Выбрать…</button>}
           </div>
         </div>

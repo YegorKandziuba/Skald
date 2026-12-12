@@ -100,7 +100,8 @@ export class AudioEngine {
   /** Called when a one-shot finishes by itself. */
   onEnded: ((id: string) => void) | null = null;
   /** Something failed to play on this client (reported to the game master). */
-  onError: ((message: string) => void) | null = null;
+  /** A sound failed to start (the reason), or null once one starts fine again. */
+  onError: ((message: string | null) => void) | null = null;
   /** Foundry sounds that already carry our "end" listener (an idle sound is reused after a loop). */
   #listening = new WeakSet<FoundrySound>();
 
@@ -378,6 +379,7 @@ export class AudioEngine {
           deck?.input ?? bus.input, state.volume, into, ctx.currentTime + delay, Math.max(LOOP_FADE_SEC, fadeMs / 1000), base);
         entry.idle = sound;
         this.#release(entry, Math.max(0, game.time.serverTime - state.at));
+        this.onError?.(null);
         return;
       }
       entry.sound = sound;
@@ -395,6 +397,7 @@ export class AudioEngine {
       if (entry.cancelled) { await sound.stop({ fade: 200 }); return; }
       if (state.duck) this.#setDucker(state.id, state.duck);
       this.#release(entry, Math.max(0, game.time.serverTime - state.at));
+      this.onError?.(null);
     } catch (err) {
       console.error('Skald | не удалось запустить', state.src, err);
       this.onError?.(`не удалось запустить ${state.src.split('/').pop()}: ${(err as Error)?.message ?? err}`);
