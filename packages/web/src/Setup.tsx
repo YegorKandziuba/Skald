@@ -59,11 +59,16 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
     }
   };
 
+  const dirty = !saved && !!s && (s.sourceDirs.length > 0 || step > 0);
+  const close = () => { if (!dirty || window.confirm('Закрыть без сохранения? Изменения пропадут.')) onClose(); };
+
   return (
-    <Dialog onClose={onClose} dirty={!saved && !!s && (s.sourceDirs.length > 0 || step > 0)} labelledBy="setup-title"
+    <Dialog onClose={onClose} dirty={dirty} labelledBy="setup-title"
       panelClass="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
-      <div className="border-b border-line px-5 py-4">
-        <h2 id="setup-title" className="font-display text-base font-semibold">Добро пожаловать в Skald</h2>
+      <div className="relative border-b border-line px-5 py-4">
+        <button type="button" onClick={close} aria-label="Закрыть" title="Закрыть (Esc). Мастер можно открыть снова в настройках"
+          className="absolute right-3 top-3 grid size-8 place-items-center rounded-md text-ink-3 hover:bg-panel-2 hover:text-ink">✕</button>
+        <h2 id="setup-title" className="pr-10 font-display text-base font-semibold">Добро пожаловать в Skald</h2>
         <p className="mt-1 text-sm text-ink-3">Три шага — и музыка зазвучит у игроков в Foundry.</p>
         <ol className="mt-3 grid grid-cols-3 gap-2" aria-label="Шаги">
           {STEPS.map((t, i) => (

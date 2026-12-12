@@ -1,6 +1,11 @@
 // A modal window: Escape closes it, keyboard focus stays inside and comes back where it was, and a click
-// beside it does not throw away unsaved changes without asking.
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+// beside it does not throw away unsaved changes without asking. Windows stack: the one opened last is on top,
+// and only it answers Escape and Tab (the guide opened from the setup steps covers them, Escape closes the guide).
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+
+const stack: symbol[] = [];
+/** Grows with every window opened, so the newest one is always drawn above the others. */
+let opened = 0;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -15,6 +20,12 @@ export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, 
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const pressedOutside = useRef(false);
+  const [id] = useState(() => Symbol('dialog'));
+  const [layer] = useState(() => Math.min(++opened, 900));
+  useEffect(() => {
+    stack.push(id);
+    return () => { const i = stack.indexOf(id); if (i >= 0) stack.splice(i, 1); };
+  }, [id]);
   const close = useCallback(() => {
     if (dirty && !window.confirm('Закрыть без сохранения? Изменения пропадут.')) return;
     onClose();
@@ -31,6 +42,7 @@ export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, 
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== id) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
       if (e.key !== 'Tab' || !panel.current) return;
       const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
@@ -42,10 +54,10 @@ export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, 
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [close]);
+  }, [close, id]);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-3" role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-label={label}
+    <div className="fixed inset-0 grid place-items-center bg-black/60 p-3" style={{ zIndex: 50 + layer }} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-label={label}
       onMouseDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (pressedOutside.current && e.target === e.currentTarget) close(); pressedOutside.current = false; }}>
       <div ref={panel} tabIndex={-1} className={`${panelClass} outline-none`}>{children}</div>

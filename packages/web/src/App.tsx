@@ -156,14 +156,14 @@ function ErrorToast() {
   }, [error, notice]);
   if (error) {
     return (
-      <div role="alert" className="fixed left-1/2 top-16 z-[60] w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-err/50 bg-[#2a1716] px-4 py-3 text-sm text-[#f2a8a1] shadow-2xl">
+      <div role="alert" className="fixed left-1/2 top-16 z-[1000] w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-err/50 bg-[#2a1716] px-4 py-3 text-sm text-[#f2a8a1] shadow-2xl">
         {error}
       </div>
     );
   }
   if (!notice) return null;
   return (
-    <div role="status" className="fixed left-1/2 top-16 z-[60] w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-ok/50 bg-[#15261c] px-4 py-3 text-sm text-[#a9e0bf] shadow-2xl">
+    <div role="status" className="fixed left-1/2 top-16 z-[1000] w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-ok/50 bg-[#15261c] px-4 py-3 text-sm text-[#a9e0bf] shadow-2xl">
       {notice}
     </div>
   );

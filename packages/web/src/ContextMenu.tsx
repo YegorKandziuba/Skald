@@ -62,10 +62,10 @@ export function ContextMenuHost() {
   if (!menu) return null;
   return (
     <>
-      <div className="fixed inset-0 z-[70]" onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} />
+      <div className="fixed inset-0 z-[1010]" onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} />
       <div ref={ref} role="menu" aria-label={menu.title}
         style={{ left: pos?.left ?? menu.x, top: pos?.top ?? menu.y, visibility: pos ? 'visible' : 'hidden' }}
-        className="fixed z-[71] max-h-[80vh] w-64 overflow-y-auto rounded-lg border border-line bg-panel py-1 shadow-2xl">
+        className="fixed z-[1011] max-h-[80vh] w-64 overflow-y-auto rounded-lg border border-line bg-panel py-1 shadow-2xl">
         <div className="truncate border-b border-line px-3 pb-1.5 pt-1 text-xs font-semibold text-ink-2" title={menu.title}>{menu.title}</div>
         {menu.entries().map((entry, i) => {
           if ('divider' in entry) return <div key={i} className="my-1 border-t border-line" />;
