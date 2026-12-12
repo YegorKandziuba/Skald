@@ -18,8 +18,9 @@ echo "• запуск AppImage"
 chmod +x "$appimage"
 home=$(mktemp -d)
 # A CI machine has no FUSE and no setuid sandbox helper: the AppImage unpacks itself and runs without the sandbox.
-# Its own process group, so stopping it stops everything it started (and nothing else).
-HOME="$home" APPIMAGE_EXTRACT_AND_RUN=1 setsid xvfb-run -a "$appimage" --no-sandbox > "$home/app.log" 2>&1 &
+# Its own process group, so stopping it stops everything it started (and nothing else). The XDG folders point into
+# the temporary home too: GitHub machines set XDG_CONFIG_HOME, and Skald (rightly) keeps its settings there.
+HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" APPIMAGE_EXTRACT_AND_RUN=1 setsid xvfb-run -a "$appimage" --no-sandbox > "$home/app.log" 2>&1 &
 pid=$!
 info=""
 for _ in $(seq 1 90); do
