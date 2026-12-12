@@ -2,8 +2,12 @@
 // module's settings ("Инструкция").
 import { parseGuide } from '@skald/shared';
 import guideRu from '../../shared/guide/ru.md?raw';
+import guideEn from '../../shared/guide/en.md?raw';
+import { lang } from './i18n.ts';
 
-const SECTIONS = parseGuide(guideRu);
+// In the language of this client's Foundry, which is known only once the game has started.
+let parsed: ReturnType<typeof parseGuide> | null = null;
+const sections = () => (parsed ??= parseGuide(lang() === 'ru' ? guideRu : guideEn));
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 let GuideClass: any = null;
@@ -17,18 +21,18 @@ export function guideApp(): any {
     static DEFAULT_OPTIONS = {
       id: 'skald-guide',
       classes: ['skald-guide'],
-      window: { title: 'Skald — инструкция', icon: 'fa-solid fa-book', resizable: true },
+      window: { title: 'SKALD.GuideTitle', icon: 'fa-solid fa-book', resizable: true },
       position: { width: 860, height: 680 },
     };
 
-    section = SECTIONS[0]?.id ?? '';
+    section = sections()[0]?.id ?? '';
 
     async _renderHTML() {
-      const current = SECTIONS.find((s) => s.id === this.section) ?? SECTIONS[0];
+      const current = sections().find((s) => s.id === this.section) ?? sections()[0];
       const root = document.createElement('div');
       root.className = 'ad-guide';
       root.innerHTML = `
-        <nav class="ad-guide-nav">${SECTIONS.map((s) => `<button type="button" data-ad-section="${s.id}" class="${s.id === current?.id ? 'active' : ''}">${esc(s.title)}</button>`).join('')}</nav>
+        <nav class="ad-guide-nav">${sections().map((s) => `<button type="button" data-ad-section="${s.id}" class="${s.id === current?.id ? 'active' : ''}">${esc(s.title)}</button>`).join('')}</nav>
         <article class="ad-guide-text"><h2>${esc(current?.title ?? '')}</h2>${current?.html ?? ''}</article>`;
       root.addEventListener('click', (e) => {
         const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ad-section]');

@@ -39,6 +39,30 @@ export function useThrottledSlider(remote: number, send: (v: number) => void, ms
   return { value: local ?? remote, dragging: local !== null, onChange, onRelease };
 }
 
+/**
+ * The mouse wheel over an element, in notches (one click of a usual wheel ≈ 1; up is positive). While `onWheel`
+ * is given, the page does not scroll under the pointer; with null the wheel scrolls as usual. React's own wheel
+ * handler cannot hold the page back, hence the native listener. Returns the ref to put on the element.
+ */
+export function useWheel<T extends Element>(onWheel: ((notches: number, e: WheelEvent) => void) | null) {
+  const cb = useRef(onWheel);
+  cb.current = onWheel;
+  const [el, setEl] = useState<T | null>(null);
+  useEffect(() => {
+    if (!el) return;
+    const h = (e: Event) => {
+      const w = e as WheelEvent;
+      if (!cb.current) return;
+      w.preventDefault();
+      const unit = w.deltaMode === 1 ? 1 / 3 : w.deltaMode === 2 ? 3 : 1 / 100;
+      cb.current(-w.deltaY * unit, w);
+    };
+    el.addEventListener('wheel', h, { passive: false });
+    return () => el.removeEventListener('wheel', h);
+  }, [el]);
+  return setEl;
+}
+
 /** A small per-device preference (view mode, open folder); works without storage too. */
 export function usePref<T extends string>(key: string, initial: T): [T, (v: T) => void] {
   const [value, setValue] = useState<T>(() => {

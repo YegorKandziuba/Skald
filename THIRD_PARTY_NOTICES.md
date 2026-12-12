@@ -18,8 +18,12 @@ Skald is distributed under the GNU GPL v3 (see [LICENSE](LICENSE)). It bundles c
 |---|---|---|
 | [Manrope](https://github.com/sharanda/manrope) | Mikhail Sharanda | SIL Open Font License 1.1 |
 | [Unbounded](https://github.com/googlefonts/unbounded) | NaN | SIL Open Font License 1.1 |
+| [Tektur](https://github.com/hyvyys/Tektur) | Wojciech Kalinowski | SIL Open Font License 1.1 |
+| [IBM Plex Sans](https://github.com/IBM/plex) | IBM | SIL Open Font License 1.1 |
+| [Fira Sans Condensed](https://github.com/mozilla/Fira) | Carrois Apostrophe, Mozilla | SIL Open Font License 1.1 |
+| [DSEG7 Classic](https://github.com/keshikan/DSEG) | Keshikan | SIL Open Font License 1.1 |
 
-Шрифты подключены через пакеты `@fontsource-variable/manrope` и `@fontsource-variable/unbounded`.
+Шрифты подключены через пакеты `@fontsource-variable/manrope`, `@fontsource-variable/unbounded`, `@fontsource-variable/tektur`, `@fontsource-variable/ibm-plex-sans`, `@fontsource/fira-sans-condensed` и `dseg`.
 
 ## Программа и пульт / App and console
 

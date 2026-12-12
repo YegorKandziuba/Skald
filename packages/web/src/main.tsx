@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './App.tsx';
 import { connect } from './store.ts';
+import { applyTheme } from './theme.ts';
+
+applyTheme();
 
 // Before the rename the console kept its preferences under "audio-deck.*": carry them over once.
 try {

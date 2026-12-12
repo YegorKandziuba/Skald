@@ -5,9 +5,10 @@ import { DECKS, deckPosition, liveDeck, otherDeck, xfadeNow, type ConsoleCommand
 import type { Bridge } from './bridge.ts';
 import type { AudioEngine } from './engine.ts';
 import { openGuide } from './guide.ts';
+import { tr } from './i18n.ts';
 
 const COLOR: Record<DeckId, string> = { A: '#6e9bd8', B: '#d49a5e' };
-const STATUS: Record<DeckStatus, string> = { idle: 'пусто', cued: 'готова', playing: 'играет', paused: 'пауза' };
+const status = (s: DeckStatus) => ({ idle: tr('пусто'), cued: tr('готова'), playing: tr('играет'), paused: tr('пауза') })[s];
 const COLLAPSED_KEY = 'skald.panel.collapsed';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -59,16 +60,16 @@ export class DeckPanel {
     const online = this.bridge.connected;
     const view = this.bridge.view;
     const head = `
-      <header class="ad-head" data-ad-action="toggle" title="${this.#collapsed ? 'Развернуть' : 'Свернуть'}">
+      <header class="ad-head" data-ad-action="toggle" title="${this.#collapsed ? tr('Развернуть') : tr('Свернуть')}">
         <i class="fa-solid fa-sliders"></i><strong>Skald</strong>
-        <span class="ad-link ${online ? 'ok' : 'off'}">${online ? 'на связи' : 'нет связи'}</span>
-        <button type="button" class="ad-icon" data-ad-action="guide" data-tooltip="Инструкция" aria-label="Инструкция"><i class="fa-solid fa-book"></i></button>
-        <button type="button" class="ad-icon" data-ad-action="console" data-tooltip="Открыть пульт" aria-label="Открыть пульт"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+        <span class="ad-link ${online ? 'ok' : 'off'}">${online ? tr('на связи') : tr('нет связи')}</span>
+        <button type="button" class="ad-icon" data-ad-action="guide" data-tooltip="${tr('Инструкция')}" aria-label="${tr('Инструкция')}"><i class="fa-solid fa-book"></i></button>
+        <button type="button" class="ad-icon" data-ad-action="console" data-tooltip="${tr('Открыть пульт')}" aria-label="${tr('Открыть пульт')}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
         <i class="ad-caret fa-solid ${this.#collapsed ? 'fa-angle-down' : 'fa-angle-up'}"></i>
       </header>`;
     let body: string;
     if (!online) body = this.#offline();
-    else if (!view) body = '<p class="ad-note">Приложение «Skald» старше модуля: обновите его, чтобы видеть треки и управлять ими отсюда.</p>';
+    else if (!view) body = `<p class="ad-note">${tr('Приложение «Skald» старше модуля: обновите его, чтобы видеть треки и управлять ими отсюда.')}</p>`;
     else body = this.#online(view);
     return `${head}<div class="ad-body">${body}</div>`;
   }
@@ -79,7 +80,7 @@ export class DeckPanel {
     const decks = DECKS.filter((d) => view.decks[d].status !== 'idle').map((d) => {
       const v = view.decks[d];
       const playing = v.status === 'playing';
-      const notes = [STATUS[v.status], v.loopRegion ? 'петля' : '', d === live && view.decks[otherDeck(d)].status === 'playing' ? 'слышно' : ''].filter(Boolean).join(' · ');
+      const notes = [status(v.status), v.loopRegion ? tr('петля') : '', d === live && view.decks[otherDeck(d)].status === 'playing' ? tr('слышно') : ''].filter(Boolean).join(' · ');
       return `
         <div class="ad-deck ${d === live ? 'live' : ''}" style="--ad-c:${COLOR[d]}">
           <span class="ad-letter">${d}</span>
@@ -88,40 +89,40 @@ export class DeckPanel {
             <div class="ad-sub"><span data-ad-pos="${d}"></span> / ${fmt(v.duration)} · ${notes}</div>
             <div class="ad-bar"><i data-ad-bar="${d}"></i></div>
           </div>
-          <button type="button" class="ad-icon" data-ad-action="deck" data-deck="${d}" aria-label="${playing ? 'Пауза' : 'Играть'}: дека ${d}" data-tooltip="${playing ? 'Пауза' : 'Играть'}">
+          <button type="button" class="ad-icon" data-ad-action="deck" data-deck="${d}" aria-label="${tr`${playing ? tr('Пауза') : tr('Играть')}: дека ${d}`}" data-tooltip="${playing ? tr('Пауза') : tr('Играть')}">
             <i class="fa-solid ${playing ? 'fa-pause' : 'fa-play'}"></i></button>
         </div>`;
     }).join('');
 
     const layers = view.playing.filter((p) => !p.deck && p.loop);
     const chips = layers.length
-      ? `<div class="ad-chips">${layers.map((p) => `<span class="ad-chip" title="${esc(p.title)}">${esc(p.title)}<button type="button" data-ad-action="stop" data-id="${esc(p.id)}" aria-label="Убрать: ${esc(p.title)}" data-tooltip="Убрать слой">×</button></span>`).join('')}</div>`
+      ? `<div class="ad-chips">${layers.map((p) => `<span class="ad-chip" title="${esc(p.title)}">${esc(p.title)}<button type="button" data-ad-action="stop" data-id="${esc(p.id)}" aria-label="${tr`Убрать: ${esc(p.title)}`}" data-tooltip="${tr('Убрать слой')}">×</button></span>`).join('')}</div>`
       : '';
 
     const q = view.queue;
     const queue = q && !q.finished
-      ? `<p class="ad-queue"><i class="fa-solid fa-list-ol"></i> «${esc(q.name)}» ${q.index + 1}/${q.total}${q.next ? ` · дальше: ${esc(q.next.title)}` : ''}${q.active ? '' : ' · на паузе'}</p>`
+      ? `<p class="ad-queue"><i class="fa-solid fa-list-ol"></i> ${tr`«${esc(q.name)}» ${q.index + 1}/${q.total}`}${q.next ? tr` · дальше: ${esc(q.next.title)}` : ''}${q.active ? '' : tr(' · на паузе')}</p>`
       : '';
 
     const target: DeckId | null = live ? otherDeck(live) : DECKS.find((d) => view.decks[d].status !== 'idle') ?? null;
     const canMix = !!target && view.decks[target].status !== 'idle' && !view.mix.transition;
-    const mixLabel = view.mix.transition ? `Переход на ${view.mix.transition.to}…` : live && target ? `Переход на ${target}` : target ? `Запустить ${target}` : 'Переход';
+    const mixLabel = view.mix.transition ? tr`Переход на ${view.mix.transition.to}…` : live && target ? tr`Переход на ${target}` : target ? tr`Запустить ${target}` : tr('Переход');
     const anything = decks || layers.length || view.playing.length;
     const up = this.bridge.uploadStatus;
     const uploading = up && (up.pending || up.active || up.failed)
-      ? `<p class="ad-note"><i class="fa-solid fa-cloud-arrow-up"></i> ${up.pending || up.active ? `Загружается в Foundry треков: ${up.pending}` : ''}${up.failed ? `${up.pending || up.active ? ' · ' : ''}не загрузилось: ${up.failed}` : ''}</p>`
+      ? `<p class="ad-note"><i class="fa-solid fa-cloud-arrow-up"></i> ${up.pending || up.active ? tr`Загружается в Foundry треков: ${up.pending}` : ''}${up.failed ? `${up.pending || up.active ? ' · ' : ''}${tr`не загрузилось: ${up.failed}`}` : ''}</p>`
       : '';
 
     return `
-      ${decks || '<p class="ad-note">На деках тишина. Треки загружают на пульте.</p>'}
+      ${decks || `<p class="ad-note">${tr('На деках тишина. Треки загружают на пульте.')}</p>`}
       ${queue}${chips}${uploading}
       <div class="ad-actions">
-        <button type="button" data-ad-action="transition" ${canMix ? '' : 'disabled'} data-tooltip="Переход на другую деку, как кнопкой на пульте"><i class="fa-solid fa-shuffle"></i>${mixLabel}</button>
+        <button type="button" data-ad-action="transition" ${canMix ? '' : 'disabled'} data-tooltip="${tr('Переход на другую деку, как кнопкой на пульте')}"><i class="fa-solid fa-shuffle"></i>${mixLabel}</button>
         ${q && !q.finished
-          ? `<button type="button" data-ad-action="${q.active ? 'next' : 'resume'}" data-tooltip="${q.active ? 'Следующий трек плейлиста' : 'Вернуть плейлист на деки'}"><i class="fa-solid fa-forward-step"></i>${q.active ? 'Дальше' : 'Продолжить'}</button>`
+          ? `<button type="button" data-ad-action="${q.active ? 'next' : 'resume'}" data-tooltip="${q.active ? tr('Следующий трек плейлиста') : tr('Вернуть плейлист на деки')}"><i class="fa-solid fa-forward-step"></i>${q.active ? tr('Дальше') : tr('Продолжить')}</button>`
           : '<span></span>'}
-        <button type="button" data-ad-action="fade" ${anything ? '' : 'disabled'} data-tooltip="Всё затихает за 2,5 секунды"><i class="fa-solid fa-volume-low"></i>Плавный стоп</button>
-        <button type="button" class="ad-danger" data-ad-action="hard" ${anything ? '' : 'disabled'} data-tooltip="Полная тишина сразу"><i class="fa-solid fa-stop"></i>Стоп</button>
+        <button type="button" data-ad-action="fade" ${anything ? '' : 'disabled'} data-tooltip="${tr('Всё затихает за 2,5 секунды')}"><i class="fa-solid fa-volume-low"></i>${tr('Плавный стоп')}</button>
+        <button type="button" class="ad-danger" data-ad-action="hard" ${anything ? '' : 'disabled'} data-tooltip="${tr('Полная тишина сразу')}"><i class="fa-solid fa-stop"></i>${tr('Стоп')}</button>
       </div>`;
   }
 
@@ -135,10 +136,10 @@ export class DeckPanel {
       : '';
     return `
       <p class="ad-note">${sounds.length
-        ? 'Пульт не подключён, а звук ещё играет. Остановить его можно здесь — у вас и у всех игроков.'
-        : 'Пульт не подключён. Запустите приложение «Skald» на этом компьютере — модуль подключится сам.'}</p>
+        ? tr('Пульт не подключён, а звук ещё играет. Остановить его можно здесь — у вас и у всех игроков.')
+        : tr('Пульт не подключён. Запустите приложение «Skald» на этом компьютере — модуль подключится сам.')}</p>
       ${list}
-      <button type="button" class="ad-danger ad-wide" data-ad-action="silence" data-tooltip="Остановить всё, что играет из Skald, у всех в мире"><i class="fa-solid fa-volume-xmark"></i>Остановить звук у всех</button>`;
+      <button type="button" class="ad-danger ad-wide" data-ad-action="silence" data-tooltip="${tr('Остановить всё, что играет из Skald, у всех в мире')}"><i class="fa-solid fa-volume-xmark"></i>${tr('Остановить звук у всех')}</button>`;
   }
 
   /** Positions and progress bars move every second without rebuilding the panel. */
@@ -192,7 +193,7 @@ export class DeckPanel {
       case 'hard': send({ type: 'cmd.hardStop' }); return;
       case 'silence':
         this.bridge.dispatch({ op: 'stopAll', fadeMs: 1500 });
-        ui.notifications.info('Skald: звук остановлен у всех.');
+        ui.notifications.info(tr('Skald: звук остановлен у всех.'));
         window.setTimeout(() => this.render(true), 1700);
         return;
     }

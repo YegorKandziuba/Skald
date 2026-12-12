@@ -5,6 +5,8 @@ export interface DesktopBridge {
   openExternal: (url: string) => Promise<void>;
   /** Open one of the app's folders in Explorer (absent in older app versions). */
   openFolder?: (kind: 'data' | 'logs' | 'backups') => Promise<void>;
+  /** The console's language, for the tray menu and the app's dialogs (absent in older app versions). */
+  setLang?: (lang: 'ru' | 'en') => Promise<void>;
 }
 
 declare global {

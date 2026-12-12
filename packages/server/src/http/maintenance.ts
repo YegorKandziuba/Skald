@@ -14,6 +14,7 @@ import type { LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
 import type { PlaylistRepo } from '../playlists/repo.ts';
 import type { Hub } from '../ws/hub.ts';
+import { askedLang, words } from '../i18n.ts';
 
 const EDITABLE = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
 
@@ -102,7 +103,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
   });
 
   /** Everything the library knows beyond the files themselves, in one file. */
-  app.get('/api/library/export', async (_req, reply) => {
+  app.get('/api/library/export', async (req, reply) => {
     const all = d.repo.list();
     const data: LibraryBackup = {
       format: 'audio-deck-library',
@@ -118,7 +119,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
       board: d.board.export(),
     };
     const day = new Date().toISOString().slice(0, 10);
-    reply.header('Content-Disposition', `attachment; filename="skald-backup-${day}.json"; filename*=UTF-8''${encodeURIComponent(`Skald — копия библиотеки ${day}.json`)}`);
+    reply.header('Content-Disposition', `attachment; filename="skald-backup-${day}.json"; filename*=UTF-8''${encodeURIComponent(words(askedLang(req.query))`Skald — копия библиотеки ${day}.json`)}`);
     return data;
   });
 

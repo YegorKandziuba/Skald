@@ -3,6 +3,7 @@
 import type { Settings } from '@skald/shared';
 import { desktop } from './desktop.ts';
 import { useExamplePaths } from './examplePaths.ts';
+import { tr, trx } from './i18n.ts';
 
 const field = 'min-w-0 flex-1 rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3';
 const btn = 'rounded-md border border-line bg-panel-2 px-3 py-2 text-sm text-ink hover:border-ink-3';
@@ -23,34 +24,34 @@ function Option({ on, title, text, onPick }: { on: boolean; title: string; text:
 export function DeliveryChoice({ s, onChange, found }: { s: Settings; onChange: (next: Settings) => void; found?: string | null }) {
   const examples = useExamplePaths();
   const pickData = async () => {
-    const d = desktop ? await desktop.pickFolder('Папка Data Foundry', s.foundryDataPath || undefined) : null;
+    const d = desktop ? await desktop.pickFolder(tr('Папка Data Foundry'), s.foundryDataPath || undefined) : null;
     if (d) onChange({ ...s, foundryDataPath: d });
   };
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label="Где работает Foundry">
-        <Option on={s.delivery === 'local'} onPick={() => onChange({ ...s, delivery: 'local' })} title="На этом компьютере"
-          text="Готовые треки кладутся прямо в папку Data Foundry. Самый быстрый вариант." />
-        <Option on={s.delivery === 'upload'} onPick={() => onChange({ ...s, delivery: 'upload' })} title="На сервере или The Forge"
-          text="Модуль у мастера сам загружает треки в Foundry. Первая загрузка большой библиотеки займёт время, дальше уходят только новые." />
+      <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={tr('Где работает Foundry')}>
+        <Option on={s.delivery === 'local'} onPick={() => onChange({ ...s, delivery: 'local' })} title={tr('На этом компьютере')}
+          text={tr('Готовые треки кладутся прямо в папку Data Foundry. Самый быстрый вариант.')} />
+        <Option on={s.delivery === 'upload'} onPick={() => onChange({ ...s, delivery: 'upload' })} title={tr('На сервере или The Forge')}
+          text={tr('Модуль у мастера сам загружает треки в Foundry. Первая загрузка большой библиотеки займёт время, дальше уходят только новые.')} />
       </div>
 
       {s.delivery === 'local' ? (
         <div className="space-y-1.5">
-          <p className="text-xs text-ink-3">Папка <b className="text-ink-2">Data</b> — та, в которой лежат <code>modules</code>, <code>systems</code> и <code>worlds</code>. Если её поменять, готовые треки переедут вместе с ней.</p>
-          {found && s.foundryDataPath === found && <p className="text-xs text-[#a9e0bf]">Найдена по настройкам Foundry на этом компьютере.</p>}
+          <p className="text-xs text-ink-3">{trx('Папка {0} — та, в которой лежат {1}, {2} и {3}. Если её поменять, готовые треки переедут вместе с ней.', <b className="text-ink-2">Data</b>, <code>modules</code>, <code>systems</code>, <code>worlds</code>)}</p>
+          {found && s.foundryDataPath === found && <p className="text-xs text-[#a9e0bf]">{tr('Найдена по настройкам Foundry на этом компьютере.')}</p>}
           <div className="flex gap-2">
-            <input value={s.foundryDataPath} onChange={(e) => onChange({ ...s, foundryDataPath: e.target.value })} aria-label="Папка Data Foundry"
+            <input value={s.foundryDataPath} onChange={(e) => onChange({ ...s, foundryDataPath: e.target.value })} aria-label={tr('Папка Data Foundry')}
               placeholder={examples.foundryData} className={field} />
-            {desktop && <button type="button" onClick={pickData} className={btn}>Выбрать…</button>}
+            {desktop && <button type="button" onClick={pickData} className={btn}>{tr('Выбрать…')}</button>}
           </div>
         </div>
       ) : (
         <div className="space-y-1.5">
-          <p className="text-xs text-ink-3">Адрес, по которому вы открываете Foundry в браузере. По нему программа узнаёт страницу Foundry и разрешает ей связь с пультом.</p>
-          <input value={s.foundryUrl} onChange={(e) => onChange({ ...s, foundryUrl: e.target.value })} aria-label="Адрес Foundry"
+          <p className="text-xs text-ink-3">{tr('Адрес, по которому вы открываете Foundry в браузере. По нему программа узнаёт страницу Foundry и разрешает ей связь с пультом.')}</p>
+          <input value={s.foundryUrl} onChange={(e) => onChange({ ...s, foundryUrl: e.target.value })} aria-label={tr('Адрес Foundry')}
             placeholder="https://vtt.example.com" className={`${field} w-full`} />
-          <p className="text-xs text-ink-3">Открывайте Foundry под мастером в браузере <b className="text-ink-2">на этом компьютере</b>. Если браузер спросит, можно ли сайту подключаться к устройствам в локальной сети, — разрешите: так модуль связывается с программой.</p>
+          <p className="text-xs text-ink-3">{trx('Открывайте Foundry под мастером в браузере {0}. Если браузер спросит, можно ли сайту подключаться к устройствам в локальной сети, — разрешите: так модуль связывается с программой.', <b className="text-ink-2">{tr('на этом компьютере')}</b>)}</p>
         </div>
       )}
     </div>

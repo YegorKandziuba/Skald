@@ -2,6 +2,7 @@
 // beside it does not throw away unsaved changes without asking. Windows stack: the one opened last is on top,
 // and only it answers Escape and Tab (the guide opened from the setup steps covers them, Escape closes the guide).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { tr } from './i18n.ts';
 
 const stack: symbol[] = [];
 /** Grows with every window opened, so the newest one is always drawn above the others. */
@@ -27,7 +28,7 @@ export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, 
     return () => { const i = stack.indexOf(id); if (i >= 0) stack.splice(i, 1); };
   }, [id]);
   const close = useCallback(() => {
-    if (dirty && !window.confirm('Закрыть без сохранения? Изменения пропадут.')) return;
+    if (dirty && !window.confirm(tr('Закрыть без сохранения? Изменения пропадут.'))) return;
     onClose();
   }, [dirty, onClose]);
 

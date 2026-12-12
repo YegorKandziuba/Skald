@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, shell, Tray, type Rectangle } from 'electron';
 import { ServerRunner, VERSION, type RunningServer } from '../../server/src/app.ts';
+import { createI18n, langFromLocales, type Lang } from '@skald/shared';
+import { EN } from './lang.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP_NAME = 'Skald';
@@ -99,12 +101,20 @@ let trayHintShown = false;
 // Linux panels do not always show tray icons (GNOME needs an extension), so there closing the window asks whether
 // to keep working in the background or to quit, and can remember the answer; Ctrl+Q quits at any time.
 type CloseChoice = 'background' | 'quit';
-function readCloseChoice(): CloseChoice | undefined {
-  try { return (JSON.parse(readFileSync(prefsFile, 'utf8')) as { onClose?: CloseChoice }).onClose; } catch { return undefined; }
+interface Prefs { onClose?: CloseChoice; lang?: Lang }
+function readPrefs(): Prefs {
+  try { return JSON.parse(readFileSync(prefsFile, 'utf8')) as Prefs; } catch { return {}; }
 }
-function writeCloseChoice(choice: CloseChoice | undefined) {
-  try { writeFileSync(prefsFile, JSON.stringify(choice ? { onClose: choice } : {})); } catch { /* not important */ }
+function writePrefs(change: Partial<Prefs>) {
+  try { writeFileSync(prefsFile, JSON.stringify({ ...readPrefs(), ...change })); } catch { /* not important */ }
 }
+const readCloseChoice = () => readPrefs().onClose;
+const writeCloseChoice = (choice: CloseChoice | undefined) => writePrefs({ onClose: choice });
+
+// The language of the tray menu and the dialogs: the one chosen in the console (it tells the app on start),
+// before that the system's.
+let lang: Lang = readPrefs().lang ?? langFromLocales(app.getPreferredSystemLanguages?.() ?? [app.getLocale()]);
+const { tr } = createI18n(() => lang, EN);
 
 function quitApp() {
   quitting = true;
@@ -116,9 +126,9 @@ function hideToBackground() {
   if (trayHintShown) return;
   trayHintShown = true;
   if (process.platform === 'win32') {
-    tray?.displayBalloon({ title: APP_NAME, content: 'Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.', iconType: 'info' });
+    tray?.displayBalloon({ title: APP_NAME, content: tr('Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.'), iconType: 'info' });
   } else if (Notification.isSupported()) {
-    new Notification({ title: APP_NAME, body: 'Пульт работает в фоне: телефон и Foundry остаются на связи. Открыть снова — ярлыком Skald или через значок в трее.' }).show();
+    new Notification({ title: APP_NAME, body: tr('Пульт работает в фоне: телефон и Foundry остаются на связи. Открыть снова — ярлыком Skald или через значок в трее.') }).show();
   }
 }
 
@@ -132,12 +142,12 @@ async function closeOnLinux() {
   const { response, checkboxChecked } = await dialog.showMessageBox(win, {
     type: 'question',
     title: APP_NAME,
-    message: 'Закрыть пульт?',
-    detail: 'В фоне Skald продолжает работать: Foundry и телефон остаются на связи. Окно вернётся, если снова запустить Skald. Выйти полностью можно в любой момент сочетанием Ctrl+Q.',
-    buttons: ['Работать в фоне', 'Выйти', 'Отмена'],
+    message: tr('Закрыть пульт?'),
+    detail: tr('В фоне Skald продолжает работать: Foundry и телефон остаются на связи. Окно вернётся, если снова запустить Skald. Выйти полностью можно в любой момент сочетанием Ctrl+Q.'),
+    buttons: [tr('Работать в фоне'), tr('Выйти'), tr('Отмена')],
     defaultId: 0,
     cancelId: 2,
-    checkboxLabel: 'Запомнить выбор',
+    checkboxLabel: tr('Запомнить выбор'),
   }).finally(() => { closeAsking = false; });
   if (response === 2) return;
   const choice: CloseChoice = response === 1 ? 'quit' : 'background';
@@ -208,24 +218,26 @@ function showWindow() {
   win.focus();
 }
 
+let lastServer: RunningServer | null = null;
 function updateTray(s: RunningServer) {
+  lastServer = s;
   const phone = phoneUrl(s);
-  tray?.setToolTip(`${APP_NAME} ${VERSION}\nТелефон: ${phone}`);
+  tray?.setToolTip(`${APP_NAME} ${VERSION}\n${tr`Телефон: ${phone}`}`);
   tray?.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Открыть пульт', click: showWindow },
-    { label: `Адрес для телефона: ${phone}`, click: () => clipboard.writeText(phone), toolTip: 'Скопировать' },
+    { label: tr('Открыть пульт'), click: showWindow },
+    { label: tr`Адрес для телефона: ${phone}`, click: () => clipboard.writeText(phone), toolTip: tr('Скопировать') },
     { type: 'separator' },
-    { label: 'Папка настроек и базы', click: () => void shell.openPath(userData) },
-    { label: 'Папка логов', click: () => void shell.openPath(logDir) },
-    { label: 'Перезапустить сервер', click: () => void runner.restart() },
+    { label: tr('Папка настроек и базы'), click: () => void shell.openPath(userData) },
+    { label: tr('Папка логов'), click: () => void shell.openPath(logDir) },
+    { label: tr('Перезапустить сервер'), click: () => void runner.restart() },
     ...(process.platform === 'linux' ? [{
-      label: 'Спрашивать при закрытии окна',
+      label: tr('Спрашивать при закрытии окна'),
       type: 'checkbox' as const,
       checked: !readCloseChoice(),
       click: (item: Electron.MenuItem) => writeCloseChoice(item.checked ? undefined : 'background'),
     }] : []),
     { type: 'separator' },
-    { label: 'Выход', click: quitApp },
+    { label: tr('Выход'), click: quitApp },
   ]));
 }
 
@@ -240,6 +252,12 @@ ipcMain.handle('desktop:openFolder', (_e, kind: string) => {
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   return shell.openPath(dir).then(() => undefined);
+});
+ipcMain.handle('desktop:setLang', (_e, next: unknown) => {
+  if ((next !== 'ru' && next !== 'en') || next === lang) return;
+  lang = next;
+  writePrefs({ lang });
+  if (lastServer) updateTray(lastServer);
 });
 ipcMain.handle('desktop:openExternal', (_e, url: string) => {
   if (/^https?:\/\//.test(url)) return shell.openExternal(url);
@@ -260,8 +278,8 @@ app.whenReady().then(async () => {
     const msg = (err as Error).message ?? String(err);
     const busy = /EADDRINUSE/.test(msg);
     dialog.showErrorBox(APP_NAME, busy
-      ? 'Порт пульта уже занят: похоже, Skald уже запущен или работает сервер разработки. Закройте его и запустите снова.'
-      : `Не удалось запустить сервер:\n${msg}`);
+      ? tr('Порт пульта уже занят: похоже, Skald уже запущен или работает сервер разработки. Закройте его и запустите снова.')
+      : tr`Не удалось запустить сервер:\n${msg}`);
     app.exit(1);
     return;
   }

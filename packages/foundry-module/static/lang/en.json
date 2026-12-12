@@ -1,0 +1,10 @@
+{
+  "SKALD": {
+    "UrlName": "Skald app address",
+    "UrlHint": "Only the GM needs it: the address of the Skald app on the GM's computer.",
+    "GuideName": "Guide",
+    "GuideLabel": "Open the guide",
+    "GuideHint": "How to use Skald: first start, decks and transitions, playlists, pads, the panel in Foundry, what to do when nobody hears anything.",
+    "GuideTitle": "Skald guide"
+  }
+}

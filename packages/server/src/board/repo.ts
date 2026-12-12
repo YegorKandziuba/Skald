@@ -5,6 +5,7 @@ import type { Board, BoardExport, ImportResult, Pad, PadConfigFor, PadInput, Pad
 import type { Db } from '../db/index.ts';
 import { pads, pages, projects, tracks } from '../db/schema.ts';
 import { PlaylistRepo } from '../playlists/repo.ts';
+import { tr } from '../i18n.ts';
 
 type PadRow = typeof pads.$inferSelect;
 
@@ -43,7 +44,7 @@ export class BoardRepo {
   /** A fresh library gets one project with one page, so the board is never empty. */
   ensureDefault() {
     if (this.db.select({ id: projects.id }).from(projects).limit(1).get()) return;
-    this.createProject('Общее');
+    this.createProject(tr('Общее'));
   }
 
   board(): Board {
@@ -59,8 +60,8 @@ export class BoardRepo {
 
   createProject(name: string, withPage = true): number {
     const sort = this.db.select({ id: projects.id }).from(projects).all().length;
-    const id = Number(this.db.insert(projects).values({ name: name.trim() || 'Проект', sort }).run().lastInsertRowid);
-    if (withPage) this.createPage(id, 'Главная');
+    const id = Number(this.db.insert(projects).values({ name: name.trim() || tr('Проект'), sort }).run().lastInsertRowid);
+    if (withPage) this.createPage(id, tr('Главная'));
     return id;
   }
 
@@ -76,7 +77,7 @@ export class BoardRepo {
   createPage(projectId: number, name: string, cols = DEFAULT_COLS, rows = DEFAULT_ROWS): number {
     if (!this.db.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).get()) throw new BoardError('Проект не найден');
     const sort = this.db.select({ id: pages.id }).from(pages).where(eq(pages.projectId, projectId)).all().length;
-    return Number(this.db.insert(pages).values({ projectId, name: name.trim() || 'Страница', sort, cols, rows }).run().lastInsertRowid);
+    return Number(this.db.insert(pages).values({ projectId, name: name.trim() || tr('Страница'), sort, cols, rows }).run().lastInsertRowid);
   }
 
   updatePage(id: number, p: { name?: string; cols?: number; rows?: number; sort?: number }) {
@@ -118,7 +119,7 @@ export class BoardRepo {
     const page = this.#page(pageId);
     if (slot < 0 || slot >= page.cols * page.rows) throw new BoardError('Такой ячейки нет на странице');
     const existing = this.padsOf(pageId).find((p) => p.slot === slot);
-    const values = { type: input.type, label: input.label.trim() || 'Пэд', color: input.color, config: input.config };
+    const values = { type: input.type, label: input.label.trim() || tr('Пэд'), color: input.color, config: input.config };
     if (existing) {
       this.db.update(pads).set(values).where(eq(pads.id, existing.id)).run();
       return this.pad(existing.id)!;
@@ -219,7 +220,7 @@ export class BoardRepo {
         ? { ...pad, config: { playlistId: playlistIdMap.get(pad.config.playlistId) ?? pad.config.playlistId } }
         : pad);
       for (const p of data.projects) {
-        let name = p.name || 'Проект';
+        let name = p.name || tr('Проект');
         if (names.has(name)) { let n = 2; while (names.has(`${name} (${n})`)) n++; name = `${name} (${n})`; }
         names.add(name);
         const projectId = this.createProject(name, false);
@@ -236,7 +237,7 @@ export class BoardRepo {
             result.pads++;
           }
         }
-        if (!p.pages.length) this.createPage(projectId, 'Главная');
+        if (!p.pages.length) this.createPage(projectId, tr('Главная'));
         result.projects.push(name);
       }
     });

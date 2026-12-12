@@ -3,6 +3,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import type { Playlist, PlaylistPatch } from '@skald/shared';
 import type { Db } from '../db/index.ts';
 import { playlistItems, playlists, tracks } from '../db/schema.ts';
+import { tr } from '../i18n.ts';
 
 export class PlaylistError extends Error {}
 
@@ -23,7 +24,7 @@ export class PlaylistRepo {
 
   create(name: string, trackIds: string[] = []): Playlist {
     const sort = this.db.select({ id: playlists.id }).from(playlists).all().length;
-    const id = Number(this.db.insert(playlists).values({ name: name.trim() || 'Плейлист', sort }).run().lastInsertRowid);
+    const id = Number(this.db.insert(playlists).values({ name: name.trim() || tr('Плейлист'), sort }).run().lastInsertRowid);
     if (trackIds.length) this.setTracks(id, trackIds);
     return this.get(id)!;
   }

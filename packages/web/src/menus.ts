@@ -6,6 +6,7 @@ import { addTracksToPlaylist } from './Playlists.tsx';
 import { useStore } from './store.ts';
 import { addToPad, tagTracks } from './TrackPanel.tsx';
 import { KIND_LABEL } from './ui.tsx';
+import { plural, tr } from './i18n.ts';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
 
@@ -15,20 +16,20 @@ function shared(ids: string[], newPlaylistName: string): MenuEntry[] {
   const set = new Set(ids);
   const items = tracks.filter((t) => set.has(t.id));
   const all = (fn: (t: Track) => boolean) => items.length > 0 && items.every(fn);
-  const entries: MenuEntry[] = [{ section: 'Теги' }];
+  const entries: MenuEntry[] = [{ section: tr('Теги') }];
   for (const tag of tags) {
     const on = all((t) => t.tags.includes(tag.name));
     entries.push({ label: tag.name, checked: on, onClick: () => void tagTracks(ids, on ? { remove: [tag.name] } : { add: [tag.name] }) });
   }
-  entries.push({ input: 'Новый тег… (Enter)', onSubmit: (name) => void tagTracks(ids, { add: [name] }) });
-  entries.push({ section: 'В плейлист' });
+  entries.push({ input: tr('Новый тег… (Enter)'), onSubmit: (name) => void tagTracks(ids, { add: [name] }) });
+  entries.push({ section: tr('В плейлист') });
   for (const p of playlists) entries.push({ label: p.name, onClick: () => void addTracksToPlaylist(p.id, ids) });
   entries.push({
-    label: `Новый плейлист «${newPlaylistName}»`,
+    label: tr`Новый плейлист «${newPlaylistName}»`,
     onClick: () => void api.createPlaylist(newPlaylistName, ids)
-      .then((p) => useStore.setState({ notice: `Создан плейлист «${p.name}»: ${ids.length} тр.` })).catch(fail),
+      .then((p) => useStore.setState({ notice: tr`Создан плейлист «${p.name}»: ${ids.length} ${plural(ids.length, 'трек|трека|треков')}` })).catch(fail),
   });
-  entries.push({ section: 'Тип' });
+  entries.push({ section: tr('Тип') });
   for (const k of ['music', 'ambience', 'sfx'] as TrackKind[]) {
     entries.push({ label: KIND_LABEL[k], checked: all((t) => t.kind === k), onClick: () => void api.batch({ ids, kind: k }).catch(fail) });
   }
@@ -49,22 +50,22 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
     const ready = t.cacheStatus === 'ready' && !t.missing && foundry.connected;
     const entries: MenuEntry[] = [];
     if (single) {
-      entries.push({ label: 'Свойства…', onClick: () => act.info(t) });
-      entries.push({ label: 'Прослушать у себя', onClick: () => act.preview(t), disabled: t.cacheStatus !== 'ready' });
+      entries.push({ label: tr('Свойства…'), onClick: () => act.info(t) });
+      entries.push({ label: tr('Прослушать у себя'), onClick: () => act.preview(t), disabled: t.cacheStatus !== 'ready' });
       if (t.kind === 'music') {
-        entries.push({ label: 'В деку A', onClick: () => send({ type: 'cmd.deck.load', deck: 'A', trackId: t.id }), disabled: !ready });
-        entries.push({ label: 'В деку B', onClick: () => send({ type: 'cmd.deck.load', deck: 'B', trackId: t.id }), disabled: !ready });
-        entries.push({ label: 'Запустить сразу (переходом)', onClick: () => send({ type: 'cmd.play', trackId: t.id }), disabled: !ready });
+        entries.push({ label: tr('В деку A'), onClick: () => send({ type: 'cmd.deck.load', deck: 'A', trackId: t.id }), disabled: !ready });
+        entries.push({ label: tr('В деку B'), onClick: () => send({ type: 'cmd.deck.load', deck: 'B', trackId: t.id }), disabled: !ready });
+        entries.push({ label: tr('Запустить сразу (переходом)'), onClick: () => send({ type: 'cmd.play', trackId: t.id }), disabled: !ready });
       } else {
-        entries.push({ label: t.kind === 'ambience' ? 'Добавить слой' : 'Сыграть звук', onClick: () => send({ type: 'cmd.play', trackId: t.id }), disabled: !ready });
+        entries.push({ label: t.kind === 'ambience' ? tr('Добавить слой') : tr('Сыграть звук'), onClick: () => send({ type: 'cmd.play', trackId: t.id }), disabled: !ready });
       }
     }
     entries.push({
-      label: single ? 'На пэд (открытая страница)' : `На пэды: ${ids.length} шт.`,
+      label: single ? tr('На пэд (открытая страница)') : tr`На пэды: ${ids.length} шт.`,
       onClick: () => { const set = new Set(ids); for (const x of useStore.getState().tracks.filter((y) => set.has(y.id))) void addToPad(x); },
     });
-    if (single) entries.push({ label: 'Выбрать несколько…', onClick: () => act.select(ids) });
-    entries.push({ divider: true }, ...shared(ids, single ? t.title.slice(0, 60) : 'Новый плейлист'));
+    if (single) entries.push({ label: tr('Выбрать несколько…'), onClick: () => act.select(ids) });
+    entries.push({ divider: true }, ...shared(ids, single ? t.title.slice(0, 60) : tr('Новый плейлист')));
     return entries;
   };
 }
@@ -72,8 +73,8 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
 /** Menu of a folder: everything inside it, however deep. */
 export function folderMenu(name: string, ids: string[], open: () => void, select: (ids: string[]) => void): () => MenuEntry[] {
   return () => [
-    { label: 'Открыть', onClick: open },
-    { label: `Выбрать все треки (${ids.length})`, onClick: () => select(ids) },
+    { label: tr('Открыть'), onClick: open },
+    { label: tr`Выбрать все треки (${ids.length})`, onClick: () => select(ids) },
     { divider: true },
     ...shared(ids, name.slice(0, 60)),
   ];

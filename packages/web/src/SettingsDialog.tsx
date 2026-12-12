@@ -8,10 +8,12 @@ import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
 import { examplePaths } from './examplePaths.ts';
 import { setUpdatesEnabled, updatesEnabled } from './updates.ts';
-import { REPO_URL } from '@skald/shared';
+import { REPO_URL, LANGS } from '@skald/shared';
 import { useStore } from './store.ts';
+import { THEMES, useTheme, type ThemeId } from './theme.ts';
+import { decimal, lang, plural, setLang, tr, trx } from './i18n.ts';
 
-const mb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} ГБ` : `${Math.round(bytes / 1e6)} МБ`);
+const mb = (bytes: number) => (bytes >= 1e9 ? tr`${decimal(bytes / 1e9, 1)} ГБ` : tr`${Math.round(bytes / 1e6)} МБ`);
 
 interface CacheInfo { files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number }
 
@@ -22,6 +24,75 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       {hint && <p className="mb-2 text-xs text-ink-3">{hint}</p>}
       {children}
     </section>
+  );
+}
+
+/** A small picture of a theme, in its own colours whatever the current theme is. */
+function ThemePreview({ id }: { id: ThemeId }) {
+  if (id === 'classic') {
+    return (
+      <div aria-hidden="true" className="grid h-16 grid-cols-[1fr_1.3fr] gap-1 rounded-md p-1.5" style={{ background: '#0b0f14' }}>
+        <div className="flex flex-col gap-1">
+          <div className="flex-1 rounded" style={{ background: '#151c24', border: '1px solid #445366' }} />
+          <div className="h-3 rounded" style={{ background: '#eef1f5' }} />
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {['#a8423a', '#6e9bd8', '#4b7a5a', '#b07f2c', '#9a7fd1', '#5fb3b3'].map((c) => <div key={c} className="rounded" style={{ background: `${c}55`, border: `1px solid ${c}` }} />)}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div aria-hidden="true" className="grid h-16 grid-cols-[1fr_1.3fr] gap-[3px] rounded-md p-[3px]" style={{ background: '#060708' }}>
+      <div className="flex flex-col gap-[3px]">
+        {['#27c4f0', '#ff8a2a'].map((c) => (
+          <div key={c} className="flex flex-1 items-center gap-1 rounded-sm px-1" style={{ background: '#22262b' }}>
+            <span className="size-3.5 rounded-full" style={{ border: `2px solid ${c}`, background: '#0d0e10' }} />
+            <span className="h-2.5 flex-1 rounded-sm" style={{ background: '#040506' }} />
+          </div>
+        ))}
+        <div className="h-2.5 rounded-sm" style={{ background: 'linear-gradient(#ffa24d, #c45f12)' }} />
+      </div>
+      <div className="grid grid-cols-3 gap-[3px] rounded-sm p-[3px]" style={{ background: '#08090b' }}>
+        {['#e5484d', '#2a2d31', '#2fbf75', '#2a2d31', '#f0b93a', '#2a2d31'].map((c, i) => <div key={i} className="rounded-sm" style={{ background: c === '#2a2d31' ? c : `${c}66`, boxShadow: c === '#2a2d31' ? undefined : `inset 0 0 0 1px ${c}` }} />)}
+      </div>
+    </div>
+  );
+}
+
+/** Looks of the console: applied at once, kept on this device only. */
+function ThemePicker() {
+  const theme = useTheme((s) => s.theme);
+  const setTheme = useTheme((s) => s.setTheme);
+  return (
+    <Section title={tr('Внешний вид')} hint={tr('Меняется сразу и хранится на этом устройстве: на телефоне можно выбрать другой.')}>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr('Тема')}>
+        {THEMES.map((t) => (
+          <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} onClick={() => setTheme(t.id)}
+            className={`rounded-lg border p-2 text-left transition ${theme === t.id ? 'border-ok bg-ok/10' : 'border-line bg-panel-2 hover:border-ink-3'}`}>
+            <ThemePreview id={t.id} />
+            <span className="mt-2 block text-sm font-semibold">{t.label}</span>
+            <span className="block text-xs font-normal text-ink-3">{t.hint}</span>
+          </button>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+/** The language of the console on this device; the page reloads in it. */
+function LanguagePicker() {
+  return (
+    <Section title={tr('Язык')} hint={tr('Хранится на этом устройстве. Страница перезагрузится на выбранном языке; звук у игроков это не прерывает.')}>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr('Язык')}>
+        {LANGS.map((l) => (
+          <button key={l.id} type="button" role="radio" aria-checked={lang === l.id} lang={l.id} onClick={() => setLang(l.id)}
+            className={`rounded-lg border px-3 py-2.5 text-left text-sm font-semibold transition ${lang === l.id ? 'border-ok bg-ok/10' : 'border-line bg-panel-2 hover:border-ink-3'}`}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+    </Section>
   );
 }
 
@@ -45,7 +116,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
   const pick = async (title: string, current?: string) => (desktop ? desktop.pickFolder(title, current) : null);
   const addDir = async () => {
     if (!s) return;
-    const dir = desktop ? await pick('Папка с музыкой') : newDir.trim();
+    const dir = desktop ? await pick(tr('Папка с музыкой')) : newDir.trim();
     if (!dir || s.sourceDirs.includes(dir)) return;
     setS({ ...s, sourceDirs: [...s.sourceDirs, dir] });
     setNewDir('');
@@ -57,7 +128,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
     setError(null);
     try {
       const r = await api.saveSettings(s);
-      if (r.moved) useStore.setState({ notice: `Готовые треки перенесены в новую папку Data: ${r.moved} файл(ов), конвертировать заново не нужно` });
+      if (r.moved) useStore.setState({ notice: tr`Готовые треки перенесены в новую папку Data: ${r.moved} ${plural(r.moved, 'файл|файла|файлов')}, конвертировать заново не нужно` });
       const portChanged = info && s.port !== info.port;
       if (portChanged) setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${s.port}/`; }, 1500);
       else onClose();
@@ -71,16 +142,16 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
   const restore = async (file: File) => {
     try {
       const r = await api.importLibrary(JSON.parse(await file.text()));
-      useStore.setState({ notice: `Восстановлено треков: ${r.restored}${r.notFound ? ` (не нашлось: ${r.notFound})` : ''}; плейлистов добавлено: ${r.playlistsAdded}; проектов пэдов: ${r.projectsAdded.length}` });
+      useStore.setState({ notice: tr`Восстановлено треков: ${r.restored}${r.notFound ? tr` (не нашлось: ${r.notFound})` : ''}; плейлистов добавлено: ${r.playlistsAdded}; проектов пэдов: ${r.projectsAdded.length}` });
     } catch (e) {
-      setError(e instanceof SyntaxError ? 'Файл не читается как JSON' : (e as Error).message);
+      setError(e instanceof SyntaxError ? tr('Файл не читается как JSON') : (e as Error).message);
     }
   };
 
   const clean = async () => {
     try {
       const r = await api.cleanCache(withMissing);
-      useStore.setState({ notice: `Удалено файлов: ${r.removed}, освобождено ${mb(r.bytes)}` });
+      useStore.setState({ notice: tr`Удалено файлов: ${r.removed}, освобождено ${mb(r.bytes)}` });
       setCache(await api.cacheInfo());
     } catch (e) { setError((e as Error).message); }
   };
@@ -92,9 +163,9 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
   return (
     <Dialog onClose={onClose} dirty={dirty} labelledBy="settings-title" panelClass="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <h2 id="settings-title" className="font-display text-sm font-semibold uppercase tracking-wider text-ink-2">Настройки</h2>
-        {onSetup && <button type="button" onClick={onSetup} className="ml-auto mr-2 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">Мастер первого запуска</button>}
-        <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label="Закрыть">✕</button>
+        <h2 id="settings-title" className="font-display text-sm font-semibold uppercase tracking-wider text-ink-2">{tr('Настройки')}</h2>
+        {onSetup && <button type="button" onClick={onSetup} className="ml-auto mr-2 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">{tr('Мастер первого запуска')}</button>}
+        <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}>✕</button>
       </div>
 
       <div className="min-h-0 overflow-y-auto">
@@ -104,80 +175,84 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
           </div>
         ) : null}
 
-        {!s ? <p className="px-4 py-6 text-sm text-ink-3">Загрузка…</p> : (
+        <div className="space-y-5 px-4 pt-4">
+          <LanguagePicker />
+          <ThemePicker />
+        </div>
+        {!s ? <p className="px-4 py-6 text-sm text-ink-3">{tr('Загрузка…')}</p> : (
           <div className="space-y-6 px-4 py-4">
-            <Section title="Папки с музыкой" hint="Только чтение: файлы в них не меняются. Новые треки подхватываются сами.">
+            <Section title={tr('Папки с музыкой')} hint={tr('Только чтение: файлы в них не меняются. Новые треки подхватываются сами.')}>
               <ul className="mb-2 space-y-1.5">
                 {s.sourceDirs.map((d) => (
                   <li key={d} className="flex items-center gap-2 rounded-md border border-line bg-panel-2 px-3 py-2 text-sm">
                     <span className="min-w-0 flex-1 truncate" title={d}>{d}</span>
-                    <button type="button" onClick={() => setS({ ...s, sourceDirs: s.sourceDirs.filter((x) => x !== d) })} className="text-xs text-ink-3 hover:text-err">Убрать</button>
+                    <button type="button" onClick={() => setS({ ...s, sourceDirs: s.sourceDirs.filter((x) => x !== d) })} className="text-xs text-ink-3 hover:text-err">{tr('Убрать')}</button>
                   </li>
                 ))}
-                {!s.sourceDirs.length && <li className="text-sm text-ink-3">Пока ни одной.</li>}
+                {!s.sourceDirs.length && <li className="text-sm text-ink-3">{tr('Пока ни одной.')}</li>}
               </ul>
               <div className="flex gap-2">
-                {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder={examplePaths(info?.platform).album} aria-label="Путь к папке" className={field} />}
-                <button type="button" onClick={addDir} className={btn}>Добавить папку…</button>
+                {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder={examplePaths(info?.platform).album} aria-label={tr('Путь к папке')} className={field} />}
+                <button type="button" onClick={addDir} className={btn}>{tr('Добавить папку…')}</button>
               </div>
             </Section>
 
-            <Section title="Где работает Foundry" hint="От этого зависит, как готовые треки попадают к игрокам. При смене готовые треки переезжают сами — конвертировать заново не придётся.">
+            <Section title={tr('Где работает Foundry')} hint={tr('От этого зависит, как готовые треки попадают к игрокам. При смене готовые треки переезжают сами — конвертировать заново не придётся.')}>
               <DeliveryChoice s={s} onChange={setS} />
             </Section>
 
-            <Section title="Порт пульта">
+            <Section title={tr('Порт пульта')}>
               <div className="flex items-center gap-3">
-                <input type="number" min={1024} max={65535} value={s.port} onChange={(e) => setS({ ...s, port: Number(e.target.value) })} aria-label="Порт"
+                <input type="number" min={1024} max={65535} value={s.port} onChange={(e) => setS({ ...s, port: Number(e.target.value) })} aria-label={tr('Порт')}
                   className="w-28 rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3" />
-                <span className="text-xs text-ink-3">Если поменять, в Foundry тоже нужно указать новый адрес.</span>
+                <span className="text-xs text-ink-3">{tr('Если поменять, в Foundry тоже нужно указать новый адрес.')}</span>
               </div>
             </Section>
 
             {info?.lanUrls.length ? (
-              <Section title="Пульт на телефоне" hint="Откройте в браузере телефона, подключённого к той же Wi-Fi сети. Из интернета и через VPN пульт недоступен.">
+              <Section title={tr('Пульт на телефоне')} hint={tr('Откройте в браузере телефона, подключённого к той же Wi-Fi сети. Из интернета и через VPN пульт недоступен.')}>
                 <ul className="text-sm">{(info.lanUrls.some((u) => u.includes('//192.168.')) ? info.lanUrls.filter((u) => u.includes('//192.168.')) : info.lanUrls).map((u) => <li key={u} className="font-mono">{u}</li>)}</ul>
               </Section>
             ) : null}
 
-            <Section title="Резервная копия" hint="Теги, метки, правки свойств треков, плейлисты и пэды — в одном файле. Кроме того, программа сама каждый день сохраняет копию базы (последние две недели).">
+            <Section title={tr('Резервная копия')} hint={tr('Теги, метки, правки свойств треков, плейлисты и пэды — в одном файле. Кроме того, программа сама каждый день сохраняет копию базы (последние две недели).')}>
               <div className="flex flex-wrap gap-2">
-                <a href={api.libraryExportUrl()} download className={btn}>Сохранить копию…</a>
-                <button type="button" onClick={() => fileRef.current?.click()} className={btn}>Восстановить из файла…</button>
-                {desktop?.openFolder && <button type="button" onClick={() => void desktop!.openFolder!('backups')} className={btn}>Папка автокопий</button>}
+                <a href={api.libraryExportUrl()} download className={btn}>{tr('Сохранить копию…')}</a>
+                <button type="button" onClick={() => fileRef.current?.click()} className={btn}>{tr('Восстановить из файла…')}</button>
+                {desktop?.openFolder && <button type="button" onClick={() => void desktop!.openFolder!('backups')} className={btn}>{tr('Папка автокопий')}</button>}
               </div>
               <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void restore(f); }} />
             </Section>
 
-            <Section title={s.delivery === 'upload' ? 'Готовые треки на этом компьютере' : 'Готовые треки в Foundry Data'} hint={s.delivery === 'upload' ? 'Копии для загрузки в Foundry. Файлы, уже загруженные на сервер, отсюда не удаляются.' : 'Копии, которые Skald сделал для игроков.'}>
+            <Section title={s.delivery === 'upload' ? tr('Готовые треки на этом компьютере') : tr('Готовые треки в Foundry Data')} hint={s.delivery === 'upload' ? tr('Копии для загрузки в Foundry. Файлы, уже загруженные на сервер, отсюда не удаляются.') : tr('Копии, которые Skald сделал для игроков.')}>
               {cache ? (
                 <div className="space-y-2 text-sm">
-                  <p className="text-ink-2">Всего: {cache.files} файлов, {mb(cache.bytes)}.</p>
+                  <p className="text-ink-2">{tr`Всего: ${cache.files} ${plural(cache.files, 'файл|файла|файлов')}, ${mb(cache.bytes)}.`}</p>
                   <ul className="space-y-1 text-xs text-ink-3">
-                    <li>Не нужны (треков больше нет в библиотеке): {cache.orphans} · {mb(cache.orphanBytes)}</li>
-                    <li>Отрезки петель длинных треков: {cache.clips} · {mb(cache.clipBytes)}</li>
-                    <li>Треки, чьих файлов сейчас нет на диске: {cache.missing} · {mb(cache.missingBytes)}</li>
+                    <li>{tr('Не нужны (треков больше нет в библиотеке):')} {cache.orphans} · {mb(cache.orphanBytes)}</li>
+                    <li>{tr('Отрезки петель длинных треков:')} {cache.clips} · {mb(cache.clipBytes)}</li>
+                    <li>{tr('Треки, чьих файлов сейчас нет на диске:')} {cache.missing} · {mb(cache.missingBytes)}</li>
                   </ul>
                   <label className="flex items-center gap-2 text-xs text-ink-3">
                     <input type="checkbox" checked={withMissing} onChange={(e) => setWithMissing(e.target.checked)} />
-                    удалить и копии пропавших треков (если файл вернётся, трек сконвертируется заново)
+                    {tr('удалить и копии пропавших треков (если файл вернётся, трек сконвертируется заново)')}
                   </label>
-                  <button type="button" disabled={!junk} onClick={() => void clean()} className={btn}>Очистить {junk ? mb(junk) : ''}</button>
+                  <button type="button" disabled={!junk} onClick={() => void clean()} className={btn}>{tr('Очистить')} {junk ? mb(junk) : ''}</button>
                 </div>
-              ) : <p className="text-xs text-ink-3">Сведения о кэше недоступны.</p>}
+              ) : <p className="text-xs text-ink-3">{tr('Сведения о кэше недоступны.')}</p>}
             </Section>
 
-            <Section title="Обновления" hint={`Установлена версия ${info?.version ?? '—'}.`}>
+            <Section title={tr('Обновления')} hint={tr`Установлена версия ${info?.version ?? '—'}.`}>
               <label className="flex items-center gap-2 text-sm text-ink-2">
                 <input type="checkbox" checked={checkUpdates} onChange={(e) => { setUpdatesEnabled(e.target.checked); setCheckUpdates(e.target.checked); }} />
-                Раз в день проверять на GitHub, не вышла ли новая версия
+                {tr('Раз в день проверять на GitHub, не вышла ли новая версия')}
               </label>
-              <p className="mt-1 text-xs text-ink-3">Больше программа никуда ничего не отправляет. Все версии — на странице <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(e) => { if (desktop) { e.preventDefault(); void desktop.openExternal(`${REPO_URL}/releases`); } }} className="underline underline-offset-2 hover:text-ink">выпусков на GitHub</a>.</p>
+              <p className="mt-1 text-xs text-ink-3">{trx('Больше программа никуда ничего не отправляет. Все версии — на странице {0}.', <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(e) => { if (desktop) { e.preventDefault(); void desktop.openExternal(`${REPO_URL}/releases`); } }} className="underline underline-offset-2 hover:text-ink">{tr('выпусков на GitHub')}</a>)}</p>
             </Section>
 
             {desktop?.openFolder && (
-              <Section title="Журнал работы" hint="Если что-то пошло не так, приложите отсюда файл за нужный день.">
-                <button type="button" onClick={() => void desktop!.openFolder!('logs')} className={btn}>Открыть папку логов</button>
+              <Section title={tr('Журнал работы')} hint={tr('Если что-то пошло не так, приложите отсюда файл за нужный день.')}>
+                <button type="button" onClick={() => void desktop!.openFolder!('logs')} className={btn}>{tr('Открыть папку логов')}</button>
               </Section>
             )}
           </div>
@@ -186,9 +261,9 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
 
       {error && <p className="mx-4 mb-2 mt-2 rounded-md border border-err/40 bg-err/10 px-3 py-2 text-sm text-[#f2a8a1]">{error}</p>}
       <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
-        <button type="button" onClick={onClose} className="rounded-md border border-line px-4 py-2 text-sm text-ink-2 hover:text-ink">Отмена</button>
+        <button type="button" onClick={onClose} className="rounded-md border border-line px-4 py-2 text-sm text-ink-2 hover:text-ink">{tr('Отмена')}</button>
         <button type="button" disabled={!s || saving} onClick={save} className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-bg disabled:opacity-40">
-          {saving ? 'Сохраняю…' : 'Сохранить и перезапустить'}
+          {saving ? tr('Сохраняю…') : tr('Сохранить и перезапустить')}
         </button>
       </div>
     </Dialog>

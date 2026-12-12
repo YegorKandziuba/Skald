@@ -47,7 +47,11 @@ before(async () => {
   const port = await freePort();
   const configFile = path.join(dir, 'config.json');
   writeFileSync(configFile, JSON.stringify({ port, host: '127.0.0.1', sourceDirs: [path.join(dir, 'Музыка')], foundryDataPath: path.join(dir, 'Foundry'), dataDir: 'data' }));
-  server = await startServer({ configFile, baseDir: dir, migrationsDir: MIGRATIONS, webDist: null });
+  const web = path.join(dir, 'web');
+  mkdirSync(path.join(web, 'assets'), { recursive: true });
+  writeFileSync(path.join(web, 'index.html'), '<!doctype html><script type="module" src="/assets/old.js"></script>');
+  writeFileSync(path.join(web, 'assets', 'old.js'), 'export {};');
+  server = await startServer({ configFile, baseDir: dir, migrationsDir: MIGRATIONS, webDist: web });
   base = `http://127.0.0.1:${port}`;
 });
 
@@ -57,6 +61,23 @@ after(async () => {
 });
 
 describe('the server on this system', () => {
+  it('serves a page rebuilt while it runs, and never the page in place of a missing script', async () => {
+    const web = path.join(dir, 'web');
+    writeFileSync(path.join(web, 'assets', 'new.js'), 'export const built = 2;');
+    writeFileSync(path.join(web, 'index.html'), '<!doctype html><script type="module" src="/assets/new.js"></script>');
+    const script = await fetch(base + '/assets/new.js');
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get('content-type') ?? '', /javascript/);
+    assert.equal(await script.text(), 'export const built = 2;');
+    const page = await fetch(base + '/');
+    assert.match(await page.text(), /new\.js/);
+    const screen = await fetch(base + '/library');
+    assert.match(screen.headers.get('content-type') ?? '', /text\/html/);
+    assert.equal((await fetch(base + '/assets/gone.js')).status, 404);
+    assert.equal((await fetch(base + '/api/nothing-here')).status, 404);
+  });
+
+
   it('finds the music folder, converts every track and lists them', async () => {
     const deadline = Date.now() + 90_000;
     let tracks: Track[] = [];

@@ -1,22 +1,23 @@
 // Which pads are "on" right now, worked out from the playback state, and how pads describe themselves.
 import { DECKS, type Pad, type PadType, type PlaybackView, type Playlist, type Tag, type Track } from '@skald/shared';
-import { liveDeck, xfadeNow } from './DjPanel.tsx';
+import { liveDeck, xfadeNow } from '@skald/shared';
+import { plural, tr } from './i18n.ts';
 
 export const PAD_LABEL: Record<PadType, string> = {
-  track: 'Трек',
-  tag_pool: 'Пул по тегам',
-  playlist: 'Плейлист',
-  ambience_layer: 'Слой эмбиента',
-  ambience_scene: 'Сцена эмбиента',
-  sfx: 'Звук',
+  track: tr('Трек'),
+  tag_pool: tr('Пул по тегам'),
+  playlist: tr('Плейлист'),
+  ambience_layer: tr('Слой эмбиента'),
+  ambience_scene: tr('Сцена эмбиента'),
+  sfx: tr('Звук'),
 };
 export const PAD_HINT: Record<PadType, string> = {
-  track: 'Музыкальный трек: запускается переходом или просто ложится в свободную деку',
-  tag_pool: 'Случайный трек с выбранными тегами, без повторов подряд; повторное нажатие — следующий',
-  playlist: 'Запускает плейлист через деки: с первого трека, в его режиме (вручную или автомикс)',
-  ambience_layer: 'Один слой эмбиента: нажатие включает, ещё одно — выключает',
-  ambience_scene: 'Целый набор слоёв: нужные плавно появляются, лишние уходят',
-  sfx: 'Звуковой эффект: разовый играет на каждое нажатие, зацикленный включается и выключается',
+  track: tr('Музыкальный трек: запускается переходом или просто ложится в свободную деку'),
+  tag_pool: tr('Случайный трек с выбранными тегами, без повторов подряд; повторное нажатие — следующий'),
+  playlist: tr('Запускает плейлист через деки: с первого трека, в его режиме (вручную или автомикс)'),
+  ambience_layer: tr('Один слой эмбиента: нажатие включает, ещё одно — выключает'),
+  ambience_scene: tr('Целый набор слоёв: нужные плавно появляются, лишние уходят'),
+  sfx: tr('Звуковой эффект: разовый играет на каждое нажатие, зацикленный включается и выключается'),
 };
 /** Pad colour when none is chosen: the colour of what it plays. */
 export const PAD_DEFAULT_COLOR: Record<PadType, string> = {
@@ -63,13 +64,13 @@ export function padStatus(pad: Pad, pb: PlaybackView | null, tracks: Map<string,
 
 /** A short second line for the pad: what it plays. */
 export function padSubtitle(pad: Pad, tracks: Map<string, Track>, poolSize: (pad: Pad) => number, playlists: Playlist[] = []): string {
-  const title = (id: string) => tracks.get(id)?.title ?? 'трек не найден';
+  const title = (id: string) => tracks.get(id)?.title ?? tr('трек не найден');
   switch (pad.type) {
-    case 'track': return pad.config.mode === 'cue' ? `в деку · ${title(pad.config.trackId)}` : title(pad.config.trackId);
-    case 'tag_pool': return `${pad.config.tags.join(' + ') || 'без тегов'} · ${poolSize(pad)}`;
-    case 'playlist': { const p = playlists.find((x) => x.id === pad.config.playlistId); return p ? `${p.trackIds.length} тр. · ${p.mode === 'auto' ? 'автомикс' : 'вручную'}` : 'плейлист удалён'; }
+    case 'track': return pad.config.mode === 'cue' ? tr`в деку · ${title(pad.config.trackId)}` : title(pad.config.trackId);
+    case 'tag_pool': return `${pad.config.tags.join(' + ') || tr('без тегов')} · ${poolSize(pad)}`;
+    case 'playlist': { const p = playlists.find((x) => x.id === pad.config.playlistId); return p ? tr`${p.trackIds.length} тр. · ${p.mode === 'auto' ? tr('автомикс') : tr('вручную')}` : tr('плейлист удалён'); }
     case 'ambience_layer': return title(pad.config.trackId);
-    case 'ambience_scene': return `${pad.config.layers.length} слоя(ёв)`;
+    case 'ambience_scene': return `${pad.config.layers.length} ${plural(pad.config.layers.length, 'слой|слоя|слоёв')}`;
     case 'sfx': return title(pad.config.trackId);
   }
 }

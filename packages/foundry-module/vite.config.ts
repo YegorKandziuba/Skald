@@ -2,7 +2,7 @@
 // - SKALD_MODULE_OUT (the release script uses it): that folder;
 // - otherwise, with a root config.json (development): straight into Foundry's Data/modules/skald;
 // - otherwise (a fresh clone): packages/foundry-module/dist/skald.
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -26,6 +26,9 @@ function copyManifest(): Plugin {
     closeBundle() {
       mkdirSync(moduleDir, { recursive: true });
       copyFileSync(path.join(here, 'static/module.json'), path.join(moduleDir, 'module.json'));
+      // The language files with the setting names (Foundry translates those itself).
+      mkdirSync(path.join(moduleDir, 'lang'), { recursive: true });
+      for (const f of readdirSync(path.join(here, 'static/lang'))) copyFileSync(path.join(here, 'static/lang', f), path.join(moduleDir, 'lang', f));
     },
   };
 }

@@ -1,0 +1,22 @@
+// English for the tray menu and the app's dialogs; the key is the Russian text in main.ts.
+export const EN: Record<string, string> = {
+  'Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.': 'Skald keeps running in the tray: the phone and Foundry stay connected. To quit, right-click the icon.',
+  'Пульт работает в фоне: телефон и Foundry остаются на связи. Открыть снова — ярлыком Skald или через значок в трее.': 'Skald keeps running in the background: the phone and Foundry stay connected. Open it again with the Skald shortcut or the tray icon.',
+  'Закрыть пульт?': 'Close the console?',
+  'В фоне Skald продолжает работать: Foundry и телефон остаются на связи. Окно вернётся, если снова запустить Skald. Выйти полностью можно в любой момент сочетанием Ctrl+Q.': 'In the background Skald keeps working: Foundry and the phone stay connected. The window comes back when you start Skald again. You can quit completely at any time with Ctrl+Q.',
+  'Работать в фоне': 'Keep running in the background',
+  'Выйти': 'Quit',
+  'Отмена': 'Cancel',
+  'Запомнить выбор': 'Remember my choice',
+  'Телефон: {0}': 'Phone: {0}',
+  'Открыть пульт': 'Open the console',
+  'Адрес для телефона: {0}': 'Phone address: {0}',
+  'Скопировать': 'Copy',
+  'Папка настроек и базы': 'Settings and database folder',
+  'Папка логов': 'Log folder',
+  'Перезапустить сервер': 'Restart the server',
+  'Спрашивать при закрытии окна': 'Ask when the window is closed',
+  'Выход': 'Quit',
+  'Порт пульта уже занят: похоже, Skald уже запущен или работает сервер разработки. Закройте его и запустите снова.': 'The console’s port is already taken: Skald seems to be running already, or a development server is. Close it and start again.',
+  'Не удалось запустить сервер:\n{0}': 'Couldn’t start the server:\n{0}',
+};

@@ -3,6 +3,7 @@
 import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus } from '@skald/shared';
 import type { AudioEngine } from './engine.ts';
 import { Uploader } from './uploader.ts';
+import { tr, translate } from './i18n.ts';
 
 /** The deck's web address from its WebSocket address (ws://localhost:30100/ws → http://localhost:30100/). */
 export function httpBase(wsUrl: string): string {
@@ -67,7 +68,7 @@ export class Bridge {
       // A restarted server picks up from here instead of silencing the players.
       this.#send({ type: 'foundry.state', snapshot: this.engine.snapshotNow() });
       this.#sendClients();
-      if (!this.#everConnected) ui.notifications.info('Skald: пульт подключён.');
+      if (!this.#everConnected) ui.notifications.info(tr('Skald: пульт подключён.'));
       this.#everConnected = true;
       this.onChange?.();
     };
@@ -79,7 +80,7 @@ export class Bridge {
       this.uploadStatus = null;
       this.uploader.reset();
       this.onChange?.();
-      if (this.#everConnected && !this.#warnedLost) { ui.notifications.warn('Skald: связь с пультом потеряна, переподключаюсь…'); this.#warnedLost = true; }
+      if (this.#everConnected && !this.#warnedLost) { ui.notifications.warn(tr('Skald: связь с пультом потеряна, переподключаюсь…')); this.#warnedLost = true; }
       this.#timer = window.setTimeout(() => this.#open(), Math.min(15000, 1000 * 2 ** this.#retry++));
     };
   }
@@ -125,7 +126,7 @@ export class Bridge {
     else if (msg.type === 'upload.request') this.uploader.request(msg.items);
     else if (msg.type === 'upload.status') { this.uploadStatus = msg.status; this.onChange?.(); }
     // A refused command from the panel ("Дека B пуста…"): say it where the game master looks.
-    else if (msg.type === 'error') ui.notifications.warn(`Skald: ${msg.message}`);
+    else if (msg.type === 'error') ui.notifications.warn(`Skald: ${translate(msg.message)}`);
   }
 
   /** The server's snapshot is "as of now": pin its positions and moves to the Foundry clock. */
@@ -152,7 +153,7 @@ export class Bridge {
 
   /** A command from the panel, as if pressed on the console (only the basic live ones are accepted). */
   command(cmd: ConsoleCommand) {
-    if (!this.connected) { ui.notifications.warn('Skald: пульт не подключён.'); return; }
+    if (!this.connected) { ui.notifications.warn(tr('Skald: пульт не подключён.')); return; }
     this.#send(cmd);
   }
 

@@ -2,8 +2,9 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { Tag, Track, TrackKind, TransitionPreset } from '@skald/shared';
 import { api } from './api.ts';
+import { tr } from './i18n.ts';
 
-export const KIND_LABEL: Record<TrackKind, string> = { music: 'Музыка', ambience: 'Эмбиент', sfx: 'Звук' };
+export const KIND_LABEL: Record<TrackKind, string> = { music: tr('Музыка'), ambience: tr('Эмбиент'), sfx: tr('Звук') };
 export const KIND_CLASS: Record<TrackKind, string> = {
   music: 'bg-music/25 text-[#f0b4ad] border-music/60',
   ambience: 'bg-ambience/25 text-[#a9d8b6] border-ambience/60',
@@ -52,7 +53,7 @@ export function TagChip({ name, tags, onRemove, small }: { name: string; tags: T
     <span style={tagStyle(color)} className={`inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-panel-2 text-ink-2 ${small ? 'px-1.5 py-px text-xs' : 'px-2 py-0.5 text-xs'}`}>
       <span className="truncate">{name}</span>
       {onRemove && (
-        <button type="button" onClick={onRemove} aria-label={`Снять тег ${name}`} className="-mr-0.5 rounded-full text-ink-3 hover:text-ink">
+        <button type="button" onClick={onRemove} aria-label={tr`Снять тег ${name}`} className="-mr-0.5 rounded-full text-ink-3 hover:text-ink">
           <Icon name="close" className="size-3" />
         </button>
       )}
@@ -105,8 +106,8 @@ export function Cover({ t, px, className = '' }: { t: Pick<Track, 'id' | 'hasCov
 
 /** Transitions by their usual DJ names, with one line on what each does. */
 export const TRANSITIONS_INFO: { id: TransitionPreset; label: string; hint: string }[] = [
-  { id: 'smooth', label: 'Кроссфейд', hint: 'Одна музыка затихает, другая в это же время нарастает.' },
-  { id: 'filter_wash', label: 'Фильтр', hint: 'Уходящая музыка теряет верхние частоты и глохнет, новая вступает чисто.' },
-  { id: 'impact_cut', label: 'Кат', hint: 'Резкая смена: старая музыка обрывается, новая вступает сразу. Можно со стингером — коротким звуком на стыке.' },
+  { id: 'smooth', label: tr('Кроссфейд'), hint: tr('Одна музыка затихает, другая в это же время нарастает.') },
+  { id: 'filter_wash', label: tr('Фильтр'), hint: tr('Уходящая музыка теряет верхние частоты и глохнет, новая вступает чисто.') },
+  { id: 'impact_cut', label: tr('Кат'), hint: tr('Резкая смена: старая музыка обрывается, новая вступает сразу. Можно со стингером — коротким звуком на стыке.') },
 ];
 export const TRANSITION_LABEL = Object.fromEntries(TRANSITIONS_INFO.map((p) => [p.id, p.label])) as Record<TransitionPreset, string>;

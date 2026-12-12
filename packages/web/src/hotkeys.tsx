@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { DECKS, type DeckId } from '@skald/shared';
 import { api } from './api.ts';
-import { deckPosition, liveDeck, xfadeNow } from './DjPanel.tsx';
+import { deckPosition, liveDeck, xfadeNow } from '@skald/shared';
 import { KEYS_SECTION } from './Guide.tsx';
 import { useStore } from './store.ts';
 
@@ -10,6 +10,8 @@ import { useStore } from './store.ts';
 function busy(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return true;
+  // A focused knob or fader takes the arrows for itself.
+  if (t?.closest?.('[role="slider"]')) return true;
   return !!document.querySelector('[aria-modal="true"], [role="menu"]');
 }
 

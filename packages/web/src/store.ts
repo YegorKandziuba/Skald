@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import type { Board, ConsoleCommand, Playlist, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
 import { api } from './api.ts';
+import { tr, translate } from './i18n.ts';
 
 type Link = 'connecting' | 'online' | 'offline';
 
@@ -62,7 +63,7 @@ export const useStore = create<State>((set, get) => ({
   },
   send: (cmd) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(cmd));
-    else set({ lastError: 'Нет связи с сервером' });
+    else set({ lastError: tr('Нет связи с сервером') });
   },
 }));
 
@@ -83,7 +84,7 @@ export function connect() {
     socket = ws;
     ws.onopen = () => {
       retry = 0;
-      ws.send(JSON.stringify({ type: 'hello', role: 'console', clientName: navigator.userAgent.includes('Android') ? 'Android' : 'Браузер' }));
+      ws.send(JSON.stringify({ type: 'hello', role: 'console', clientName: navigator.userAgent.includes('Android') ? 'Android' : tr('Браузер') }));
       useStore.setState({ link: 'online', lastError: null });
       void useStore.getState().reload();
       void useStore.getState().reloadBoard();
@@ -110,7 +111,7 @@ export function connect() {
         case 'foundry.link': useStore.setState({ foundry: msg.link }); break;
         case 'board.changed': void s.reloadBoard(); break;
         case 'playlists.changed': void s.reloadPlaylists(); break;
-        case 'error': useStore.setState({ lastError: msg.message }); break;
+        case 'error': useStore.setState({ lastError: translate(msg.message) }); break;
       }
     };
     ws.onclose = () => {

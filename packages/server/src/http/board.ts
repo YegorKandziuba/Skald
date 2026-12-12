@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { BoardExport, PadInput } from '@skald/shared';
 import { BoardError, type BoardRepo } from '../board/repo.ts';
 import type { Hub } from '../ws/hub.ts';
+import { askedLang, words } from '../i18n.ts';
 
 const Preset = z.enum(['smooth', 'filter_wash', 'impact_cut']).nullable();
 const Kind = z.enum(['music', 'ambience', 'sfx']);
@@ -113,7 +114,7 @@ export function registerBoardRoutes(app: FastifyInstance, board: BoardRepo, hub:
     const q = req.query as { project?: string };
     const ids = q.project ? q.project.split(',').map(num).filter(Number.isFinite) : undefined;
     const data = board.export(ids);
-    const name = data.projects.length === 1 ? data.projects[0]!.name : 'все-проекты';
+    const name = data.projects.length === 1 ? data.projects[0]!.name : words(askedLang(req.query))('все-проекты');
     const safe = name.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
     reply.header('Content-Disposition', `attachment; filename="skald-pads.json"; filename*=UTF-8''${encodeURIComponent(`Skald — ${safe}.json`)}`);
     return data;

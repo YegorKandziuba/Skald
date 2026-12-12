@@ -28,7 +28,7 @@ import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -196,9 +196,14 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   if (opts.webDist && existsSync(opts.webDist)) {
     const webDist = opts.webDist;
-    await app.register(fastifyStatic, { root: webDist, prefix: '/', decorateReply: false, wildcard: false });
+    // Files are looked up when asked for, not listed once at start: a page built while the server runs
+    // (an update, a developer's rebuild) is served at once instead of its new scripts falling through to index.html.
+    await app.register(fastifyStatic, { root: webDist, prefix: '/', decorateReply: false });
     app.setNotFoundHandler((req, reply) => {
-      if (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/media/')) {
+      const at = req.url.split('?')[0]!;
+      // Any other address is a screen of the app; a missing file (a script, a picture) is a plain 404, never
+      // the page in its place, so the browser does not try to run HTML as a script.
+      if (req.method === 'GET' && !at.startsWith('/api/') && !at.startsWith('/media/') && !path.extname(at)) {
         return reply.type('text/html').send(readFileSync(path.join(webDist, 'index.html')));
       }
       return reply.code(404).send({ error: 'Не найдено' });

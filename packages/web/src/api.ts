@@ -1,9 +1,11 @@
 // Thin client for the Companion server REST API (same origin; Vite proxies it in development).
+import { lang, translate } from './i18n.ts';
 import type { BatchPatch, Board, BoardExport, ImportResult, Pad, PadInput, Playlist, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
 
 export interface SetupDetect { foundryData: string | null; foundryDataFrom: string | null; moduleVersion: string | null; musicGuess: string | null }
 
-/** Parse a JSON reply; a failed request throws the server's own (Russian) message when it sent one. */
+/** Parse a JSON reply; a failed request throws the server's own message when it sent one (the server writes in
+ *  Russian, the console's dictionary gives it in the chosen language). */
 async function json<T>(res: Response): Promise<T> {
   if (res.ok) return res.json() as Promise<T>;
   let message = `${res.status} ${res.statusText}`;
@@ -11,7 +13,7 @@ async function json<T>(res: Response): Promise<T> {
     const body = (await res.json()) as { error?: unknown };
     if (typeof body.error === 'string') message = body.error;
   } catch { /* not JSON */ }
-  throw new Error(message);
+  throw new Error(translate(message));
 }
 
 const send = (method: string, body?: unknown) => ({
@@ -42,7 +44,7 @@ export const api = {
   saveSettings: (s: Settings) => fetch('/api/settings', send('PUT', s)).then((r) => json<{ saved: boolean; restarting?: boolean; moved?: number }>(r)),
   cacheInfo: () => fetch('/api/maintenance/cache').then((r) => json<{ files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number }>(r)),
   cleanCache: (includeMissing: boolean) => fetch('/api/maintenance/clean-cache', send('POST', { includeMissing })).then((r) => json<{ removed: number; bytes: number }>(r)),
-  libraryExportUrl: () => '/api/library/export',
+  libraryExportUrl: () => `/api/library/export?lang=${lang}`,
   importLibrary: (data: unknown) => fetch('/api/library/import', send('POST', data)).then((r) => json<{ restored: number; notFound: number; playlistsAdded: number; projectsAdded: string[] }>(r)),
   board: () => fetch('/api/board').then((r) => json<Board>(r)),
   createProject: (name: string) => fetch('/api/projects', send('POST', { name })).then((r) => json<{ id: number }>(r)),
@@ -55,7 +57,7 @@ export const api = {
   addPad: (pageId: number, pad: PadInput) => fetch(`/api/pages/${pageId}/pads`, send('POST', pad)).then((r) => json<Pad>(r)),
   movePad: (id: number, slot: number) => fetch(`/api/pads/${id}`, send('PATCH', { slot })).then((r) => json<unknown>(r)),
   deletePad: (id: number) => fetch(`/api/pads/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
-  exportUrl: (projectId?: number) => `/api/export${projectId ? `?project=${projectId}` : ''}`,
+  exportUrl: (projectId?: number) => `/api/export?lang=${lang}${projectId ? `&project=${projectId}` : ''}`,
   importBoard: (data: BoardExport) => fetch('/api/import', send('POST', data)).then((r) => json<ImportResult>(r)),
   /** The cover; with `size`, a thumbnail of about that many pixels (sharp at that size, light to load). */
   coverUrl: (id: string, size?: number) => `/api/tracks/${id}/cover${size ? `?s=${size}` : ''}`,

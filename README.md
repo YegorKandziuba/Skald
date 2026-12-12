@@ -19,6 +19,7 @@
 - **Панель в Foundry**: что играет, пауза, переход, стоп — прямо во вкладке «Плейлисты».
 - **Видно, кто слышит.** Мастер видит, слышит ли звук каждый игрок, а если нет — почему.
 - **Foundry на этом компьютере или на сервере.** Для своего сервера и The Forge модуль сам загружает треки в Foundry.
+- **Две темы и два языка.** «Студия» в виде диджейского оборудования или спокойная «Классика»; интерфейс на русском или английском.
 
 | Библиотека | Альбом из нескольких дисков |
 |---|---|
@@ -101,7 +102,7 @@ npm run release                      # архив модуля, манифест
 
 ## Лицензия
 
-[GNU GPL v3](LICENSE). В программу входят компоненты других авторов, в том числе FFmpeg и шрифты Manrope и Unbounded; список — в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). История изменений — в [CHANGELOG.md](CHANGELOG.md).
+[GNU GPL v3](LICENSE). В программу входят компоненты других авторов, в том числе FFmpeg и шрифты; список — в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). История изменений — в [CHANGELOG.md](CHANGELOG.md).
 
 Skald — независимый проект, не связанный с Foundry Gaming LLC.
 
@@ -111,4 +112,4 @@ Skald is a sound desk for Foundry VTT v14 game masters. An app for Windows and L
 
 **Install:** get `Skald-Setup-<version>.exe` (Windows), `skald_<version>_amd64.deb` (Ubuntu, Debian) or `Skald-<version>.AppImage` (other Linux) from [Releases](https://github.com/YegorKandziuba/skald/releases/latest). Skald runs on the GM's computer, so a Foundry server on any system works. In Foundry, install the module with the manifest URL `https://github.com/YegorKandziuba/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
 
-The interface is in Russian for now; an English translation and support for community translations are planned.
+The interface speaks English or Russian (Settings → Language), and the panel in Foundry follows Foundry's own language. Two looks to choose from: Studio, styled like DJ hardware, and the calmer Classic.

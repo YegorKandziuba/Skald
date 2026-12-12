@@ -1,6 +1,7 @@
 // Skald service worker: lets the console be installed as an app and open fast.
 // The page shell and built assets are cached; the API, media and the live socket always go to the server.
-const CACHE = 'skald-shell-v1';
+// v2: drops copies that v1 may have kept of a page served in place of a script.
+const CACHE = 'skald-shell-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -25,7 +26,9 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit ?? fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); void caches.open(CACHE).then((c) => c.put(req, copy)); }
+        // Only a real asset is kept for good: never an HTML page that came back in its place.
+        const html = (res.headers.get('content-type') ?? '').includes('text/html');
+        if (res.ok && !html) { const copy = res.clone(); void caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
       })),
     );

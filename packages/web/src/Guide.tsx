@@ -1,12 +1,13 @@
 // The user guide inside the console: contents on the left, the chosen section on the right.
 import { useMemo, useRef, useState } from 'react';
 import { parseGuide } from '@skald/shared';
-import guideRu from '../../shared/guide/ru.md?raw';
 import { Dialog } from './Dialog.tsx';
+import { lang, tr } from './i18n.ts';
 
-const SECTIONS = parseGuide(guideRu);
+// The guide in the console's language only (each is a file of its own).
+const SECTIONS = parseGuide(lang === 'ru' ? (await import('../../shared/guide/ru.md?raw')).default : (await import('../../shared/guide/en.md?raw')).default);
 /** The hotkeys section: the "?" key opens the guide right there. */
-export const KEYS_SECTION = SECTIONS.find((s) => /клавиш/i.test(s.title))?.id ?? SECTIONS[0]?.id ?? '';
+export const KEYS_SECTION = SECTIONS.find((s) => /клавиш|shortcut/i.test(s.title))?.id ?? SECTIONS[0]?.id ?? '';
 
 export function Guide({ onClose, start }: { onClose: () => void; start?: string }) {
   const [id, setId] = useState(start && SECTIONS.some((s) => s.id === start) ? start : SECTIONS[0]?.id);
@@ -17,11 +18,11 @@ export function Guide({ onClose, start }: { onClose: () => void; start?: string 
   return (
     <Dialog onClose={onClose} labelledBy="guide-title" panelClass="flex h-[min(46rem,100%)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <h2 id="guide-title" className="font-display text-sm font-semibold uppercase tracking-wider text-ink-2">Инструкция</h2>
-        <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label="Закрыть">✕</button>
+        <h2 id="guide-title" className="font-display text-sm font-semibold uppercase tracking-wider text-ink-2">{tr('Инструкция')}</h2>
+        <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}>✕</button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav aria-label="Разделы" className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 md:w-56 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r">
+        <nav aria-label={tr('Разделы')} className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 md:w-56 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r">
           {SECTIONS.map((s) => (
             <button key={s.id} type="button" onClick={() => go(s.id)} aria-current={s.id === section?.id ? 'page' : undefined}
               className={`shrink-0 rounded-md px-3 py-2 text-left text-sm transition ${s.id === section?.id ? 'bg-panel-2 text-ink' : 'text-ink-3 hover:bg-panel-2/60 hover:text-ink-2'}`}>

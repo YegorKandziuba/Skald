@@ -1,0 +1,265 @@
+/*
+ * Theme «Студия»: a hardware DJ console. Two planes: recessed screens (displays, the layer list, the pad well)
+ * and raised parts on the metal (jog, buttons, fader caps, knobs). Light falls from above: raised parts get a
+ * 1 px highlight on top and a soft shadow below, recessed ones an inner shadow under the top edge.
+ * Colour only lights up what is live. Only the look is here; where the parts stand is in console.css.
+ * The colour tokens of the shared panels (library, playlists, dialogs) are re-tinted here as well.
+ */
+
+[data-theme="studio"] {
+  --color-bg: #0f1113;
+  --color-panel: #1b1e22;
+  --color-panel-2: #25292e;
+  --color-line: #3c424a;
+  --color-ink: #e6e9ec;
+  --color-ink-2: #a9b1ba;
+  --color-ink-3: #8b949e;
+  --color-music: #e5484d;
+  --color-ambience: #2fbf75;
+  --color-sfx: #f0b93a;
+  --color-deck-a: #27c4f0;
+  --color-deck-b: #ff8a2a;
+  --color-ok: #3ee07c;
+  --color-warn: #f5c84c;
+  --color-err: #ff4a3d;
+  --font-sans: "IBM Plex Sans Variable", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-display: "IBM Plex Sans Variable", "Segoe UI", sans-serif;
+
+  --st-groove: #060708;
+  --st-silk: #8a939d;
+  --st-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --st-raised: inset 0 1px 0 rgba(255, 255, 255, .09), 0 1px 0 rgba(0, 0, 0, .9), 0 3px 6px rgba(0, 0, 0, .55);
+  --st-label: 600 9.5px/1 "Tektur Variable", sans-serif;
+  --st-btn-font: 600 14px/1 "Fira Sans Condensed", "IBM Plex Sans Variable", sans-serif;
+}
+[data-theme="studio"] body { background: var(--st-groove); }
+@keyframes st-spin { to { transform: rotate(360deg); } }
+
+[data-theme="studio"] {
+  /* ---------- the chassis ---------- */
+  .st-root { background: var(--st-groove); }
+  .st-tile { display: none; }
+  .st-module {
+    background-color: #1f2226;
+    background-image: var(--st-noise), linear-gradient(180deg, #24282d 0%, #1d2024 100%);
+    background-blend-mode: soft-light, normal;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -1px 0 rgba(0, 0, 0, .6);
+  }
+  /* Screws sit in the corner 4–12 px from the edges: every module keeps at least 14 px of padding at the sides,
+     so a screw never lands on a control, whatever the width. */
+  .st-screw {
+    position: absolute; width: 8px; height: 8px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 40% 30%, #5d636a, #2c3035 68%, #16181b);
+    box-shadow: 0 0 0 .6px #050607, 0 1px 1px rgba(0, 0, 0, .6);
+  }
+  .st-screw::after {
+    content: ""; position: absolute; inset: 2px; background: #0b0c0e;
+    clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+  }
+  .st-screw.tl { left: 4px; top: 4px; } .st-screw.tr { right: 4px; top: 4px; }
+  .st-screw.bl { left: 4px; bottom: 4px; } .st-screw.br { right: 4px; bottom: 4px; }
+
+  .st-silk { font: var(--st-label); letter-spacing: .2em; text-transform: uppercase; color: var(--st-silk); }
+  .st-bracket::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 6px; border: 1px solid #4b525a; border-bottom: 0; }
+  .st-bracket span { font: var(--st-label); letter-spacing: .2em; text-transform: uppercase; color: var(--st-silk); background: #212428; line-height: 11px; }
+
+  .st-recess { background: #08090b; border-radius: 4px; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px #000, 0 1px 0 rgba(255, 255, 255, .06); }
+  .st-led { background: var(--l, #3ee07c); box-shadow: 0 0 6px var(--l, #3ee07c), 0 0 14px color-mix(in srgb, var(--l, #3ee07c) 50%, transparent); }
+  .st-led.off { background: #2a2e33; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .8); }
+
+  /* ---------- raised buttons ---------- */
+  .st-btn {
+    border-radius: 4px; border: 1px solid #050607;
+    background: linear-gradient(180deg, #34393f, #23272c 55%, #1e2125); box-shadow: var(--st-raised);
+    color: var(--color-ink-2); font: var(--st-btn-font); transition: color .12s, filter .12s;
+  }
+  .st-btn:hover:not(:disabled) { color: var(--color-ink); filter: brightness(1.08); }
+  .st-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 0 rgba(0, 0, 0, .9); }
+  .st-btn[aria-pressed="true"], .st-btn[aria-selected="true"], .st-btn.on { color: var(--color-ink); }
+  .st-btn .st-dot { background: #15181b; box-shadow: inset 0 1px 1px #000; }
+  .st-btn[aria-pressed="true"] .st-dot, .st-btn[aria-selected="true"] .st-dot, .st-btn.on .st-dot { background: var(--d, #fff); box-shadow: 0 0 6px var(--d, rgba(255, 255, 255, .9)); }
+  .st-mode { font: 600 11px/1 "Tektur Variable", sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+  .st-sel .st-btn i { background: #15181b; box-shadow: inset 0 1px 1px #000; }
+  .st-sel .st-btn[aria-pressed="true"] i { background: #f2f4f6; box-shadow: 0 0 6px rgba(255, 255, 255, .8); }
+  .st-select {
+    border-radius: 4px;
+    background: #08090b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%237d8790' stroke-width='3'/%3E%3C/svg%3E") no-repeat right 10px center / 12px;
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px #000, 0 1px 0 rgba(255, 255, 255, .06);
+    color: #eef4fa; font: 600 15px/1 "Fira Sans Condensed", sans-serif; text-shadow: 0 0 6px rgba(200, 230, 255, .3);
+  }
+  .st-select option { background: #1b1e22; color: var(--color-ink); text-shadow: none; }
+
+  /* ---------- header ---------- */
+  .st-wordmark { font: 800 22px/1 "Tektur Variable", sans-serif; letter-spacing: .3em; color: #eef0f2; text-shadow: 0 1px 0 #000; }
+  .st-link { font-size: 13px; color: var(--color-ink-2); }
+  .st-link b { color: var(--color-ink); font-weight: 600; }
+  .st-link .d { font-size: 11.5px; color: var(--color-ink-3); }
+  .st-link.warn .t { color: #f7d98a; } .st-link.err .t { color: #ffb0a8; }
+  .st-vsep { width: 3px; margin: 14px 0; background: var(--st-groove); box-shadow: 1px 0 0 rgba(255, 255, 255, .05), -1px 0 0 rgba(255, 255, 255, .03); }
+  .st-help { font: 700 15px/1 "Tektur Variable", sans-serif; }
+  .st-soft small, .st-panic small { font: 500 11px/1 "IBM Plex Sans Variable", sans-serif; }
+  .st-soft small { color: var(--color-ink-3); }
+  .st-guard { padding: 6px; border-radius: 6px; background: repeating-linear-gradient(-45deg, #2b1510 0 3px, #120807 3px 6px); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 255, 255, .06); }
+  .st-panic {
+    border-radius: 4px; background: linear-gradient(180deg, #6a1919, #4a0f0f 55%, #3c0b0b); border: 1px solid #000; color: #ffd6d1; font: 700 15px/1.15 "Fira Sans Condensed", sans-serif;
+    box-shadow: inset 0 1px 0 rgba(255, 200, 190, .25), inset 0 0 0 1px rgba(255, 80, 70, .35), 0 3px 6px rgba(0, 0, 0, .7);
+  }
+  .st-panic small { color: #ec9f97; }
+  .st-panic:hover { filter: brightness(1.12); }
+  .st-panic:active { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7); }
+  .st-badge { background: var(--color-warn); box-shadow: 0 0 6px var(--color-warn); }
+  .st-newer { color: #b8f0cc; }
+  @media (max-width: 1023px) { .st-wordmark { font-size: 18px; letter-spacing: .22em; } }
+
+  /* ---------- deck ---------- */
+  .st-deck { transition: box-shadow .15s; }
+  .st-deck.is-drop { box-shadow: inset 0 0 0 2px var(--color-ok), inset 0 0 24px color-mix(in srgb, var(--color-ok) 25%, transparent); }
+  .st-jog { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .7)); }
+  .st-spin { transform-origin: 50px 50px; animation: st-spin 1.8s linear infinite; animation-play-state: paused; }
+  .st-spin.on { animation-play-state: running; }
+  @media (prefers-reduced-motion: reduce) { .st-spin { animation: none; } }
+
+  .st-display { border-radius: 5px; background: #040506; box-shadow: 0 0 0 3px #0f1113, 0 0 0 4px #000, 0 1px 0 4px rgba(255, 255, 255, .05), inset 0 3px 7px #000; }
+  .st-display::after { content: ""; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; background: linear-gradient(165deg, rgba(255, 255, 255, .045) 0%, rgba(255, 255, 255, .015) 30%, transparent 45%); }
+  .st-dcover { border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 10px rgba(0, 0, 0, .6); }
+  .st-dtitle { font: 600 16px/1.2 "IBM Plex Sans Variable", sans-serif; color: #f2f6fa; text-shadow: 0 0 6px rgba(220, 235, 255, .25); }
+  .is-idle .st-dtitle { color: #7b8794; text-shadow: none; }
+  .st-dsub { font-size: 11.5px; color: #75818d; }
+  .st-state { font: 700 8.5px/1 "Tektur Variable", sans-serif; letter-spacing: .16em; text-transform: uppercase; border-radius: 2px; color: color-mix(in srgb, var(--c) 60%, #666); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, #333); }
+  .st-state.on { color: #05070a; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 50%, transparent); }
+  .st-cap { font: 600 7.5px/1 "Tektur Variable", sans-serif; letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--c) 50%, #555); }
+  .st-seg { font: 700 22px/1 "DSEG7 Classic", monospace; color: var(--c); letter-spacing: 1px; text-shadow: 0 0 9px color-mix(in srgb, var(--c) 55%, transparent); }
+  .st-seg::before { content: attr(data-ghost); position: absolute; right: 0; top: 0; color: color-mix(in srgb, var(--c) 9%, #08090a); text-shadow: none; z-index: -1; }
+  .is-idle .st-seg, .is-cued .st-seg { color: color-mix(in srgb, var(--c) 55%, #3a3f46); text-shadow: none; }
+  .st-dwave { border-top: 1px solid #12161b; }
+  .st-dempty { font-size: 12px; color: #5f6a75; }
+  .st-wedit, .st-loopchip { border-radius: 3px; background: rgba(8, 10, 12, .85); box-shadow: inset 0 0 0 1px #1b2026; color: #8995a1; }
+  .st-wedit:hover, .st-loopchip:hover { color: #fff; }
+  .st-loopchip { font: 600 11.5px/1 "Fira Sans Condensed", sans-serif; color: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, #1b2026); }
+  .st-loopchip span { color: #8995a1; }
+
+  .st-round { color: var(--color-ink-2); background: radial-gradient(circle at 50% 30%, #3b4047, #1c1f23 70%); border: 1px solid #050607; box-shadow: var(--st-raised); }
+  .st-round::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; box-shadow: inset 0 0 0 2px #15181b, 0 0 0 1px rgba(255, 255, 255, .04); pointer-events: none; }
+  .st-round:hover:not(:disabled) { color: #fff; }
+  .st-round:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7); }
+  .st-round.play.on { color: #eafff1; }
+  .st-round.play.on::before { box-shadow: inset 0 0 0 2px var(--color-ok), 0 0 12px rgba(62, 224, 124, .7); }
+  .st-round.cue::before { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 45%, #15181b); }
+  .st-round .t { font: 700 10px/1 "Tektur Variable", sans-serif; letter-spacing: .08em; }
+  .st-btn.sq[aria-pressed="true"] { color: var(--c); }
+  .st-hc { font-size: 15px; }
+  .st-hc::after { background: #15181b; box-shadow: inset 0 1px 1px #000; }
+  .st-hc.set { color: var(--color-ink); }
+  .st-hc.set::after { background: var(--cc); box-shadow: 0 0 6px var(--cc); }
+
+  /* faders, meters, knobs */
+  .st-meter b { background: #15181b; }
+  .st-meter b.g { background: #3ee07c; box-shadow: 0 0 3px #3ee07c; }
+  .st-meter b.y { background: #f5c84c; box-shadow: 0 0 3px #f5c84c; }
+  .st-meter b.r { background: #ff3b3b; box-shadow: 0 0 3px #ff3b3b; }
+  .st-knob .st-silk { font-size: 8.5px; letter-spacing: .14em; margin-top: -1px; }
+  .st-knob.active .st-silk { color: #e6e9ec; letter-spacing: .04em; }
+
+  /* ambience and sounds */
+  .st-layer + .st-layer { border-top: 1px solid #101317; }
+  .st-layer .nm { font-weight: 600; color: #eef2f6; }
+  .st-layer .nm small { font-weight: 500; font-size: 12px; color: #6e7984; }
+  .st-db { font: 500 11.5px/1 "Fira Sans Condensed", sans-serif; color: #7d8894; }
+  .st-x { border-radius: 4px; color: #8b96a1; }
+  .st-x span { border-radius: 4px; box-shadow: inset 0 0 0 1px #1b2026; }
+  .st-x:hover { color: #fff; } .st-x:hover span { box-shadow: inset 0 0 0 1px #3a424b; }
+  .st-lvl b { background: color-mix(in srgb, var(--k) 8%, #111417); }
+  .st-lvl b.l { background: var(--k); box-shadow: 0 0 4px color-mix(in srgb, var(--k) 60%, transparent); }
+  .st-prog { background: #15191d; }
+  .st-prog i { background: var(--k); box-shadow: 0 0 4px var(--k); }
+  .st-lempty { font-size: 13px; color: #6e7984; }
+
+  /* playlist feeding the decks */
+  .st-queue .t { font-size: 13px; color: #eef2f6; }
+  .st-queue .d { font-size: 11.5px; color: #75818d; }
+
+  /* mixer */
+  .st-xfader .lt { font: 800 16px/1 "Tektur Variable", sans-serif; opacity: .6; }
+  .st-xfader .lt.a { color: var(--color-deck-a); }
+  .st-xfader .lt.b { color: var(--color-deck-b); }
+  .st-xfader .lt.live { opacity: 1; text-shadow: 0 0 6px currentColor; }
+  .st-xfader .tick { top: 8px; width: 1px; height: 4px; background: #4f565e; }
+  .st-xfader .tick.m { top: 5px; height: 7px; }
+  .st-xfader .tick.c { top: 1px; height: 12px; width: 1.6px; background: #9aa2ab; }
+  .st-xfader .slot { top: 25px; height: 8px; border-radius: 4px; background: #030304; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 255, 255, .06); }
+  .st-xfader .slot::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1.6px; background: #9aa2ab; opacity: .5; }
+  .st-xfader .fill { top: 27.5px; height: 3px; border-radius: 2px; }
+  .st-xfader .cap {
+    top: 14px; width: 34px; height: 30px; margin-left: -17px; border-radius: 3px; border: 1px solid #050607;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 3px 3px rgba(0, 0, 0, .8);
+    background-image: linear-gradient(90deg, transparent 15px, #eef1f4 15px, #eef1f4 17px, transparent 17px), repeating-linear-gradient(90deg, transparent 0 4px, rgba(0, 0, 0, .35) 4px 5.4px, rgba(255, 255, 255, .07) 5.4px 6.2px), linear-gradient(180deg, #555b63, #2c3036 60%, #1b1e22);
+  }
+  .st-stinger { font-size: 13px; }
+  .st-takewell { padding: 6px; border-radius: 9px; background: #0a0b0d; box-shadow: inset 0 3px 7px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 255, 255, .06); }
+  .st-take {
+    --t: #6b737c; border-radius: 6px; padding: 3px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--t) 70%, #fff) 0%, color-mix(in srgb, var(--t) 55%, #000) 45%, color-mix(in srgb, var(--t) 25%, #000) 100%);
+    box-shadow: 0 0 0 1px #000, 0 4px 6px rgba(0, 0, 0, .7), 0 0 20px color-mix(in srgb, var(--t) 22%, transparent);
+  }
+  .st-take .face {
+    border-radius: 4px;
+    background: radial-gradient(70% 140% at 50% 50%, color-mix(in srgb, var(--t) 62%, #1a0d04) 0%, color-mix(in srgb, var(--t) 40%, #120903) 100%);
+    box-shadow: inset 0 0 18px color-mix(in srgb, var(--t) 45%, transparent), inset 0 1px 0 rgba(255, 235, 210, .35), inset 0 -1px 0 rgba(0, 0, 0, .4);
+    color: #fff6ec; font: 800 18px/1 "Tektur Variable", sans-serif; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 0 10px color-mix(in srgb, var(--t) 80%, transparent);
+  }
+  .st-take .face::before { content: ""; position: absolute; inset: 0; background: var(--st-noise); opacity: .25; mix-blend-mode: overlay; }
+  .st-take .face::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 45%; background: linear-gradient(rgba(255, 255, 255, .12), transparent); }
+  .st-take small { font: 600 13px/1 "Fira Sans Condensed", sans-serif; letter-spacing: .02em; text-transform: none; color: color-mix(in srgb, var(--t) 35%, #fff); text-shadow: none; }
+  .st-take .prog { background: rgba(255, 255, 255, .18); }
+  .st-take:hover:not(:disabled) { filter: brightness(1.1); }
+  .st-take:active:not(:disabled) { transform: translateY(1px); }
+  .st-take:disabled:not(.busy) { filter: saturate(.2) brightness(.7); }
+  .st-take:disabled:not(.busy) .face { font-size: 12px; letter-spacing: .12em; color: #aab2ba; text-shadow: none; }
+
+  /* ---------- pads ---------- */
+  .st-padzone { padding: 10px; border-radius: 6px; background: #08090b; box-shadow: inset 0 3px 8px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 255, 255, .06); }
+  .st-cell { border-radius: 10px; padding: 5px; background: #050607; box-shadow: inset 0 2px 4px #000, inset 0 0 0 1px #000; min-width: 0; }
+  .st-cell.drop { box-shadow: inset 0 0 0 2px var(--color-ok); }
+  .st-pad {
+    --k: #6b737c; position: relative; height: 100%; min-height: 92px; border-radius: 8px; padding: 10px 11px; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+    cursor: pointer; user-select: none; outline: none; text-align: left; width: 100%;
+    background: radial-gradient(140% 110% at 50% 10%, #33373c 0%, #25282c 45%, #1b1d20 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 -2px 3px rgba(0, 0, 0, .45), 0 3px 4px rgba(0, 0, 0, .8);
+    transition: transform .06s, box-shadow .06s;
+  }
+  .st-pad::before { content: ""; position: absolute; inset: 0; border-radius: 8px; pointer-events: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 28%, transparent), inset 0 0 10px color-mix(in srgb, var(--k) 12%, transparent); }
+  .st-pad::after { content: ""; position: absolute; inset: 0; border-radius: 8px; pointer-events: none; background: var(--st-noise), radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, .07), transparent 70%); background-blend-mode: overlay, normal; opacity: .28; }
+  .st-pad > * { position: relative; z-index: 1; }
+  .st-pad .t { font: 600 9px/1.2 "Tektur Variable", sans-serif; letter-spacing: .15em; text-transform: uppercase; color: color-mix(in srgb, var(--k) 55%, #9aa3ad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-pad .n { font: 700 14.5px/1.15 "IBM Plex Sans Variable", sans-serif; color: #e9edf1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .st-pad .s { margin-top: auto; font-size: 11px; color: #747e88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-pad:focus-visible { box-shadow: 0 0 0 2px var(--color-ok), 0 3px 4px rgba(0, 0, 0, .8); }
+  .st-pad.on {
+    background: radial-gradient(140% 120% at 50% 10%, color-mix(in srgb, var(--k) 42%, #3a3e43) 0%, color-mix(in srgb, var(--k) 22%, #212427) 55%, color-mix(in srgb, var(--k) 10%, #17191b) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -2px 3px rgba(0, 0, 0, .35), 0 3px 4px rgba(0, 0, 0, .8), 0 0 18px color-mix(in srgb, var(--k) 35%, transparent);
+  }
+  .st-pad.on::before { box-shadow: inset 0 0 0 1.5px var(--k), inset 0 0 18px color-mix(in srgb, var(--k) 55%, transparent); }
+  .st-pad.on .t { color: #fff; }
+  .st-pad.on .s { color: color-mix(in srgb, var(--k) 20%, #fff); }
+  .st-pad.cued::before { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 70%, transparent); }
+  .st-pad.missing { opacity: .45; }
+  /* Pressed: the rubber goes down, its shadow and top highlight are gone. */
+  .st-pad:active { transform: translateY(2px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4); }
+  .st-pad.on:active { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3), 0 0 22px color-mix(in srgb, var(--k) 50%, transparent); }
+  .st-pad .vol { position: absolute; left: 11px; right: 11px; bottom: 7px; height: 4px; display: flex; gap: 2px; }
+  .st-pad .vol b { flex: 1; border-radius: 1px; background: rgba(0, 0, 0, .45); }
+  .st-pad .vol b.l { background: #fff; box-shadow: 0 0 4px rgba(255, 255, 255, .7); }
+  .st-pad.withvol .s { margin-bottom: 8px; }
+  .st-pad .nx { position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 4px; display: grid; place-items: center; background: rgba(0, 0, 0, .35); color: var(--color-ink-2); z-index: 2; cursor: pointer; }
+  .st-pad .nx:hover { color: #fff; background: rgba(0, 0, 0, .55); }
+  .st-pad .nx svg { width: 12px; height: 12px; }
+  .st-pad.blank { cursor: default; background: radial-gradient(140% 110% at 50% 10%, #27292d 0%, #1c1e21 60%, #161719 100%); }
+  .st-pad.blank:active { transform: none; }
+  .st-pad.add { display: grid; place-items: center; font: 500 22px/1 "Tektur Variable", sans-serif; color: #4a5058; }
+  .st-pad.add:hover { color: #c3cad1; }
+
+  /* phones: the screen switcher at the bottom */
+  .st-nav { background-color: #1f2226; background-image: var(--st-noise), linear-gradient(180deg, #24282d, #1d2024); background-blend-mode: soft-light, normal; }
+  .st-nav button { font: 600 11px/1 "Tektur Variable", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--color-ink-3); }
+  .st-nav button[aria-pressed="true"] { color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, .5); }
+}

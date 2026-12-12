@@ -2,6 +2,7 @@
 // On a deck a tap jumps there for everyone and dragging across marks a part to loop; in the mark editor
 // it can be zoomed in (a part of the track, `view`) with the detailed peaks.
 import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import { tr } from './i18n.ts';
 
 interface Peaks { rate: number; peaks: number[] }
 const cache = new Map<string, Promise<Peaks | null>>();
@@ -16,6 +17,27 @@ function loadPeaks(trackId: string, hi: boolean): Promise<Peaks | null> {
   return p;
 }
 
+/** The overview peaks of a track (shared with the waveform), for level meters. */
+export function usePeaks(trackId: string | null) {
+  const [peaks, setPeaks] = useState<Peaks | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPeaks(null);
+    if (trackId) void loadPeaks(trackId, false).then((p) => { if (alive) setPeaks(p); });
+    return () => { alive = false; };
+  }, [trackId]);
+  return peaks;
+}
+
+/** How loud the track is around `sec`, 0..1 (the highest peak of the neighbouring slices). */
+export function peakAt(p: Peaks | null, sec: number) {
+  if (!p?.rate) return 0;
+  const i = Math.floor(sec * p.rate);
+  let m = 0;
+  for (let k = i - 1; k <= i + 1; k++) m = Math.max(m, p.peaks[k] ?? 0);
+  return m / 255;
+}
+
 /** Jump mark colours, the same on the waveform and on the buttons. */
 export const CUE_COLORS = ['#e25d55', '#e0a23b', '#4fb37a', '#5b9be0'];
 
@@ -27,6 +49,10 @@ export interface WaveformProps {
   hotCues: (number | null)[];
   region: { start: number; end: number } | null;
   accent: string;
+  /** Colour of the part not played yet (a neutral grey by default). */
+  rest?: string;
+  /** No background of its own: the waveform sits on a display that already has one. */
+  bare?: boolean;
   disabled?: boolean;
   /** Part of the track to show (zoomed in); the whole track when absent. */
   view?: { start: number; end: number };
@@ -43,7 +69,7 @@ export interface WaveformProps {
 
 const DRAG_PX = 6;
 
-export function Waveform({ trackId, duration, position, cue, hotCues, region, accent, disabled, view, hi, selected, height = 44, onSeek, onLoop, onZoom }: WaveformProps) {
+export function Waveform({ trackId, duration, position, cue, hotCues, region, accent, rest = '#4a5663', bare, disabled, view, hi, selected, height = 44, onSeek, onLoop, onZoom }: WaveformProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [peaks, setPeaks] = useState<Peaks | null>(null);
   const [width, setWidth] = useState(0);
@@ -109,7 +135,7 @@ export function Waveform({ trackId, duration, position, cue, hotCues, region, ac
         val = Math.max(0.05, m / 255);
       }
       const bh = Math.max(1, val * (h - 8));
-      g.fillStyle = i * step < playedX ? accent : '#4a5663';
+      g.fillStyle = i * step < playedX ? accent : rest;
       g.fillRect(i * step, mid - bh / 2, 2, bh);
     }
 
@@ -131,7 +157,7 @@ export function Waveform({ trackId, duration, position, cue, hotCues, region, ac
       g.fillStyle = '#ffffff';
       g.fillRect(Math.min(width - 2, playedX), 0, 2, h);
     }
-  }, [width, height, peaks, duration, position, cue, hotCues, region, accent, drag, v0, v1, selected]);
+  }, [width, height, peaks, duration, position, cue, hotCues, region, accent, rest, drag, v0, v1, selected]);
 
   const secAtX = (px: number) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -155,7 +181,7 @@ export function Waveform({ trackId, duration, position, cue, hotCues, region, ac
 
   return (
     <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onWheel={wheel}
-      role="slider" aria-label="Позиция в треке: нажмите, чтобы перейти; протяните, чтобы зациклить участок" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)}
-      style={{ height }} className={`block w-full touch-none rounded-md bg-bg/60 ${disabled ? 'opacity-40' : 'cursor-pointer'}`} />
+      role="slider" aria-label={tr('Позиция в треке: нажмите, чтобы перейти; протяните, чтобы зациклить участок')} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)}
+      style={{ height }} className={`block w-full touch-none rounded-md ${bare ? '' : 'bg-bg/60'} ${disabled ? 'opacity-40' : 'cursor-pointer'}`} />
   );
 }

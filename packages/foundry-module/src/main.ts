@@ -7,6 +7,7 @@ import { loopBuffer } from './loop.ts';
 import { guideApp } from './guide.ts';
 import { DeckPanel } from './panel.ts';
 import { Uploader } from './uploader.ts';
+import { tr } from './i18n.ts';
 
 let engine: AudioEngine | null = null;
 let bridge: Bridge | null = null;
@@ -33,8 +34,8 @@ function oldModuleActive() {
 Hooks.once('init', () => {
   takeOverOldSetting();
   game.settings.register(MODULE_ID, 'companionUrl', {
-    name: 'Адрес программы Skald',
-    hint: 'Нужен только мастеру: адрес программы Skald на его компьютере.',
+    name: 'SKALD.UrlName',
+    hint: 'SKALD.UrlHint',
     scope: 'client',
     config: true,
     type: String,
@@ -43,9 +44,9 @@ Hooks.once('init', () => {
   });
   // The guide, also for players (what to do when they hear nothing).
   game.settings.registerMenu(MODULE_ID, 'guide', {
-    name: 'Инструкция',
-    label: 'Открыть инструкцию',
-    hint: 'Как пользоваться Skald: первый запуск, деки и переходы, плейлисты, пэды, панель в Foundry, что делать, если не слышно.',
+    name: 'SKALD.GuideName',
+    label: 'SKALD.GuideLabel',
+    hint: 'SKALD.GuideHint',
     icon: 'fa-solid fa-book',
     type: guideApp(),
     restricted: false,
@@ -54,7 +55,7 @@ Hooks.once('init', () => {
 
 Hooks.once('ready', () => {
   if (oldModuleActive()) {
-    if (game.user.isGM) ui.notifications.error('Skald: отключите старый модуль «Аудио-дека» в «Управлении модулями». Skald его заменяет, а пока включены оба, звук играл бы дважды — поэтому Skald пока не запускается.', { permanent: true });
+    if (game.user.isGM) ui.notifications.error(tr('Skald: отключите старый модуль «Аудио-дека» в «Управлении модулями». Skald его заменяет, а пока включены оба, звук играл бы дважды — поэтому Skald пока не запускается.'), { permanent: true });
     return;
   }
   engine = new AudioEngine();

@@ -1,0 +1,189 @@
+/*
+ * The console's layout, the same in both looks: where every part stands, its size, and how it folds on a
+ * narrow screen. Colours, fonts, depth and the faces of the parts live in the theme files (classic.css and
+ * studio.css), each under its own [data-theme]. All classes start with "st-".
+ */
+
+/* ---------- the frame ---------- */
+.st-root, .st-row3, .st-aside, .st-scroll { gap: var(--st-gap, 3px); }
+.st-module { position: relative; }
+.st-scroll { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; }
+/* The last panel takes the rest of the height: no empty hole under it. */
+.st-scroll > :last-child { flex-grow: 1; }
+.st-right { display: flex; flex-direction: column; }
+
+.st-bracket { position: relative; display: flex; justify-content: center; height: 12px; margin-bottom: 6px; }
+.st-bracket span { position: relative; padding: 0 7px; white-space: nowrap; }
+.st-led { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+/* ---------- buttons ---------- */
+.st-btn {
+  height: 34px; min-width: 34px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+  white-space: nowrap; cursor: pointer; position: relative;
+}
+.st-btn:disabled { opacity: .38; cursor: default; }
+.st-btn .st-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.st-btn.st-icon { padding: 0; width: 36px; }
+.st-btn svg { width: 16px; height: 16px; }
+/* A choice in a row: a small light strip above the label. */
+.st-sel { display: flex; gap: 6px; }
+.st-sel .st-btn { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 4px; flex-direction: column; gap: 4px; }
+.st-sel .st-btn i { width: 14px; height: 3px; border-radius: 2px; }
+.st-sel .st-btn span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.st-select { height: 34px; min-width: 0; padding: 0 30px 0 12px; border: 0; appearance: none; cursor: pointer; }
+
+/* ---------- header ---------- */
+.st-header { display: flex; align-items: center; gap: 16px; min-height: 80px; padding: 0 20px; }
+.st-wordmark, .st-brand { flex: none; }
+.st-brand { display: flex; align-items: center; gap: 10px; }
+.st-brand .ic { width: 36px; height: 36px; display: grid; place-items: center; flex: none; }
+.st-brand .nm { display: flex; flex-direction: column; gap: 3px; }
+.st-link { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 460px; padding: 8px 14px; }
+.st-link .t, .st-link .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-fill { flex: 1; }
+.st-master { display: flex; flex-direction: column; align-items: center; flex: none; }
+.st-master .st-bracket { width: 100%; }
+.st-master .row { display: flex; align-items: center; gap: 12px; }
+.st-vsep { align-self: stretch; flex: none; }
+.st-stops { display: flex; gap: 12px; align-items: center; flex: none; }
+.st-talk, .st-help, .st-header .st-btn.st-icon { height: 36px; }
+.st-soft { height: 46px; flex-direction: column; align-items: flex-start; gap: 3px; padding: 0 14px; }
+.st-soft small, .st-panic small { display: block; }
+.st-guard { flex: none; }
+.st-panic { height: 46px; padding: 0 18px 0 14px; display: flex; align-items: center; gap: 10px; white-space: nowrap; cursor: pointer; text-align: left; }
+.st-panic small { margin-top: 3px; }
+.st-badge { position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; }
+.st-newer .st-led { width: 6px; height: 6px; }
+
+/* Narrower desktops: shorter labels. Phones: the master knobs and the stops move to the console screen. */
+@media (max-width: 1279px) {
+  .st-header { gap: 11px; padding: 0 14px; }
+  .st-wide { display: none !important; }
+  .st-soft small, .st-panic small { display: none; }
+  .st-panic { padding: 0 14px 0 12px; }
+}
+@media (max-width: 1023px) {
+  .st-header { min-height: 58px; }
+  .st-desk { display: none !important; }
+}
+@media (min-width: 1024px) { .st-phone { display: none !important; } }
+
+/* ---------- the DJ column ---------- */
+.st-mastermod { padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+
+/* deck */
+.st-deck { container-type: inline-size; padding: 12px 16px 10px 14px; }
+.st-deck-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "jog disp strip" "ctl ctl strip"; gap: 10px 14px; }
+.st-jog { grid-area: jog; align-self: center; }
+.st-jog svg { display: block; }
+.st-display { grid-area: disp; position: relative; min-width: 0; padding: 8px 10px 6px; }
+.st-dhead { display: flex; align-items: flex-start; gap: 10px; }
+.st-dhead > div:not(.st-time) { flex: 1; min-width: 0; }
+.st-dcover { display: none; flex: none; width: 38px; height: 38px; }
+.st-dtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-dsub { margin-top: 3px; display: flex; gap: 8px; align-items: center; min-width: 0; white-space: nowrap; }
+.st-dsub > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.st-state { flex: none; padding: 3px 5px; }
+.st-time { margin-left: auto; text-align: right; flex: none; }
+.st-cap { margin-bottom: 3px; }
+.st-seg { position: relative; display: inline-block; isolation: isolate; }
+.st-dwave { position: relative; height: 56px; margin-top: 7px; padding-top: 5px; }
+.st-dempty { height: 100%; display: grid; place-items: center; text-align: center; padding: 0 12px; }
+.st-wedit, .st-loopchip { position: absolute; top: 8px; display: inline-flex; align-items: center; gap: 6px; height: 24px; cursor: pointer; }
+.st-wedit { right: 2px; width: 28px; justify-content: center; }
+.st-wedit svg { width: 13px; height: 13px; }
+.st-loopchip { left: 2px; padding: 0 8px; }
+
+.st-strip { grid-area: strip; display: flex; align-items: flex-start; gap: 6px; }
+.st-controls { grid-area: ctl; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.st-grp { display: flex; flex-direction: column; }
+.st-grp-cues { margin-left: auto; }
+.st-row { display: flex; gap: 6px; align-items: center; }
+.st-transport { gap: 10px; padding: 0 4px; }
+.st-round { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; position: relative; cursor: pointer; }
+.st-round:disabled { opacity: .4; cursor: default; }
+.st-round svg { width: 15px; height: 15px; }
+.st-btn.sq { width: 34px; padding: 0; }
+.st-hc { width: 36px; padding: 0; }
+.st-hc::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 2px; border-radius: 1px; }
+@container (max-width: 470px) {
+  .st-jog svg { width: 72px; height: 72px; }
+  .st-transport { gap: 7px; padding: 0 2px; }
+  .st-grp-cues .st-row { gap: 4px; }
+  .st-hc { width: 33px; }
+}
+@container (max-width: 380px) {
+  .st-jog { display: none; }
+  .st-dcover { display: block; }
+  .st-deck-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "disp strip" "ctl strip"; }
+}
+
+/* faders, meters, knobs */
+.st-fader { touch-action: none; cursor: ns-resize; outline: none; flex: none; }
+.st-fader:focus-visible, .st-knob svg:focus-visible, .st-xfader:focus-visible, .st-lvl:focus-visible { outline: 2px solid var(--color-ok); outline-offset: 2px; border-radius: 4px; }
+.st-meter { display: flex; flex-direction: column-reverse; gap: 2.6px; padding-top: 14px; flex: none; }
+.st-meter b { width: 7px; height: 6.6px; border-radius: 1px; }
+.st-knob { display: flex; flex-direction: column; align-items: center; }
+.st-knob svg { display: block; touch-action: none; cursor: ns-resize; }
+.st-knob .st-silk { min-width: 52px; text-align: center; white-space: nowrap; }
+
+/* ambience and sounds */
+.st-layers { padding: 10px 16px 12px; }
+.st-lhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding: 0 10px; }
+.st-lscreen { padding: 4px; }
+.st-layer { display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(90px, 150px) 52px 32px; align-items: center; gap: 10px; min-height: 34px; padding: 1px 2px 1px 10px; }
+.st-layer .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-layer .nm small { margin-left: 6px; }
+.st-db { text-align: right; white-space: nowrap; }
+.st-x { width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; }
+.st-x span { width: 26px; height: 26px; display: grid; place-items: center; }
+.st-x svg { width: 12px; height: 12px; }
+.st-lvl { height: 22px; display: flex; gap: 2px; align-items: center; cursor: ew-resize; touch-action: none; outline: none; }
+.st-lvl b { flex: 1; height: 13px; border-radius: 1px; }
+.st-prog { height: 4px; border-radius: 2px; overflow: hidden; }
+.st-prog i { display: block; height: 100%; }
+.st-lempty { padding: 12px 10px; }
+
+/* playlist feeding the decks */
+.st-queue { padding: 10px 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.st-queue .scr { flex: 1 1 260px; min-width: 0; padding: 7px 12px; display: flex; gap: 10px; align-items: center; }
+.st-queue .t, .st-queue .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* mixer */
+.st-mixer { padding: 8px 16px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; flex: none; }
+.st-mixrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 400px) { .st-mixrow { gap: 10px; } .st-mixrow .st-sel { gap: 4px; } }
+.st-xfader { position: relative; height: 50px; touch-action: none; cursor: ew-resize; outline: none; }
+.st-xfader .lt { position: absolute; top: 18px; }
+.st-xfader .lt.a { left: 0; }
+.st-xfader .lt.b { right: 0; }
+.st-xfader .rail { position: absolute; left: 30px; right: 30px; top: 0; bottom: 0; }
+.st-xfader .tick { position: absolute; }
+.st-xfader .slot { position: absolute; left: 0; right: 0; }
+.st-xfader .fill { position: absolute; }
+.st-xfader .cap { position: absolute; }
+.st-stinger { width: 100%; height: 36px; }
+.st-take { display: block; width: 100%; height: 54px; position: relative; cursor: pointer; border: 0; }
+.st-take .face { height: 100%; display: flex; align-items: center; justify-content: center; gap: 14px; position: relative; overflow: hidden; padding: 0 10px; }
+.st-take small, .st-take .lbl { position: relative; }
+.st-take .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-take .prog { position: absolute; left: 0; top: 0; bottom: 0; }
+.st-take.busy { cursor: progress; }
+.st-take:disabled:not(.busy) { cursor: default; }
+
+/* ---------- right side: modes and pads ---------- */
+.st-modes { display: flex; align-items: center; gap: 8px; padding: 14px 20px 6px; }
+.st-tabs { padding: 10px 20px 4px; }
+
+/* pads toolbar: project, page tabs, edit and the menu; a narrow panel gives the tabs a row of their own */
+.st-pbar { display: flex; flex-direction: column; gap: 8px; }
+.st-pbar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-pages { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+/* A little padding inside the scroller keeps raised edges and the focus ring from being cut off. */
+.st-pages-scroll { display: flex; gap: 6px; min-width: 0; flex: 0 1 auto; overflow-x: auto; padding: 3px; margin: -3px; scroll-padding-inline: 28px; }
+.st-pages-scroll.fade-r { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.st-pages-scroll.fade-l { mask-image: linear-gradient(90deg, transparent, #000 28px); }
+.st-pages-scroll.fade-l.fade-r { mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.st-edithint { margin: 0 20px 8px; font-size: 12px; line-height: 1.4; color: var(--color-ink-3); }
