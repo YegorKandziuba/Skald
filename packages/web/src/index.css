@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/unbounded";
+
+@theme {
+  --color-bg: #0b0f14;
+  --color-panel: #151c24;
+  --color-panel-2: #1e2731;
+  /* Borders read clearly against panels (about 2.2:1) so edges stay sharp, also at 125 % Windows scaling. */
+  --color-line: #445366;
+  --color-ink: #eef1f5;
+  --color-ink-2: #b9c3ce;
+  /* Dim text still passes 4.5:1 on panels. */
+  --color-ink-3: #8a96a5;
+  --color-music: #a8423a;
+  --color-ambience: #4b7a5a;
+  --color-sfx: #b07f2c;
+  --color-deck-a: #6e9bd8;
+  --color-deck-b: #d49a5e;
+  --color-ok: #4fb37a;
+  --color-warn: #d6a23c;
+  --color-err: #d0574d;
+  /* Manrope: a calm, modern text face with a full Cyrillic set and even figures; Unbounded: titles. */
+  --font-sans: "Manrope Variable", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-display: "Unbounded Variable", "Manrope Variable", "Segoe UI", sans-serif;
+}
+
+html, body, #root { height: 100%; }
+:root { color-scheme: dark; scrollbar-color: var(--color-line) transparent; }
+body { margin: 0; font-weight: 500; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+
+/* Crossfader: a wide track with a big flat thumb, easy to grab on a phone. */
+.xfader { appearance: none; height: 44px; background: transparent; cursor: pointer; }
+.xfader::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--color-deck-a), var(--color-line) 35%, var(--color-line) 65%, var(--color-deck-b)); }
+.xfader::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--color-deck-a), var(--color-line) 35%, var(--color-line) 65%, var(--color-deck-b)); }
+.xfader::-webkit-slider-thumb { appearance: none; width: 30px; height: 40px; margin-top: -16px; border-radius: 6px; background: var(--color-ink); border: 2px solid var(--color-bg); box-shadow: 0 0 0 1px var(--color-line); }
+.xfader::-moz-range-thumb { width: 26px; height: 36px; border-radius: 6px; background: var(--color-ink); border: 2px solid var(--color-bg); }
+.xfader:focus-visible { outline: 2px solid var(--color-ok); outline-offset: 2px; border-radius: 6px; }
+
+/* Keyboard focus is always visible (mouse clicks do not show it). */
+:where(button, a, [role="button"], [role="tab"], summary):focus-visible { outline: 2px solid var(--color-ok); outline-offset: 2px; border-radius: 6px; }
+/* Covers keep the same sharp resampling at rest and on hover. */
+img { image-rendering: auto; }
+
+/* Buttons and choices read a step bolder than body text (utilities such as font-normal still win). */
+@layer base {
+  button, select, [role="tab"] { font-weight: 600; }
+}
+
+/* The guide's text (built by parseGuide: paragraphs, lists, notes, bold, keys). */
+.guide p, .guide ul, .guide ol, .guide aside { margin: 0.75rem 0 0; line-height: 1.6; color: var(--color-ink-2); }
+.guide ul, .guide ol { padding-left: 1.25rem; }
+.guide ul { list-style: disc; }
+.guide ol { list-style: decimal; }
+.guide li + li { margin-top: 0.35rem; }
+.guide li::marker { color: var(--color-ink-3); }
+.guide strong { color: var(--color-ink); font-weight: 700; }
+.guide aside { padding: 0.6rem 0.8rem; border: 1px solid color-mix(in srgb, var(--color-warn) 55%, transparent); border-radius: 0.5rem; background: color-mix(in srgb, var(--color-warn) 10%, transparent); color: #ecd9ad; }
+.guide kbd { display: inline-block; padding: 0 0.4rem; border: 1px solid var(--color-line); border-bottom-width: 2px; border-radius: 0.35rem; background: var(--color-panel-2); color: var(--color-ink); font: 600 0.8em/1.6 var(--font-sans); }

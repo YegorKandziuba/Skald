@@ -1,0 +1,63 @@
+// Thin client for the Companion server REST API (same origin; Vite proxies it in development).
+import type { BatchPatch, Board, BoardExport, ImportResult, Pad, PadInput, Playlist, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
+
+export interface SetupDetect { foundryData: string | null; foundryDataFrom: string | null; moduleVersion: string | null; musicGuess: string | null }
+
+/** Parse a JSON reply; a failed request throws the server's own (Russian) message when it sent one. */
+async function json<T>(res: Response): Promise<T> {
+  if (res.ok) return res.json() as Promise<T>;
+  let message = `${res.status} ${res.statusText}`;
+  try {
+    const body = (await res.json()) as { error?: unknown };
+    if (typeof body.error === 'string') message = body.error;
+  } catch { /* not JSON */ }
+  throw new Error(message);
+}
+
+const send = (method: string, body?: unknown) => ({
+  method,
+  ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+});
+
+export const api = {
+  info: () => fetch('/api/info').then((r) => json<ServerInfo & { scan: ScanStatus }>(r)),
+  tracks: () => fetch('/api/tracks').then((r) => json<Track[]>(r)),
+  tags: () => fetch('/api/tags').then((r) => json<Tag[]>(r)),
+  patchTrack: (id: string, p: TrackPatch) => fetch(`/api/tracks/${id}`, send('PATCH', p)).then((r) => json<Track>(r)),
+  batch: (p: BatchPatch) => fetch('/api/tracks/batch', send('POST', p)).then((r) => json<Track[]>(r)),
+  resetMeta: (id: string) => fetch(`/api/tracks/${id}/reset-meta`, send('POST')).then((r) => json<Track>(r)),
+  playlists: () => fetch('/api/playlists').then((r) => json<Playlist[]>(r)),
+  createPlaylist: (name: string, trackIds: string[] = []) => fetch('/api/playlists', send('POST', { name, trackIds })).then((r) => json<Playlist>(r)),
+  updatePlaylist: (id: number, p: PlaylistPatch) => fetch(`/api/playlists/${id}`, send('PATCH', p)).then((r) => json<unknown>(r)),
+  setPlaylistTracks: (id: number, trackIds: string[]) => fetch(`/api/playlists/${id}/tracks`, send('PUT', { trackIds })).then((r) => json<unknown>(r)),
+  addToPlaylist: (id: number, trackIds: string[], position?: number) => fetch(`/api/playlists/${id}/tracks`, send('POST', { trackIds, position })).then((r) => json<{ added: number }>(r)),
+  deletePlaylist: (id: number) => fetch(`/api/playlists/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
+  retranscode: (id: string) => fetch(`/api/tracks/${id}/retranscode`, send('POST')).then((r) => json<{ queued: boolean }>(r)),
+  createTag: (name: string, color?: string | null) => fetch('/api/tags', send('POST', { name, color })).then((r) => json<Tag[]>(r)),
+  updateTag: (id: number, p: { name?: string; color?: string | null }) => fetch(`/api/tags/${id}`, send('PATCH', p)).then((r) => json<Tag[]>(r)),
+  deleteTag: (id: number) => fetch(`/api/tags/${id}`, send('DELETE')).then((r) => json<Tag[]>(r)),
+  settings: () => fetch('/api/settings').then((r) => json<Settings>(r)),
+  /** First run: Foundry's Data folder found on this computer, the module in it, a likely music folder. */
+  setupDetect: () => fetch('/api/setup/detect').then((r) => json<SetupDetect>(r)),
+  saveSettings: (s: Settings) => fetch('/api/settings', send('PUT', s)).then((r) => json<{ saved: boolean; restarting?: boolean; moved?: number }>(r)),
+  cacheInfo: () => fetch('/api/maintenance/cache').then((r) => json<{ files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number }>(r)),
+  cleanCache: (includeMissing: boolean) => fetch('/api/maintenance/clean-cache', send('POST', { includeMissing })).then((r) => json<{ removed: number; bytes: number }>(r)),
+  libraryExportUrl: () => '/api/library/export',
+  importLibrary: (data: unknown) => fetch('/api/library/import', send('POST', data)).then((r) => json<{ restored: number; notFound: number; playlistsAdded: number; projectsAdded: string[] }>(r)),
+  board: () => fetch('/api/board').then((r) => json<Board>(r)),
+  createProject: (name: string) => fetch('/api/projects', send('POST', { name })).then((r) => json<{ id: number }>(r)),
+  updateProject: (id: number, p: { name?: string }) => fetch(`/api/projects/${id}`, send('PATCH', p)).then((r) => json<unknown>(r)),
+  deleteProject: (id: number) => fetch(`/api/projects/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
+  createPage: (projectId: number, name: string) => fetch(`/api/projects/${projectId}/pages`, send('POST', { name })).then((r) => json<{ id: number }>(r)),
+  updatePage: (id: number, p: { name?: string; cols?: number; rows?: number }) => fetch(`/api/pages/${id}`, send('PATCH', p)).then((r) => json<unknown>(r)),
+  deletePage: (id: number) => fetch(`/api/pages/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
+  putPad: (pageId: number, slot: number, pad: PadInput) => fetch(`/api/pages/${pageId}/pads/${slot}`, send('PUT', pad)).then((r) => json<Pad>(r)),
+  addPad: (pageId: number, pad: PadInput) => fetch(`/api/pages/${pageId}/pads`, send('POST', pad)).then((r) => json<Pad>(r)),
+  movePad: (id: number, slot: number) => fetch(`/api/pads/${id}`, send('PATCH', { slot })).then((r) => json<unknown>(r)),
+  deletePad: (id: number) => fetch(`/api/pads/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
+  exportUrl: (projectId?: number) => `/api/export${projectId ? `?project=${projectId}` : ''}`,
+  importBoard: (data: BoardExport) => fetch('/api/import', send('POST', data)).then((r) => json<ImportResult>(r)),
+  /** The cover; with `size`, a thumbnail of about that many pixels (sharp at that size, light to load). */
+  coverUrl: (id: string, size?: number) => `/api/tracks/${id}/cover${size ? `?s=${size}` : ''}`,
+  mediaUrl: (id: string) => `/media/${id}.ogg`,
+};

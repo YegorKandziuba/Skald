@@ -1,0 +1,17 @@
+# Dependencies and builds
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+packages/desktop/stage/
+packages/desktop/release*/
+release-assets/
+
+# Local data and settings (your library, paths and logs stay on your computer)
+.data/
+config.json
+*.log
+.claude/
+
+# Test audio for development
+test-media/

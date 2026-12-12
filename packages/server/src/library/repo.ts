@@ -1,0 +1,194 @@
+// Library queries: tracks, tags and their links, returned as shared DTOs.
+import path from 'node:path';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { BatchPatch, LibraryQuery, Tag, Track, TrackPatch } from '@skald/shared';
+import type { Db } from '../db/index.ts';
+import { tags, tracks, trackTags } from '../db/schema.ts';
+
+type TrackRow = typeof tracks.$inferSelect;
+
+/** Track details that can be edited in the console (the file is never written). */
+const META_FIELDS = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
+
+export class LibraryRepo {
+  /** `upload`: Foundry runs elsewhere and plays a track only once the module has uploaded it. */
+  constructor(private readonly db: Db, private readonly cacheFolder: string, private readonly upload = false) {}
+
+  toDto(row: TrackRow, tagNames: string[]): Track {
+    return {
+      id: row.id,
+      sourcePath: row.sourcePath,
+      relDir: row.relDir,
+      title: row.title,
+      artist: row.artist,
+      album: row.album,
+      trackNo: row.trackNo,
+      year: row.year,
+      genre: row.genre,
+      comment: row.comment,
+      userFields: row.userFields ?? [],
+      hotCues: row.hotCues ?? [],
+      durationSec: row.durationSec,
+      kind: row.kind,
+      playback: row.playback,
+      cueStartSec: row.cueStartSec,
+      gainOffsetDb: row.gainOffsetDb,
+      duck: row.duck,
+      loudnessLufs: row.loudnessLufs,
+      hasCover: !!row.coverPath,
+      hasPeaks: !!row.peaksPath,
+      cacheStatus: this.upload && row.cacheStatus === 'ready' && !row.remoteSrc ? 'uploading' : row.cacheStatus,
+      cacheError: row.cacheError,
+      foundryPath: row.cacheStatus !== 'ready' ? null : this.upload ? row.remoteSrc : `${this.cacheFolder}/${row.id}.ogg`,
+      missing: row.missing,
+      tags: tagNames,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  #tagsFor(ids: string[]): Map<string, string[]> {
+    const map = new Map<string, string[]>();
+    if (!ids.length) return map;
+    const rows = this.db
+      .select({ trackId: trackTags.trackId, name: tags.name })
+      .from(trackTags)
+      .innerJoin(tags, eq(tags.id, trackTags.tagId))
+      .where(inArray(trackTags.trackId, ids))
+      .all();
+    for (const r of rows) map.set(r.trackId, [...(map.get(r.trackId) ?? []), r.name]);
+    return map;
+  }
+
+  row(id: string): TrackRow | undefined {
+    return this.db.select().from(tracks).where(eq(tracks.id, id)).get();
+  }
+
+  rowByPath(absPath: string): TrackRow | undefined {
+    // Same case rules on both sides: SQLite lower() changes only Latin letters, JS toLowerCase() changes all of them,
+    // and mixing the two never matched a path with capital Cyrillic letters ("Тест", "Бордо").
+    return this.db.select().from(tracks).where(eq(tracks.sourcePath, absPath)).get()
+      ?? this.db.select().from(tracks).where(sql`lower(${tracks.sourcePath}) = lower(${absPath})`).get();
+  }
+
+  get(id: string): Track | null {
+    const row = this.row(id);
+    return row ? this.toDto(row, this.#tagsFor([id]).get(id) ?? []) : null;
+  }
+
+  list(q: LibraryQuery = {}): Track[] {
+    const where = [];
+    if (q.kind) where.push(eq(tracks.kind, q.kind));
+    if (q.dir) where.push(eq(tracks.relDir, q.dir));
+    if (q.q?.trim()) {
+      const like = `%${q.q.trim().toLowerCase()}%`;
+      where.push(sql`(lower(${tracks.title}) like ${like} or lower(coalesce(${tracks.artist}, '')) like ${like} or lower(coalesce(${tracks.album}, '')) like ${like} or lower(${tracks.relDir}) like ${like} or lower(coalesce(${tracks.genre}, '')) like ${like} or lower(coalesce(${tracks.comment}, '')) like ${like})`);
+    }
+    for (const tag of q.tags ?? []) {
+      where.push(sql`exists (select 1 from ${trackTags} tt join ${tags} t on t.id = tt.tag_id where tt.track_id = ${tracks.id} and t.name = ${tag})`);
+    }
+    const rows = this.db
+      .select()
+      .from(tracks)
+      .where(where.length ? and(...where) : undefined)
+      .orderBy(tracks.relDir, tracks.trackNo, tracks.title)
+      .all();
+    const tagMap = this.#tagsFor(rows.map((r) => r.id));
+    return rows.map((r) => this.toDto(r, tagMap.get(r.id) ?? []));
+  }
+
+  patch(id: string, p: TrackPatch): Track | null {
+    const row = this.row(id);
+    if (!row) return null;
+    const set: Partial<TrackRow> = {};
+    // Details the user edits are remembered as theirs, so a rescan of the file does not undo them.
+    const edited = new Set(row.userFields ?? []);
+    for (const f of META_FIELDS) {
+      if (p[f] === undefined) continue;
+      (set as Record<string, unknown>)[f] = p[f];
+      edited.add(f);
+    }
+    if (edited.size !== (row.userFields ?? []).length) set.userFields = [...edited];
+    if (p.hotCues !== undefined) set.hotCues = p.hotCues;
+    if (p.kind !== undefined) set.kind = p.kind;
+    if (p.playback !== undefined) set.playback = p.playback;
+    if (p.cueStartSec !== undefined) set.cueStartSec = p.cueStartSec;
+    if (p.gainOffsetDb !== undefined) set.gainOffsetDb = p.gainOffsetDb;
+    if (p.duck !== undefined) set.duck = p.duck;
+    if (Object.keys(set).length) this.db.update(tracks).set({ ...set, updatedAt: new Date().toISOString() }).where(eq(tracks.id, id)).run();
+    return this.get(id);
+  }
+
+  /** The cache moved with the Foundry Data folder: point every copy at its new place. */
+  rebaseCachePaths(cacheDir: string) {
+    const rows = this.db.select({ id: tracks.id, cachePath: tracks.cachePath }).from(tracks).all().filter((r) => r.cachePath);
+    this.db.transaction((tx) => {
+      for (const r of rows) tx.update(tracks).set({ cachePath: path.join(cacheDir, `${r.id}.ogg`) }).where(eq(tracks.id, r.id)).run();
+    });
+  }
+
+  /** Upload mode: where Foundry now holds a track (null: it has to be uploaded again). */
+  setRemoteSrc(id: string, src: string | null) {
+    this.db.update(tracks).set({ remoteSrc: src }).where(eq(tracks.id, id)).run();
+  }
+
+  /** Forget the user's edits of a track's details: the next read takes them from the file again. */
+  clearEdits(id: string) {
+    this.db.update(tracks).set({ userFields: [] }).where(eq(tracks.id, id)).run();
+  }
+
+  ensureTags(names: string[]): number[] {
+    const clean = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    if (!clean.length) return [];
+    this.db.insert(tags).values(clean.map((name) => ({ name }))).onConflictDoNothing().run();
+    return this.db.select({ id: tags.id }).from(tags).where(inArray(tags.name, clean)).all().map((r) => r.id);
+  }
+
+  batch(p: BatchPatch): Track[] {
+    this.db.transaction((tx) => {
+      const set: Partial<TrackRow> = {};
+      if (p.kind) set.kind = p.kind;
+      if (p.playback) set.playback = p.playback;
+      if (p.gainOffsetDb !== undefined) set.gainOffsetDb = p.gainOffsetDb;
+      if (p.duck !== undefined) set.duck = p.duck;
+      const meta = (['artist', 'album', 'genre', 'year'] as const).filter((f) => p[f] !== undefined);
+      for (const f of meta) (set as Record<string, unknown>)[f] = p[f];
+      if (meta.length) {
+        for (const r of tx.select({ id: tracks.id, userFields: tracks.userFields }).from(tracks).where(inArray(tracks.id, p.ids)).all()) {
+          tx.update(tracks).set({ userFields: [...new Set([...(r.userFields ?? []), ...meta])] }).where(eq(tracks.id, r.id)).run();
+        }
+      }
+      if (Object.keys(set).length) tx.update(tracks).set({ ...set, updatedAt: new Date().toISOString() }).where(inArray(tracks.id, p.ids)).run();
+      const add = this.ensureTags(p.addTags ?? []);
+      if (add.length) tx.insert(trackTags).values(p.ids.flatMap((trackId) => add.map((tagId) => ({ trackId, tagId })))).onConflictDoNothing().run();
+      if (p.removeTags?.length) {
+        const rm = tx.select({ id: tags.id }).from(tags).where(inArray(tags.name, p.removeTags)).all().map((r) => r.id);
+        if (rm.length) tx.delete(trackTags).where(and(inArray(trackTags.trackId, p.ids), inArray(trackTags.tagId, rm))).run();
+      }
+    });
+    const tagMap = this.#tagsFor(p.ids);
+    return this.db.select().from(tracks).where(inArray(tracks.id, p.ids)).all().map((r) => this.toDto(r, tagMap.get(r.id) ?? []));
+  }
+
+  listTags(): Tag[] {
+    return this.db
+      .select({ id: tags.id, name: tags.name, color: tags.color, count: sql<number>`count(${trackTags.trackId})` })
+      .from(tags)
+      .leftJoin(trackTags, eq(trackTags.tagId, tags.id))
+      .groupBy(tags.id)
+      .orderBy(tags.name)
+      .all();
+  }
+
+  updateTag(id: number, p: { name?: string; color?: string | null }) {
+    this.db.update(tags).set(p).where(eq(tags.id, id)).run();
+  }
+
+  deleteTag(id: number) {
+    this.db.delete(tags).where(eq(tags.id, id)).run();
+  }
+
+  dirs(): string[] {
+    return this.db.selectDistinct({ d: tracks.relDir }).from(tracks).orderBy(tracks.relDir).all().map((r) => r.d);
+  }
+}

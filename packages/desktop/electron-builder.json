@@ -1,0 +1,53 @@
+{
+  "appId": "ru.kandjx.skald",
+  "productName": "Skald",
+  "executableName": "Skald",
+  "copyright": "KandJX",
+  "electronVersion": "45.5.0",
+  "directories": {
+    "app": "stage/app",
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": [
+    "**/*",
+    "!**/*.map"
+  ],
+  "asar": true,
+  "asarUnpack": [
+    "native/**"
+  ],
+  "npmRebuild": false,
+  "extraResources": [
+    {
+      "from": "stage/resources/ffmpeg.exe",
+      "to": "ffmpeg/ffmpeg.exe"
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.png",
+    "artifactName": "Skald-Setup-${version}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Skald",
+    "uninstallDisplayName": "Skald: Foundry Audio Deck",
+    "language": "1049",
+    "installerLanguages": [
+      "ru_RU"
+    ],
+    "deleteAppDataOnUninstall": false
+  }
+}

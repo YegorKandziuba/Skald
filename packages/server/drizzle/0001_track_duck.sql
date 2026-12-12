@@ -1,0 +1,1 @@
+ALTER TABLE `tracks` ADD `duck` integer DEFAULT false NOT NULL;

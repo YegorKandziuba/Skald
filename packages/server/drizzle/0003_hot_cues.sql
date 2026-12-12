@@ -1,0 +1,1 @@
+ALTER TABLE `tracks` ADD `hot_cues` text DEFAULT '[]' NOT NULL;

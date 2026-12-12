@@ -1,0 +1,1 @@
+ALTER TABLE `tracks` ADD `remote_src` text;

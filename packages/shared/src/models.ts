@@ -1,0 +1,150 @@
+// Data models shared by the Companion server, the web console and the Foundry module.
+
+/** What a track is used for: music goes to the decks, ambience to the layer mixer, sfx to one-shots. */
+export type TrackKind = 'music' | 'ambience' | 'sfx';
+/** Whether a track plays in a loop or once. */
+export type PlaybackMode = 'loop' | 'shot';
+/**
+ * State of the web-ready copy of a track. 'uploading': the copy is ready here and on its way to a Foundry that
+ * runs elsewhere (the module uploads it); it plays once it has arrived.
+ */
+export type CacheStatus = 'pending' | 'processing' | 'uploading' | 'ready' | 'error';
+
+/**
+ * How tracks reach Foundry: 'local' — written straight into the Data folder of a Foundry on this computer;
+ * 'upload' — the module uploads them into Foundry (a server, The Forge…).
+ */
+export type Delivery = 'local' | 'upload';
+
+export interface Track {
+  id: string;
+  sourcePath: string;
+  relDir: string;
+  title: string;
+  artist: string | null;
+  album: string | null;
+  trackNo: number | null;
+  year: number | null;
+  genre: string | null;
+  /** The file's comment tag, or the user's own note. */
+  comment: string | null;
+  /** Fields edited in the console; the file itself is never changed. */
+  userFields: string[];
+  /** Up to four marks inside the track (seconds) to jump to from a deck; null for an empty slot. */
+  hotCues: (number | null)[];
+  durationSec: number | null;
+  kind: TrackKind;
+  playback: PlaybackMode;
+  cueStartSec: number;
+  gainOffsetDb: number;
+  /** While this track plays as a sound effect, music and ambience dip (auto-ducking). */
+  duck: boolean;
+  loudnessLufs: number | null;
+  hasCover: boolean;
+  hasPeaks: boolean;
+  cacheStatus: CacheStatus;
+  cacheError: string | null;
+  /** Path of the web-ready file relative to the Foundry Data folder, e.g. "skald-cache/ab12.ogg". */
+  foundryPath: string | null;
+  missing: boolean;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  color: string | null;
+  count: number;
+}
+
+export interface LibraryQuery {
+  q?: string;
+  tags?: string[];
+  kind?: TrackKind;
+  dir?: string;
+}
+
+/** Editable track details. They live in the library only: the source file and its Foundry copy stay as they are. */
+export interface TrackPatch {
+  title?: string;
+  artist?: string | null;
+  album?: string | null;
+  trackNo?: number | null;
+  year?: number | null;
+  genre?: string | null;
+  comment?: string | null;
+  hotCues?: (number | null)[];
+  kind?: TrackKind;
+  playback?: PlaybackMode;
+  cueStartSec?: number;
+  gainOffsetDb?: number;
+  duck?: boolean;
+}
+
+export interface BatchPatch extends Pick<TrackPatch, 'kind' | 'playback' | 'gainOffsetDb' | 'duck' | 'artist' | 'album' | 'genre' | 'year'> {
+  ids: string[];
+  addTags?: string[];
+  removeTags?: string[];
+}
+
+export interface ScanStatus {
+  scanning: boolean;
+  queued: number;
+  processing: number;
+  done: number;
+  failed: number;
+  lastScanAt: string | null;
+}
+
+export interface ServerInfo {
+  version: string;
+  port: number;
+  sourceDirs: string[];
+  foundryDataPath: string;
+  delivery: Delivery;
+  /** The address the game master opens Foundry at (upload mode): its pages may talk to the deck. */
+  foundryUrl: string;
+  cacheFolder: string;
+  lanUrls: string[];
+  /** What has to be set before the library works; empty when ready. */
+  problems: string[];
+}
+
+/** Settings the user can change from the console. */
+export interface Settings {
+  sourceDirs: string[];
+  foundryDataPath: string;
+  delivery: Delivery;
+  foundryUrl: string;
+  port: number;
+}
+
+/** Upload mode: how many tracks still have to reach Foundry. */
+export interface UploadStatus {
+  pending: number;
+  active: number;
+  failed: number;
+  /** Foundry is connected and has said what it already holds. */
+  ready: boolean;
+}
+
+/** manual: each track loops until "next"; auto: each track plays once and mixes into the next. */
+export type PlaylistMode = 'manual' | 'auto';
+
+export interface Playlist {
+  id: number;
+  name: string;
+  sort: number;
+  mode: PlaylistMode;
+  shuffle: boolean;
+  /** Start over after the last track. */
+  repeat: boolean;
+  /** null: the transition chosen on the console. */
+  preset: 'smooth' | 'filter_wash' | 'impact_cut' | null;
+  transitionMs: number;
+  trackIds: string[];
+}
+
+export type PlaylistPatch = Partial<Pick<Playlist, 'name' | 'mode' | 'shuffle' | 'repeat' | 'preset' | 'transitionMs'>>;

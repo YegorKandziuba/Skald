@@ -1,0 +1,23 @@
+{
+  "name": "@skald/desktop",
+  "version": "0.13.0",
+  "private": true,
+  "type": "module",
+  "description": "Skald: настольное приложение (Electron) с Companion-сервером внутри",
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs",
+    "dev": "node scripts/bundle.mjs --dev && electron stage/app",
+    "dist": "node scripts/bundle.mjs && electron-builder --config electron-builder.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@skald/server": "*",
+    "@skald/shared": "*",
+    "@types/node": "^24.19.4",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.12",
+    "typescript": "^7.0.2"
+  },
+  "license": "GPL-3.0-or-later"
+}

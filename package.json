@@ -1,0 +1,46 @@
+{
+  "name": "skald",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Skald: Foundry Audio Deck — пульт звука для мастера Foundry VTT: две деки с переходами, плейлисты, эмбиент, звуки и пэды",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/web",
+    "packages/foundry-module",
+    "packages/desktop"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w @skald/server",
+    "dev:web": "npm run dev -w @skald/web",
+    "build:web": "npm run build -w @skald/web",
+    "build:module": "npm run build -w @skald/foundry-module",
+    "start": "npm run start -w @skald/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @skald/server",
+    "test": "npm run test -w @skald/server",
+    "dist": "node packages/desktop/scripts/dist.mjs",
+    "release": "tsx scripts/release.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "better-sqlite3": false,
+    "ffmpeg-static@5.3.0": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "electron-winstaller": false
+  },
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/KandJX/skald",
+  "bugs": {
+    "url": "https://github.com/KandJX/skald/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KandJX/skald.git"
+  }
+}

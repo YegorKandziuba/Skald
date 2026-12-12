@@ -1,0 +1,258 @@
+// REST API of the library: tracks, tags, covers, peaks and scan control.
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { cp } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { ServerInfo, Settings } from '@skald/shared';
+import { cacheDirFor, readStoredConfig, saveSettings, type AppConfig } from '../config.ts';
+import { originOf } from './guard.ts';
+import type { LibraryRepo } from '../library/repo.ts';
+import type { Scanner } from '../library/scanner.ts';
+import type { Hub } from '../ws/hub.ts';
+import { computePeaks, makeThumbnail } from '../media/ffmpeg.ts';
+
+/** Thumbnails are made once per size and kept; concurrent requests share the work. */
+const thumbs = new Map<string, Promise<void>>();
+const THUMB_SIZES = [96, 192, 320, 480];
+
+/**
+ * The Foundry Data folder changed: carry the ready copies over instead of converting the whole library again.
+ * Same disk: an instant move; another disk: copy, then remove the old folder.
+ */
+async function moveCache(from: string, to: string): Promise<number> {
+  const count = readdirSync(from).length;
+  if (!existsSync(to)) {
+    try { renameSync(from, to); return count; } catch { /* another disk */ }
+  }
+  mkdirSync(to, { recursive: true });
+  await cp(from, to, { recursive: true, force: false, errorOnExist: false });
+  rmSync(from, { recursive: true, force: true });
+  return count;
+}
+
+/** Detailed peaks (for zooming into a track) are made on first request and kept. */
+const hiPeaks = new Map<string, Promise<void>>();
+
+const Kind = z.enum(['music', 'ambience', 'sfx']);
+const Playback = z.enum(['loop', 'shot']);
+
+const Text = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullable().optional();
+const TrackPatchBody = z.object({
+  title: z.string().trim().min(1).max(300).optional(),
+  artist: Text(300),
+  album: Text(300),
+  genre: Text(100),
+  comment: Text(2000),
+  trackNo: z.number().int().min(0).max(9999).nullable().optional(),
+  year: z.number().int().min(0).max(9999).nullable().optional(),
+  hotCues: z.array(z.number().min(0).max(36000).nullable()).max(4).optional(),
+  kind: Kind.optional(),
+  playback: Playback.optional(),
+  cueStartSec: z.number().min(0).max(36000).optional(),
+  gainOffsetDb: z.number().min(-24).max(24).optional(),
+  duck: z.boolean().optional(),
+});
+
+const BatchBody = z.object({
+  ids: z.array(z.string()).min(1).max(5000),
+  kind: Kind.optional(),
+  playback: Playback.optional(),
+  gainOffsetDb: z.number().min(-24).max(24).optional(),
+  duck: z.boolean().optional(),
+  artist: Text(300),
+  album: Text(300),
+  genre: Text(100),
+  year: z.number().int().min(0).max(9999).nullable().optional(),
+  addTags: z.array(z.string().min(1).max(60)).optional(),
+  removeTags: z.array(z.string()).optional(),
+});
+
+const TagBody = z.object({ name: z.string().trim().min(1).max(60).optional(), color: z.string().max(20).nullable().optional() });
+
+const SettingsBody = z.object({
+  sourceDirs: z.array(z.string().min(1).max(1000)).max(100),
+  foundryDataPath: z.string().max(1000),
+  delivery: z.enum(['local', 'upload']).default('local'),
+  foundryUrl: z.string().max(500).default(''),
+  port: z.number().int().min(1024).max(65535),
+});
+
+interface RouteDeps {
+  repo: LibraryRepo;
+  scanner: Scanner;
+  hub: Hub;
+  info: () => ServerInfo;
+  configFile: string;
+  /** The running config: where the local copies are now. */
+  cfg: AppConfig;
+  onSettingsChanged?: () => void;
+}
+
+export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
+  const { repo, scanner, hub } = deps;
+
+  app.get('/api/settings', async () => {
+    const s = readStoredConfig(deps.configFile);
+    return { sourceDirs: s.sourceDirs, foundryDataPath: s.foundryDataPath, delivery: s.delivery, foundryUrl: s.foundryUrl, port: s.port } satisfies Settings;
+  });
+
+  app.put('/api/settings', async (req, reply) => {
+    const body = SettingsBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Неверные настройки' });
+    const sourceDirs = [...new Set(body.data.sourceDirs.map((d) => path.resolve(d.trim())).filter(Boolean))];
+    const missing = sourceDirs.filter((d) => !existsSync(d));
+    if (missing.length) return reply.code(400).send({ error: `Папка не найдена: ${missing.join(', ')}` });
+    const { delivery } = body.data;
+    const foundryDataPath = body.data.foundryDataPath.trim() ? path.resolve(body.data.foundryDataPath.trim()) : '';
+    if (delivery === 'local' && foundryDataPath && !existsSync(path.join(foundryDataPath, 'modules'))) {
+      return reply.code(400).send({ error: 'Это не папка Data Foundry: в ней нет папки modules.' });
+    }
+    const foundryUrl = body.data.foundryUrl.trim();
+    if (foundryUrl && !originOf(foundryUrl)) return reply.code(400).send({ error: 'Адрес Foundry не похож на адрес сайта: нужен вид https://vtt.example.com' });
+    const before = readStoredConfig(deps.configFile);
+    // The ready copies follow a new Data folder or a change of mode, so nothing is converted again.
+    let moved = 0;
+    const from = deps.cfg.cacheDir;
+    const to = cacheDirFor(delivery, foundryDataPath, deps.cfg.dataDirAbs, before.cacheFolder);
+    if (from && to && path.resolve(from).toLowerCase() !== path.resolve(to).toLowerCase() && existsSync(from)) {
+      try {
+        moved = await moveCache(from, to);
+        repo.rebaseCachePaths(to);
+      } catch (err) {
+        return reply.code(500).send({ error: `Не удалось перенести готовые треки: ${(err as Error).message}` });
+      }
+    }
+    saveSettings(deps.configFile, { sourceDirs, foundryDataPath, delivery, foundryUrl, port: body.data.port });
+    deps.onSettingsChanged?.();
+    return { saved: true, restarting: !!deps.onSettingsChanged, moved };
+  });
+
+  app.get('/api/info', async () => ({ ...deps.info(), clients: hub.counts, scan: scanner.status }));
+
+  app.get('/api/tracks', async (req) => {
+    const q = req.query as Record<string, string | undefined>;
+    return repo.list({
+      q: q.q,
+      kind: Kind.safeParse(q.kind).success ? (q.kind as 'music') : undefined,
+      dir: q.dir,
+      tags: q.tags ? q.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+    });
+  });
+
+  app.get('/api/dirs', async () => repo.dirs());
+
+  app.get<{ Params: { id: string } }>('/api/tracks/:id', async (req, reply) => {
+    const t = repo.get(req.params.id);
+    return t ?? reply.code(404).send({ error: 'Трек не найден' });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/tracks/:id', async (req, reply) => {
+    const body = TrackPatchBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Неверные данные трека: проверьте год и номер' });
+    const t = repo.patch(req.params.id, body.data);
+    if (!t) return reply.code(404).send({ error: 'Трек не найден' });
+    hub.broadcast({ type: 'library.track', track: t }, 'console');
+    return t;
+  });
+
+  app.post('/api/tracks/batch', async (req, reply) => {
+    const body = BatchBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: body.error.issues });
+    const updated = repo.batch(body.data);
+    // Only what changed goes out: consoles patch their list instead of downloading the whole library.
+    hub.broadcast({ type: 'library.tracks', tracks: updated }, 'console');
+    hub.broadcast({ type: 'library.tags', tags: repo.listTags() }, 'console');
+    return updated;
+  });
+
+  /** Forget the edits of a track's details and read them from the file again. */
+  app.post<{ Params: { id: string } }>('/api/tracks/:id/reset-meta', async (req, reply) => {
+    const row = repo.row(req.params.id);
+    if (!row) return reply.code(404).send({ error: 'Трек не найден' });
+    repo.clearEdits(row.id);
+    await scanner.upsert(row.sourcePath, { force: true });
+    return repo.get(row.id);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/tracks/:id/retranscode', async (req, reply) => {
+    if (!repo.row(req.params.id)) return reply.code(404).send({ error: 'Трек не найден' });
+    scanner.queueTranscode(req.params.id);
+    return { queued: true };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/tracks/:id/cover', async (req, reply) => {
+    let file = scanner.dataFile(repo.row(req.params.id)?.coverPath ?? null);
+    if (!file || !existsSync(file)) return reply.code(404).send();
+    // ?s=: a thumbnail of about that size (the nearest kept size up), so covers stay sharp and light.
+    const want = Number((req.query as { s?: string }).s);
+    if (want > 0) {
+      const size = THUMB_SIZES.find((x) => x >= want) ?? THUMB_SIZES[THUMB_SIZES.length - 1]!;
+      const thumb = scanner.dataFile(`covers/thumbs/${req.params.id}-${size}.jpg`)!;
+      if (!existsSync(thumb)) {
+        mkdirSync(path.dirname(thumb), { recursive: true });
+        let job = thumbs.get(thumb);
+        if (!job) { job = makeThumbnail(file, thumb, size).finally(() => thumbs.delete(thumb)); thumbs.set(thumb, job); }
+        try { await job; } catch { /* fall back to the original */ }
+      }
+      if (existsSync(thumb)) file = thumb;
+    }
+    const ext = path.extname(file).toLowerCase();
+    reply.header('Cache-Control', 'public, max-age=86400');
+    reply.type(ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg');
+    return reply.send(createReadStream(file));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/tracks/:id/peaks', async (req, reply) => {
+    const row = repo.row(req.params.id);
+    if ((req.query as { hi?: string }).hi && row?.cachePath && existsSync(row.cachePath) && row.durationSec) {
+      const hiFile = scanner.dataFile(`peaks/${row.id}.hi.json`)!;
+      if (!existsSync(hiFile)) {
+        let job = hiPeaks.get(row.id);
+        if (!job) { job = computePeaks(row.cachePath, row.durationSec, hiFile, 100, 400000).finally(() => hiPeaks.delete(row.id)); hiPeaks.set(row.id, job); }
+        await job;
+      }
+      reply.type('application/json');
+      return reply.send(await readFile(hiFile, 'utf8'));
+    }
+    const file = scanner.dataFile(row?.peaksPath ?? null);
+    if (!file || !existsSync(file)) return reply.code(404).send();
+    reply.type('application/json');
+    return reply.send(await readFile(file, 'utf8'));
+  });
+
+  app.get('/api/tags', async () => repo.listTags());
+
+  app.post('/api/tags', async (req, reply) => {
+    const body = TagBody.safeParse(req.body);
+    if (!body.success || !body.data.name) return reply.code(400).send({ error: 'Нужно имя тега' });
+    const [id] = repo.ensureTags([body.data.name]);
+    if (id !== undefined && body.data.color !== undefined) repo.updateTag(id, { color: body.data.color });
+    const list = repo.listTags();
+    hub.broadcast({ type: 'library.tags', tags: list }, 'console');
+    return list;
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/tags/:id', async (req, reply) => {
+    const body = TagBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Неверное имя или цвет тега' });
+    const name = body.data.name;
+    if (name && repo.listTags().some((t) => t.name.toLowerCase() === name.toLowerCase() && t.id !== Number(req.params.id))) {
+      return reply.code(409).send({ error: `Тег «${name}» уже есть` });
+    }
+    repo.updateTag(Number(req.params.id), body.data);
+    // A new name shows on every track that has the tag; a new colour only in the tag lists.
+    if (body.data.name) hub.broadcast({ type: 'library.changed' }, 'console');
+    else hub.broadcast({ type: 'library.tags', tags: repo.listTags() }, 'console');
+    return repo.listTags();
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/tags/:id', async (req) => {
+    repo.deleteTag(Number(req.params.id));
+    hub.broadcast({ type: 'library.changed' }, 'console');
+    return repo.listTags();
+  });
+
+  app.get('/api/scan/status', async () => scanner.status);
+}

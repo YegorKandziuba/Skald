@@ -1,0 +1,168 @@
+// The GM's link to the Companion server: receives audio commands, stamps them with Foundry server time,
+// plays them locally and forwards them to every player over the game socket.
+import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus } from '@skald/shared';
+import type { AudioEngine } from './engine.ts';
+import { Uploader } from './uploader.ts';
+
+/** The deck's web address from its WebSocket address (ws://localhost:30100/ws → http://localhost:30100/). */
+export function httpBase(wsUrl: string): string {
+  try {
+    const u = new URL(wsUrl);
+    return `${u.protocol === 'wss:' ? 'https:' : 'http:'}//${u.host}/`;
+  } catch {
+    return 'http://localhost:30100/';
+  }
+}
+
+export const MODULE_ID = 'skald';
+export const CHANNEL = `module.${MODULE_ID}`;
+/** Head start given to every client before a sound begins, so everyone starts together. */
+const LEAD_MS = 150;
+
+export class Bridge {
+  #ws: WebSocket | null = null;
+  #retry = 0;
+  #timer: number | undefined;
+  #everConnected = false;
+  #warnedLost = false;
+  connected = false;
+  /** The decks as the console sees them (names, positions, playlist): for the panel in the sidebar. */
+  view: PlaybackView | null = null;
+  /** Server clock minus this one, from the last deck state. */
+  skew = 0;
+  /** Names of the sounds seen on the deck, by sound id: still known after the link drops. */
+  readonly titles = new Map<string, string>();
+  /** The link or the deck state changed. */
+  onChange: (() => void) | null = null;
+  /** Upload mode (Foundry on a server): uploads the deck's tracks into Foundry. */
+  readonly uploader: Uploader;
+  /** Upload mode: how many tracks still have to reach Foundry (null: not in upload mode). */
+  uploadStatus: UploadStatus | null = null;
+
+  constructor(private readonly engine: AudioEngine, private readonly url: () => string) {
+    engine.onEnded = (id) => this.#send({ type: 'foundry.ended', id });
+    this.uploader = new Uploader((msg) => this.#send(msg), () => httpBase(this.url()));
+    this.uploader.onChange = () => this.onChange?.();
+  }
+
+  start() {
+    this.#open();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !this.connected) { this.#retry = 0; this.#open(); }
+    });
+  }
+
+  #open() {
+    window.clearTimeout(this.#timer);
+    if (this.#ws && this.#ws.readyState <= WebSocket.OPEN) return;
+    let ws: WebSocket;
+    try { ws = new WebSocket(this.url()); } catch (err) { console.error('Skald | неверный адрес сервера', err); return; }
+    this.#ws = ws;
+    ws.onopen = () => {
+      this.connected = true;
+      this.#retry = 0;
+      this.#warnedLost = false;
+      this.#send({ type: 'hello', role: 'foundry', clientName: `Foundry: ${game.user.name}` });
+      this.#send({ type: 'foundry.status', world: game.world.title, user: game.user.name, version: game.version });
+      // A restarted server picks up from here instead of silencing the players.
+      this.#send({ type: 'foundry.state', snapshot: this.engine.snapshotNow() });
+      this.#sendClients();
+      if (!this.#everConnected) ui.notifications.info('Skald: пульт подключён.');
+      this.#everConnected = true;
+      this.onChange?.();
+    };
+    ws.onmessage = (ev) => this.#onMessage(JSON.parse(String(ev.data)) as ServerMessage);
+    ws.onclose = () => {
+      this.connected = false;
+      this.#ws = null;
+      this.view = null;
+      this.uploadStatus = null;
+      this.uploader.reset();
+      this.onChange?.();
+      if (this.#everConnected && !this.#warnedLost) { ui.notifications.warn('Skald: связь с пультом потеряна, переподключаюсь…'); this.#warnedLost = true; }
+      this.#timer = window.setTimeout(() => this.#open(), Math.min(15000, 1000 * 2 ** this.#retry++));
+    };
+  }
+
+  #clients = new Map<string, PlayerAudioStatus>();
+  #clientsTimer: number | undefined;
+
+  /** A player (or the game master) reported whether they hear the deck. */
+  clientStatus(status: PlayerAudioStatus) {
+    this.#clients.set(status.userId, status);
+    this.#queueClients();
+  }
+
+  /** A player left the world. */
+  clientGone(userId: string) {
+    if (this.#clients.delete(userId)) this.#queueClients();
+  }
+
+  #queueClients() {
+    window.clearTimeout(this.#clientsTimer);
+    this.#clientsTimer = window.setTimeout(() => this.#sendClients(), 300);
+  }
+
+  #sendClients() {
+    this.#send({ type: 'foundry.clients', clients: [...this.#clients.values()] });
+  }
+
+  #send(msg: unknown) {
+    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(msg));
+  }
+
+  #onMessage(msg: ServerMessage) {
+    if (msg.type === 'audio') this.dispatch(msg.cmd);
+    else if (msg.type === 'audio.snapshot') this.dispatch({ op: 'snapshot', snapshot: this.#stampSnapshot(msg.snapshot) });
+    else if (msg.type === 'playback.state') {
+      this.view = msg.state;
+      this.skew = msg.serverTime - Date.now();
+      for (const p of msg.state.playing) this.titles.set(p.id, p.title);
+      if (this.titles.size > 200) for (const id of [...this.titles.keys()].slice(0, this.titles.size - 200)) this.titles.delete(id);
+      this.onChange?.();
+    }
+    else if (msg.type === 'upload.config') void this.uploader.configure(msg.folder);
+    else if (msg.type === 'upload.request') this.uploader.request(msg.items);
+    else if (msg.type === 'upload.status') { this.uploadStatus = msg.status; this.onChange?.(); }
+    // A refused command from the panel ("Дека B пуста…"): say it where the game master looks.
+    else if (msg.type === 'error') ui.notifications.warn(`Skald: ${msg.message}`);
+  }
+
+  /** The server's snapshot is "as of now": pin its positions and moves to the Foundry clock. */
+  #stampSnapshot(snap: PlaybackSnapshot): PlaybackSnapshot {
+    const now = game.time.serverTime;
+    const params = Object.fromEntries(Object.entries(snap.params ?? {}).map(([k, r]) => [k, { ...r, at: now }]));
+    return { ...snap, sounds: snap.sounds.map((s) => ({ ...s, at: now })), params };
+  }
+
+  /** Timed commands get an absolute Foundry time; a batch shares one clock so its parts stay together. */
+  #stamp(cmd: AudioCommand, base: number): AudioCommand {
+    switch (cmd.op) {
+      case 'play':
+      case 'stop':
+      case 'param':
+      case 'seek':
+        return { ...cmd, at: base + (cmd.delayMs ?? 0) };
+      case 'batch':
+        return { ...cmd, cmds: cmd.cmds.map((c) => this.#stamp(c, base)) };
+      default:
+        return cmd;
+    }
+  }
+
+  /** A command from the panel, as if pressed on the console (only the basic live ones are accepted). */
+  command(cmd: ConsoleCommand) {
+    if (!this.connected) { ui.notifications.warn('Skald: пульт не подключён.'); return; }
+    this.#send(cmd);
+  }
+
+  /** Stamp a command with the Foundry clock, play it here and send it to every other client. */
+  dispatch(cmd: AudioCommand) {
+    // Starts get a head start so every client begins together; a lone fader move or stop happens at once.
+    const lead = cmd.op === 'play' || cmd.op === 'batch' || cmd.op === 'seek' ? LEAD_MS : 0;
+    const stamped = this.#stamp(cmd, game.time.serverTime + lead);
+    this.engine.apply(stamped);
+    const out: SocketMessage = { kind: 'cmd', cmd: stamped };
+    game.socket.emit(CHANNEL, out);
+  }
+}

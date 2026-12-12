@@ -1,0 +1,135 @@
+// SQLite schema (Drizzle ORM). Playback state is not stored here: it lives in memory and in the snapshot.
+import { sql } from 'drizzle-orm';
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+
+const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+export const tracks = sqliteTable(
+  'tracks',
+  {
+    id: text('id').primaryKey(),
+    sourcePath: text('source_path').notNull(),
+    relDir: text('rel_dir').notNull(),
+    fileSize: integer('file_size').notNull(),
+    mtimeMs: integer('mtime_ms').notNull(),
+    title: text('title').notNull(),
+    artist: text('artist'),
+    album: text('album'),
+    trackNo: integer('track_no'),
+    year: integer('year'),
+    genre: text('genre'),
+    comment: text('comment'),
+    /** Fields the user edited in the console: a rescan keeps them instead of the file's tags. */
+    userFields: text('user_fields', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    /** Up to four jump marks inside the track, in seconds (null: empty slot). */
+    hotCues: text('hot_cues', { mode: 'json' }).$type<(number | null)[]>().notNull().default(sql`'[]'`),
+    durationSec: real('duration_sec'),
+    kind: text('kind', { enum: ['music', 'ambience', 'sfx'] }).notNull().default('music'),
+    playback: text('playback', { enum: ['loop', 'shot'] }).notNull().default('loop'),
+    cueStartSec: real('cue_start_sec').notNull().default(0),
+    gainOffsetDb: real('gain_offset_db').notNull().default(0),
+    /** Played as a sound effect, the track makes music and ambience dip. */
+    duck: integer('duck', { mode: 'boolean' }).notNull().default(false),
+    loudnessLufs: real('loudness_lufs'),
+    coverPath: text('cover_path'),
+    peaksPath: text('peaks_path'),
+    cachePath: text('cache_path'),
+    cacheStatus: text('cache_status', { enum: ['pending', 'processing', 'ready', 'error'] }).notNull().default('pending'),
+    cacheError: text('cache_error'),
+    /** Size and mtime of the source when the cached copy was made: a mismatch means re-transcode. */
+    cachedFromSize: integer('cached_from_size'),
+    cachedFromMtimeMs: integer('cached_from_mtime_ms'),
+    /** Upload mode: the path Foundry plays this track by, once the module has uploaded it (null: not there yet). */
+    remoteSrc: text('remote_src'),
+    missing: integer('missing', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('tracks_source_path_uq').on(t.sourcePath), index('tracks_rel_dir_idx').on(t.relDir), index('tracks_kind_idx').on(t.kind)],
+);
+
+export const tags = sqliteTable('tags', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(),
+  color: text('color'),
+});
+
+export const trackTags = sqliteTable(
+  'track_tags',
+  {
+    trackId: text('track_id').notNull().references(() => tracks.id, { onDelete: 'cascade' }),
+    tagId: integer('tag_id').notNull().references(() => tags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.trackId, t.tagId] }), index('track_tags_tag_idx').on(t.tagId)],
+);
+
+export const projects = sqliteTable('projects', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdAt: text('created_at').notNull().default(now),
+});
+
+export const pages = sqliteTable('pages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  projectId: integer('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  cols: integer('cols').notNull().default(8),
+  rows: integer('rows').notNull().default(5),
+});
+
+export const pads = sqliteTable(
+  'pads',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    pageId: integer('page_id').notNull().references(() => pages.id, { onDelete: 'cascade' }),
+    /** Cell index in the grid: empty cells keep their place for muscle memory. */
+    slot: integer('slot').notNull(),
+    type: text('type', { enum: ['track', 'tag_pool', 'playlist', 'ambience_layer', 'ambience_scene', 'sfx'] }).notNull(),
+    label: text('label').notNull(),
+    color: text('color'),
+    /** Type-specific settings: track and transition, pool tags, scene layers, ducking. */
+    config: text('config', { mode: 'json' }).notNull().default(sql`'{}'`),
+  },
+  (t) => [uniqueIndex('pads_page_slot_uq').on(t.pageId, t.slot)],
+);
+
+export const ambienceScenes = sqliteTable('ambience_scenes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  projectId: integer('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  /** [{ trackId, volume }] */
+  layers: text('layers', { mode: 'json' }).notNull().default(sql`'[]'`),
+});
+
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value', { mode: 'json' }).notNull(),
+});
+
+/** Music playlists: an ordered list of tracks that feeds the two decks. */
+export const playlists = sqliteTable('playlists', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  /** manual: each track loops until "next"; auto: each track plays once and mixes into the next. */
+  mode: text('mode', { enum: ['manual', 'auto'] }).notNull().default('manual'),
+  shuffle: integer('shuffle', { mode: 'boolean' }).notNull().default(false),
+  repeat: integer('repeat', { mode: 'boolean' }).notNull().default(true),
+  /** null: the transition chosen on the console. */
+  preset: text('preset', { enum: ['smooth', 'filter_wash', 'impact_cut'] }),
+  transitionMs: integer('transition_ms').notNull().default(6000),
+  createdAt: text('created_at').notNull().default(now),
+});
+
+export const playlistItems = sqliteTable(
+  'playlist_items',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    playlistId: integer('playlist_id').notNull().references(() => playlists.id, { onDelete: 'cascade' }),
+    trackId: text('track_id').notNull().references(() => tracks.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [index('playlist_items_playlist_idx').on(t.playlistId, t.position)],
+);

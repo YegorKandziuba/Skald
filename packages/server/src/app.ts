@@ -1,0 +1,268 @@
+// The Companion server as a library: the command-line entry and the desktop app both start it through here.
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import path from 'node:path';
+import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
+import websocket from '@fastify/websocket';
+import type { ConsoleCommand, ServerInfo } from '@skald/shared';
+import { originOf, registerGuard } from './http/guard.ts';
+import { registerMaintenanceRoutes } from './http/maintenance.ts';
+import { registerSetupRoutes } from './http/setup.ts';
+import { UploadService } from './upload/service.ts';
+import { padTrackIds } from './board/repo.ts';
+import type { Client } from './ws/hub.ts';
+import { loadConfig, type AppConfig } from './config.ts';
+import { openDb } from './db/index.ts';
+import { BoardRepo } from './board/repo.ts';
+import { PadRunner } from './board/pads.ts';
+import { registerBoardRoutes } from './http/board.ts';
+import { registerPlaylistRoutes } from './http/playlists.ts';
+import { QueueService } from './playlists/queue.ts';
+import { PlaylistRepo } from './playlists/repo.ts';
+import { registerRoutes } from './http/routes.ts';
+import { LibraryRepo } from './library/repo.ts';
+import { Scanner } from './library/scanner.ts';
+import { PlaybackService } from './playback/service.ts';
+import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
+import { cutClip } from './media/ffmpeg.ts';
+import { Hub } from './ws/hub.ts';
+
+export const VERSION = '0.13.0';
+
+/** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
+async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
+  const dir = path.join(dataDir, 'backups');
+  mkdirSync(dir, { recursive: true });
+  const day = new Date().toISOString().slice(0, 10);
+  const file = path.join(dir, `skald-${day}.sqlite`);
+  if (!existsSync(file)) await sqlite.backup(file);
+  // Copies from before the rename (audio-deck-…) age out the same way.
+  const old = readdirSync(dir).filter((f) => /^(?:skald|audio-deck)-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort((a, b) => a.slice(-17).localeCompare(b.slice(-17))).slice(0, -14);
+  for (const f of old) rmSync(path.join(dir, f), { force: true });
+}
+
+export interface ServerOptions {
+  /** Path of config.json. */
+  configFile: string;
+  /** Folder that relative paths in the config resolve against. */
+  baseDir: string;
+  /** Drizzle migrations folder. */
+  migrationsDir: string;
+  /** Built web console to serve at "/", if any. */
+  webDist: string | null;
+  /** Show request logs (development). */
+  verbose?: boolean;
+  /** The console saved new settings: the owner should restart the server with them. */
+  onSettingsChanged?: () => void;
+  /** Write the server log to this file (the desktop app keeps it in its data folder). */
+  logFile?: string;
+}
+
+export interface RunningServer {
+  cfg: AppConfig;
+  port: number;
+  lanUrls: string[];
+  stop: () => Promise<void>;
+}
+
+export function lanUrls(port: number): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((n) => n && n.family === 'IPv4' && !n.internal)
+    .map((n) => `http://${n!.address}:${port}`);
+}
+
+export async function startServer(opts: ServerOptions): Promise<RunningServer> {
+  const cfg = loadConfig(opts.configFile, opts.baseDir);
+  const { db, sqlite } = openDb(cfg.dataDirAbs, opts.migrationsDir);
+  const hub = new Hub(VERSION);
+  const upload = cfg.delivery === 'upload';
+  const repo = new LibraryRepo(db, cfg.cacheFolder, upload);
+  const scanner = new Scanner(cfg, db, repo, hub);
+  const playback = new PlaybackService(repo, hub, { load: () => loadMixSettings(db), save: (m) => saveMixSettings(db, m) });
+  // Loops of long (streamed) tracks play from a short clip of that part, cut into the Foundry cache.
+  playback.loopClipper = async (trackId, start, end, smoothMs) => {
+    const row = repo.row(trackId);
+    if (!row?.cachePath || !existsSync(row.cachePath)) throw new Error('копия трека для Foundry не найдена');
+    const pad = smoothMs / 1000 + 0.25;
+    const from = Math.max(0, start - pad);
+    const to = Math.min(row.durationSec ?? end + pad, end + pad);
+    const dir = path.join(cfg.cacheDir, 'loops');
+    mkdirSync(dir, { recursive: true });
+    const name = `${trackId}-${Math.round(from * 1000)}-${Math.round(to * 1000)}.ogg`;
+    const out = path.join(dir, name);
+    if (!existsSync(out)) await cutClip(row.cachePath, out, from, to - from);
+    // Upload mode: the clip has to reach Foundry first (about a second more).
+    const src = uploads ? await uploads.ensureFile(`loops/${name}`) : `${cfg.cacheFolder}/loops/${name}`;
+    return { src, offset: from };
+  };
+  const playlists = new PlaylistRepo(db);
+  const queue = new QueueService(playlists, playback, repo);
+  const board = new BoardRepo(db);
+  board.ensureDefault();
+  // Upload mode: the module in the game master's Foundry uploads the copies; playlist and pad tracks go first.
+  const uploads = upload ? new UploadService({
+    repo, hub, folder: cfg.cacheFolder, cacheDir: cfg.cacheDir,
+    priority: () => new Set([...playlists.list().flatMap((p) => p.trackIds), ...board.board().pads.flatMap((p) => padTrackIds(p))]),
+  }) : null;
+  if (uploads) scanner.onTranscoded = () => uploads.pump();
+  const pads = new PadRunner(board, repo, playback, queue);
+  /** Music the user puts on the decks by hand: the playlist steps aside first. */
+  const manualMusic = (cmd: ConsoleCommand): boolean => {
+    switch (cmd.type) {
+      case 'cmd.deck.load': case 'cmd.deck.eject': return true;
+      case 'cmd.play': return repo.get(cmd.trackId)?.kind === 'music';
+      case 'cmd.pad': { const p = board.pad(cmd.padId); return p?.type === 'track' || (p?.type === 'tag_pool' && p.config.kind === 'music'); }
+      default: return false;
+    }
+  };
+
+  // forceCloseConnections: a restart (new settings) must not wait for an open console page or a long download.
+  const app = Fastify({ forceCloseConnections: true, logger: { level: opts.verbose ? 'info' : 'warn', ...(opts.logFile ? { file: opts.logFile } : {}) } });
+  void backupDatabase(sqlite, cfg.dataDirAbs).catch((err) => app.log.error(`Не удалось сделать копию базы: ${(err as Error).message}`));
+
+  /**
+   * A freshly connected Foundry first tells what it is playing: a restarted server picks that up instead of
+   * silencing the players. Without an answer (an older module) the server sends its own state.
+   */
+  const awaitingState = new Map<Client, NodeJS.Timeout>();
+  const sendState = (client: Client) => hub.send(client, { type: 'audio.snapshot', snapshot: playback.snapshot() });
+
+  hub.handlers = {
+    onConsoleHello: (client) => {
+      hub.send(client, { type: 'playback.state', state: playback.view(), serverTime: Date.now() });
+      if (uploads) hub.send(client, { type: 'upload.status', status: uploads.status });
+    },
+    onFoundryHello: (client) => {
+      // The panel inside Foundry shows what plays (track names, decks, playlist).
+      hub.send(client, { type: 'playback.state', state: playback.view(), serverTime: Date.now() });
+      awaitingState.set(client, setTimeout(() => { awaitingState.delete(client); sendState(client); }, 1500));
+      uploads?.hello(client);
+    },
+    onFoundryGone: (client) => uploads?.gone(client),
+    onFoundryReport: (report, client) => {
+      if (report.type === 'foundry.ended') return playback.ended(report.id);
+      if (report.type === 'foundry.storage') return uploads?.storage(client, report.files);
+      if (report.type === 'foundry.uploaded') return uploads?.uploaded(report.key, report.path);
+      if (report.type === 'foundry.uploadFailed') return uploads?.failed(report.key, report.error);
+      if (report.type === 'foundry.state') {
+        clearTimeout(awaitingState.get(client));
+        awaitingState.delete(client);
+        if (playback.adopt(report.snapshot)) app.log.warn(`Подхватил то, что уже играет в Foundry: ${report.snapshot.sounds.length} звук(ов)`);
+        else sendState(client);
+        return;
+      }
+      if (report.type === 'foundry.status') app.log.warn(`Foundry на связи: мир «${report.world}», ${report.user}, v${report.version}`);
+    },
+    onConsoleCommand: (cmd) => {
+      if (manualMusic(cmd)) queue.detach();
+      switch (cmd.type) {
+        case 'cmd.play': playback.play(cmd); break;
+        case 'cmd.stop': playback.stop(cmd.id, cmd.fadeMs); break;
+        case 'cmd.volume': playback.setVolume(cmd.id, cmd.volume); break;
+        case 'cmd.bus': playback.setBus(cmd.bus, cmd.volume); break;
+        case 'cmd.fadeOutAll': playback.fadeOutAll(cmd.fadeMs); break;
+        case 'cmd.hardStop': playback.hardStop(); break;
+        case 'cmd.deck.load': playback.load(cmd.trackId, cmd.deck); break;
+        case 'cmd.deck.play': playback.deckPlay(cmd.deck); break;
+        case 'cmd.deck.pause': playback.deckPause(cmd.deck); break;
+        case 'cmd.deck.stop': playback.deckStop(cmd.deck); break;
+        case 'cmd.deck.eject': playback.deckEject(cmd.deck); break;
+        case 'cmd.deck.volume': playback.deckVolume(cmd.deck, cmd.volume); break;
+        case 'cmd.deck.loop': playback.deckLoop(cmd.deck, cmd.loop); break;
+        case 'cmd.deck.seek': playback.deckSeek(cmd.deck, cmd.sec); break;
+        case 'cmd.deck.loopRegion': playback.deckLoopRegion(cmd.deck, cmd.start, cmd.end); break;
+        case 'cmd.talk': playback.talk(cmd.on); break;
+        case 'cmd.xfade': playback.xfade(cmd.x); break;
+        case 'cmd.transition': playback.transition(cmd.preset, cmd.ms); break;
+        case 'cmd.mix.settings': playback.updateSettings(cmd.settings); break;
+        case 'cmd.pad': pads.trigger(cmd.padId, cmd.action); break;
+        case 'cmd.queue.start': queue.start(cmd.playlistId, cmd.index); break;
+        case 'cmd.queue.next': queue.next(); break;
+        case 'cmd.queue.stop': queue.stop(); break;
+        case 'cmd.queue.resume': queue.resume(); break;
+      }
+    },
+  };
+
+  registerGuard(app, (m) => app.log.warn(m), [originOf(cfg.foundryUrl)].filter((o): o is string => !!o));
+  await app.register(websocket);
+
+  // Web-ready audio from the Foundry Data cache: the same files Foundry serves, used here for headphone preview.
+  if (cfg.cacheDir && existsSync(cfg.cacheDir)) {
+    await app.register(fastifyStatic, { root: cfg.cacheDir, prefix: '/media/', acceptRanges: true, cacheControl: false });
+  }
+
+  if (opts.webDist && existsSync(opts.webDist)) {
+    const webDist = opts.webDist;
+    await app.register(fastifyStatic, { root: webDist, prefix: '/', decorateReply: false, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/media/')) {
+        return reply.type('text/html').send(readFileSync(path.join(webDist, 'index.html')));
+      }
+      return reply.code(404).send({ error: 'Не найдено' });
+    });
+  }
+
+  app.register(async (scope) => {
+    scope.get('/ws', { websocket: true }, (socket) => hub.attach(socket));
+  });
+
+  const info = (): ServerInfo => ({
+    version: VERSION, port: cfg.port, sourceDirs: cfg.sourceDirs, foundryDataPath: cfg.foundryDataPath, delivery: cfg.delivery, foundryUrl: cfg.foundryUrl,
+    cacheFolder: cfg.cacheFolder, lanUrls: lanUrls(cfg.port), problems: cfg.problems,
+  });
+  registerRoutes(app, { repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged });
+  registerBoardRoutes(app, board, hub);
+  registerPlaylistRoutes(app, playlists, queue, hub);
+  registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner });
+  registerSetupRoutes(app, { cfg });
+
+  await app.listen({ port: cfg.port, host: cfg.host });
+  if (!cfg.problems.length) await scanner.start();
+
+  return {
+    cfg,
+    port: cfg.port,
+    lanUrls: lanUrls(cfg.port),
+    stop: async () => {
+      await scanner.stop();
+      // Consoles and the Foundry module reconnect by themselves once the server is back.
+      hub.closeAll();
+      await app.close();
+      sqlite.close();
+    },
+  };
+}
+
+/** Keeps one server running and restarts it when the settings change. */
+export class ServerRunner {
+  current: RunningServer | null = null;
+  #restarting: Promise<void> | null = null;
+
+  constructor(private readonly opts: Omit<ServerOptions, 'onSettingsChanged'>, private readonly onRestarted?: (s: RunningServer) => void) {}
+
+  async start() {
+    this.current = await startServer({ ...this.opts, onSettingsChanged: () => void this.restart() });
+    return this.current;
+  }
+
+  async restart() {
+    if (this.#restarting) return this.#restarting;
+    this.#restarting = (async () => {
+      // Let the HTTP response for the settings save go out first.
+      await new Promise((r) => setTimeout(r, 300));
+      await this.current?.stop();
+      this.current = null;
+      await this.start();
+      if (this.current) this.onRestarted?.(this.current);
+    })().finally(() => { this.#restarting = null; });
+    return this.#restarting;
+  }
+
+  async stop() {
+    await this.current?.stop();
+    this.current = null;
+  }
+}
