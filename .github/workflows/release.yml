@@ -64,7 +64,9 @@ jobs:
         with:
           pattern: app-*
           merge-multiple: true
-          path: packages/desktop/release-${{ steps.v.outputs.version }}
+          # The archives keep the folder after the first * of the upload pattern (release-<version>/…).
+          path: packages/desktop
+      - run: find packages/desktop/release-* -maxdepth 1 -type f
       - run: npm run release
       - name: Черновик на GitHub
         env:
