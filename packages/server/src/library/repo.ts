@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchPatch, LibraryQuery, Tag, Track, TrackPatch } from '@skald/shared';
-import type { Db } from '../db/index.ts';
+import { chunked, SQL_CHUNK, type Db } from '../db/index.ts';
 import { tags, tracks, trackTags } from '../db/schema.ts';
 import { caseInsensitiveFs } from './paths.ts';
 
@@ -51,13 +51,18 @@ export class LibraryRepo {
   #tagsFor(ids: string[]): Map<string, string[]> {
     const map = new Map<string, string[]>();
     if (!ids.length) return map;
-    const rows = this.db
+    const query = this.db
       .select({ trackId: trackTags.trackId, name: tags.name })
       .from(trackTags)
-      .innerJoin(tags, eq(tags.id, trackTags.tagId))
-      .where(inArray(trackTags.trackId, ids))
-      .all();
-    for (const r of rows) map.set(r.trackId, [...(map.get(r.trackId) ?? []), r.name]);
+      .innerJoin(tags, eq(tags.id, trackTags.tagId));
+    // Many tracks (the whole library): every link at once, the unwanted ones skipped here. Listing tens of
+    // thousands of ids in the query is slower and over SQLite's limit failed outright.
+    const wanted = ids.length > SQL_CHUNK ? new Set(ids) : null;
+    const rows = wanted ? query.all().filter((r) => wanted.has(r.trackId)) : query.where(inArray(trackTags.trackId, ids)).all();
+    for (const r of rows) {
+      const list = map.get(r.trackId);
+      if (list) list.push(r.name); else map.set(r.trackId, [r.name]);
+    }
     return map;
   }
 
@@ -156,21 +161,30 @@ export class LibraryRepo {
       if (p.duck !== undefined) set.duck = p.duck;
       const meta = (['artist', 'album', 'genre', 'year'] as const).filter((f) => p[f] !== undefined);
       for (const f of meta) (set as Record<string, unknown>)[f] = p[f];
+      // In parts: "select all" in a big library gives more tracks than one SQLite statement takes.
+      const parts = chunked(p.ids);
       if (meta.length) {
-        for (const r of tx.select({ id: tracks.id, userFields: tracks.userFields }).from(tracks).where(inArray(tracks.id, p.ids)).all()) {
-          tx.update(tracks).set({ userFields: [...new Set([...(r.userFields ?? []), ...meta])] }).where(eq(tracks.id, r.id)).run();
+        for (const ids of parts) {
+          for (const r of tx.select({ id: tracks.id, userFields: tracks.userFields }).from(tracks).where(inArray(tracks.id, ids)).all()) {
+            tx.update(tracks).set({ userFields: [...new Set([...(r.userFields ?? []), ...meta])] }).where(eq(tracks.id, r.id)).run();
+          }
         }
       }
-      if (Object.keys(set).length) tx.update(tracks).set({ ...set, updatedAt: new Date().toISOString() }).where(inArray(tracks.id, p.ids)).run();
+      if (Object.keys(set).length) {
+        const at = new Date().toISOString();
+        for (const ids of parts) tx.update(tracks).set({ ...set, updatedAt: at }).where(inArray(tracks.id, ids)).run();
+      }
       const add = this.ensureTags(p.addTags ?? []);
-      if (add.length) tx.insert(trackTags).values(p.ids.flatMap((trackId) => add.map((tagId) => ({ trackId, tagId })))).onConflictDoNothing().run();
+      if (add.length) {
+        for (const rows of chunked(p.ids.flatMap((trackId) => add.map((tagId) => ({ trackId, tagId }))), 5_000)) tx.insert(trackTags).values(rows).onConflictDoNothing().run();
+      }
       if (p.removeTags?.length) {
         const rm = tx.select({ id: tags.id }).from(tags).where(inArray(tags.name, p.removeTags)).all().map((r) => r.id);
-        if (rm.length) tx.delete(trackTags).where(and(inArray(trackTags.trackId, p.ids), inArray(trackTags.tagId, rm))).run();
+        if (rm.length) for (const ids of parts) tx.delete(trackTags).where(and(inArray(trackTags.trackId, ids), inArray(trackTags.tagId, rm))).run();
       }
     });
     const tagMap = this.#tagsFor(p.ids);
-    return this.db.select().from(tracks).where(inArray(tracks.id, p.ids)).all().map((r) => this.toDto(r, tagMap.get(r.id) ?? []));
+    return chunked(p.ids).flatMap((ids) => this.db.select().from(tracks).where(inArray(tracks.id, ids)).all()).map((r) => this.toDto(r, tagMap.get(r.id) ?? []));
   }
 
   listTags(): Tag[] {

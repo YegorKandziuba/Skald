@@ -114,8 +114,10 @@
   /* ---------- deck ---------- */
   .st-deck { transition: box-shadow .15s; }
   .st-deck.is-drop { box-shadow: inset 0 0 0 2px var(--color-ok), inset 0 0 24px color-mix(in srgb, var(--color-ok) 25%, transparent); }
-  .st-jog { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .7)); }
-  .st-spin { transform-origin: 50px 50px; animation: st-spin 1.8s linear infinite; animation-play-state: paused; }
+  .st-jogbody { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .7)); }
+  /* The ring turns on its own layer, so the graphics card rotates it and the rest of the jog is not redrawn.
+     45 steps a turn: 25 a second, each 8° — under half the 18° between the strobe dots, so they never seem to run backwards. */
+  .st-spin { will-change: transform; animation: st-spin 1.8s steps(45) infinite; animation-play-state: paused; }
   .st-spin.on { animation-play-state: running; }
   @media (prefers-reduced-motion: reduce) { .st-spin { animation: none; } }
 

@@ -1,7 +1,8 @@
 // REST API of the library: tracks, tags, covers, peaks and scan control.
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -13,9 +14,31 @@ import type { LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
 import type { Hub } from '../ws/hub.ts';
 import { computePeaks, makeThumbnail } from '../media/ffmpeg.ts';
+import { Limiter } from '../media/queue.ts';
 
 /** Thumbnails are made once per size and kept; concurrent requests share the work. */
 const thumbs = new Map<string, Promise<void>>();
+/** Thumbnails made at once: each is an FFmpeg process, and opening a big album asks for dozens. */
+const thumbMaking = new Limiter(3);
+/** Where thumbnails live: one per picture (see coverKey). Earlier versions kept one per track in covers/thumbs. */
+export const THUMB_DIR = 'covers/small';
+
+const coverKeys = new Map<string, string>();
+/**
+ * A picture's own name for its thumbnails: a hash of its content, worked out once per version of the file.
+ * An album's tracks share their folder's cover, and identical covers inside the files are one picture too,
+ * so the album gets one thumbnail instead of one per track. A replaced picture gets new ones.
+ */
+async function coverKey(file: string): Promise<string> {
+  const st = await stat(file);
+  const version = `${file}|${st.size}|${Math.round(st.mtimeMs)}`;
+  let key = coverKeys.get(version);
+  if (!key) {
+    key = createHash('sha1').update(await readFile(file)).digest('hex').slice(0, 20);
+    coverKeys.set(version, key);
+  }
+  return key;
+}
 const THUMB_SIZES = [96, 192, 320, 480];
 
 /**
@@ -190,11 +213,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     const want = Number((req.query as { s?: string }).s);
     if (want > 0) {
       const size = THUMB_SIZES.find((x) => x >= want) ?? THUMB_SIZES[THUMB_SIZES.length - 1]!;
-      const thumb = scanner.dataFile(`covers/thumbs/${req.params.id}-${size}.jpg`)!;
+      const source = file;
+      const thumb = scanner.dataFile(`${THUMB_DIR}/${await coverKey(source)}-${size}.jpg`)!;
       if (!existsSync(thumb)) {
         mkdirSync(path.dirname(thumb), { recursive: true });
         let job = thumbs.get(thumb);
-        if (!job) { job = makeThumbnail(file, thumb, size).finally(() => thumbs.delete(thumb)); thumbs.set(thumb, job); }
+        if (!job) {
+          job = thumbMaking.run(async () => { if (!existsSync(thumb)) await makeThumbnail(source, thumb, size); }).finally(() => thumbs.delete(thumb));
+          thumbs.set(thumb, job);
+        }
         try { await job; } catch { /* fall back to the original */ }
       }
       if (existsSync(thumb)) file = thumb;

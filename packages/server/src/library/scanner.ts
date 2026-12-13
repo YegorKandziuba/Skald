@@ -8,16 +8,22 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { parseFile } from 'music-metadata';
 import { AUDIO_EXTENSIONS, type ScanStatus } from '@skald/shared';
 import type { AppConfig } from '../config.ts';
-import type { Db } from '../db/index.ts';
+import { chunked, type Db } from '../db/index.ts';
 import { settings, tracks } from '../db/schema.ts';
 import { computePeaks, transcodeNormalized } from '../media/ffmpeg.ts';
-import { JobQueue } from '../media/queue.ts';
+import { JobQueue, Limiter } from '../media/queue.ts';
 import { caseInsensitiveFs, pathKey } from './paths.ts';
 import type { Hub } from '../ws/hub.ts';
 import type { LibraryRepo } from './repo.ts';
 
 const AUDIO = new Set<string>(AUDIO_EXTENSIONS);
 const COVER_NAMES = ['cover', 'folder', 'front', 'album'];
+/**
+ * Files whose tags are read at once. On start every file of the library is reported at once, and reading them all
+ * together keeps thousands of files open (Linux allows 1024 by default; network disks choke well before that).
+ * 32 keeps a fast disk busy: 1500 small files take about 9 s instead of 6.5 s with no limit.
+ */
+const READ_AT_ONCE = 32;
 
 /** Id of a newly found track. A track keeps its id when its file is later renamed or moved (see #findMoved). */
 export const trackIdFor = (absPath: string) => createHash('sha1').update(pathKey(path.resolve(absPath))).digest('hex').slice(0, 16);
@@ -40,6 +46,9 @@ export class Scanner {
   onTranscoded: ((id: string) => void) | null = null;
   #scanning = false;
   #lastScanAt: string | null = null;
+  #reads = new Limiter(READ_AT_ONCE);
+  /** Files the watcher reported as present: a row pointing at one of them is not a moved file. */
+  #present = new Set<string>();
 
   constructor(private readonly cfg: AppConfig, private readonly db: Db, private readonly repo: LibraryRepo, private readonly hub: Hub) {
     this.#queue = new JobQueue(cfg.transcode.concurrency, () => this.#emitStatus());
@@ -94,8 +103,13 @@ export class Scanner {
    * The track keeps its id, so its Foundry copy, edits, tags, pads and playlists stay with it.
    */
   #findMoved(size: number, mtimeMs: number) {
-    return this.db.select().from(tracks).where(and(eq(tracks.fileSize, size), eq(tracks.mtimeMs, mtimeMs))).all()
-      .find((r) => r.missing || !existsSync(r.sourcePath));
+    // Only what is needed: whole rows of hundreds of copies cost more than the search itself.
+    const rows = this.db.select({ id: tracks.id, sourcePath: tracks.sourcePath, missing: tracks.missing }).from(tracks)
+      .where(and(eq(tracks.fileSize, size), eq(tracks.mtimeMs, mtimeMs))).all();
+    // A row whose file the watcher has seen is a copy, not the old place of this one: no need to look on disk.
+    // Looking for every row made hundreds of copies of one sound take minutes to scan.
+    // (Stored paths are already resolved, like the watcher's.)
+    return rows.find((r) => r.missing) ?? rows.find((r) => !this.#present.has(r.sourcePath) && !existsSync(r.sourcePath));
   }
 
   /** Covers and peaks live in the data folder: keep their paths relative, so the folder can move (dev → desktop app). */
@@ -121,7 +135,7 @@ export class Scanner {
     this.db.update(tracks).set({ cacheStatus: 'pending' }).where(eq(tracks.cacheStatus, 'processing')).run();
     this.#scanning = true;
     this.#emitStatus();
-    const seen = new Set<string>();
+    const seen = this.#present;
     this.#watcher = watch(this.#roots, {
       persistent: true,
       ignoreInitial: false,
@@ -131,14 +145,15 @@ export class Scanner {
     this.#watcher
       .on('add', (p) => { seen.add(path.resolve(p)); void this.upsert(p); })
       .on('change', (p) => void this.upsert(p))
-      .on('unlink', (p) => this.#markMissing(p))
-      .on('ready', () => {
+      .on('unlink', (p) => { seen.delete(path.resolve(p)); this.#markMissing(p); })
+      // Every file has been reported; the scan is over once the last of them has been read.
+      .on('ready', () => void this.#reads.idle().then(() => {
         this.#scanning = false;
         this.#lastScanAt = new Date().toISOString();
         this.#reconcile(seen);
         this.#emitStatus();
         void this.#refreshTagsOnce();
-      })
+      }))
       .on('error', (e) => console.error('[scanner]', e));
   }
 
@@ -160,7 +175,8 @@ export class Scanner {
     const rows = this.db.select({ id: tracks.id, sourcePath: tracks.sourcePath, missing: tracks.missing }).from(tracks).all();
     const gone = rows.filter((r) => !r.missing && !seen.has(path.resolve(r.sourcePath)) && !existsSync(r.sourcePath)).map((r) => r.id);
     if (gone.length) {
-      this.db.update(tracks).set({ missing: true }).where(inArray(tracks.id, gone)).run();
+      // In parts: a disk that is not plugged in can take tens of thousands of tracks with it.
+      for (const ids of chunked(gone)) this.db.update(tracks).set({ missing: true }).where(inArray(tracks.id, ids)).run();
       this.hub.broadcast({ type: 'library.changed' }, 'console');
     }
   }
@@ -185,9 +201,16 @@ export class Scanner {
   }
 
   /** Read metadata for a source file, insert or update its row and queue transcoding when needed. */
-  async upsert(p: string, opts: { force?: boolean } = {}) {
+  upsert(p: string, opts: { force?: boolean } = {}): Promise<void> {
+    return this.#reads.run(() => this.#upsert(p, opts));
+  }
+
+  async #upsert(p: string, opts: { force?: boolean }) {
     const abs = path.resolve(p);
     let id = trackIdFor(abs);
+    // Whether the console needs to hear about it: on every start each file is seen again, and an unchanged
+    // file must not send a message (thousands of them froze the console for seconds).
+    let changed = false;
     try {
       const st = await stat(abs);
       let existing = this.repo.rowByPath(abs);
@@ -196,11 +219,13 @@ export class Scanner {
         if (moved) {
           this.db.update(tracks).set({ sourcePath: abs, relDir: this.#relDir(abs), missing: false, updatedAt: new Date().toISOString() }).where(eq(tracks.id, moved.id)).run();
           existing = this.repo.row(moved.id);
+          changed = true;
         }
       }
       if (existing) id = existing.id;
       const unchanged = existing && existing.fileSize === st.size && existing.mtimeMs === Math.round(st.mtimeMs) && !opts.force;
       if (!unchanged) {
+        changed = true;
         const meta = await parseFile(abs, { duration: true, skipCovers: false });
         const c = meta.common;
         let coverPath: string | null = null;
@@ -245,9 +270,9 @@ export class Scanner {
         }
       } else if (existing?.missing) {
         this.db.update(tracks).set({ missing: false }).where(eq(tracks.id, id)).run();
+        changed = true;
       }
-      const t = this.repo.get(id);
-      if (t) this.hub.broadcast({ type: 'library.track', track: t }, 'console');
+      if (changed) this.#emitTrack(id);
       this.#maybeQueue(id);
     } catch (err) {
       console.error(`[scanner] ${abs}:`, err);

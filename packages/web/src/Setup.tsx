@@ -121,7 +121,7 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
               {s.delivery === 'upload' && <li>{tr('Модуль начнёт загружать готовые треки в Foundry. Сначала уходят треки из плейлистов и пэдов; ход загрузки виден в шапке пульта.')}</li>}
             </ol>
             <p className={`flex items-center gap-2 rounded-md border px-3 py-2 ${foundry.connected ? 'border-ok/50 bg-ok/10 text-[#a9e0bf]' : 'border-line bg-panel-2 text-ink-2'}`}>
-              <span className={`size-2.5 shrink-0 rounded-full ${foundry.connected ? 'bg-ok' : 'animate-pulse bg-warn'}`} />
+              <span className={`size-2.5 shrink-0 rounded-full ${foundry.connected ? 'bg-ok' : 'live-dot bg-warn'}`} />
               {link !== 'online' ? tr('Программа перезапускается с новыми настройками…')
                 : foundry.connected ? tr`Foundry подключён: мир «${foundry.world}».${upload?.pending ? tr` Загружается треков: ${upload.pending}.` : tr(' Всё готово!')}` : tr('Ждём, когда Foundry подключится…')}
             </p>

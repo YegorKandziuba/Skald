@@ -319,9 +319,12 @@ export function LevelBar({ s, color, max, label, segments = 20 }: { s: Slider; c
  * The jog wheel: the ring shows how much of the track has played, the platter turns while it plays.
  * With a cover (`cover`: its address) the track's art sits in the middle like a record's label, held by a small
  * hub with the deck's letter; it stays still so it can be read, only the strobe ring turns around it.
+ *
+ * Three stacked layers: the still body, the turning strobe ring and the label on top. Only the ring's own small
+ * layer turns (the graphics card rotates it, in 25 steps a second), so nothing else is redrawn while a track plays.
  */
-export function Jog({ color, progress, playing, letter, cover, size = 92 }: {
-  color: string; progress: number; playing: boolean; letter: string; cover?: string | null; size?: number;
+export function Jog({ color, progress, playing, letter, cover }: {
+  color: string; progress: number; playing: boolean; letter: string; cover?: string | null;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const studio = useStudio();
@@ -339,58 +342,66 @@ export function Jog({ color, progress, playing, letter, cover, size = 92 }: {
   const p = clamp(progress, 0, 1);
   const end = -Math.PI / 2 + p * Math.PI * 2;
   return (
-    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
-      <defs>
-        <radialGradient id={`pl${id}`} cx="50%" cy="30%" r="70%"><stop offset="0" stopColor="#3a3f46" /><stop offset=".65" stopColor="#191b1e" /><stop offset="1" stopColor="#0e0f11" /></radialGradient>
-        <linearGradient id={`rim${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a5058" /><stop offset=".5" stopColor="#1a1c1f" /><stop offset="1" stopColor="#0b0c0e" /></linearGradient>
-        <radialGradient id={`gloss${id}`} cx="35%" cy="25%" r="80%">
-          <stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset=".45" stopColor="#fff" stopOpacity="0" />
-          <stop offset=".88" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".3" />
-        </radialGradient>
-        <clipPath id={`cv${id}`}><circle cx={c} cy={c} r={30} /></clipPath>
-        <filter id={`gl${id}`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-      </defs>
-      <circle cx={c} cy={c} r={49.5} fill={`url(#rim${id})`} />
-      <circle cx={c} cy={c} r={48.6} fill="#0d0e10" />
-      {Array.from({ length: 72 }, (_, i) => {
-        const a = (i / 72) * Math.PI * 2;
-        return <line key={i} x1={c + Math.cos(a) * 44.5} y1={c + Math.sin(a) * 44.5} x2={c + Math.cos(a) * 48.5} y2={c + Math.sin(a) * 48.5} stroke="#30343a" strokeWidth={1.3} />;
-      })}
-      <circle cx={c} cy={c} r={r} fill="none" stroke="#060708" strokeWidth={6} />
-      <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.14} strokeWidth={4} />
-      {p > 0 && (
-        <>
-          <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${C * p} ${C}`}
-            transform={`rotate(-90 ${c} ${c})`} filter={playing ? `url(#gl${id})` : undefined} opacity={playing ? 1 : 0.6} />
-          <circle cx={c + Math.cos(end) * r} cy={c + Math.sin(end) * r} r={2.8} fill="#fff" filter={playing ? `url(#gl${id})` : undefined} opacity={playing ? 1 : 0.6} />
-        </>
-      )}
-      <circle cx={c} cy={c} r={35} fill={`url(#pl${id})`} stroke="#050607" />
-      <circle cx={c} cy={c} r={34} fill="none" stroke="rgba(255,255,255,.06)" />
-      <g className={`st-spin ${playing ? 'on' : ''}`}>
-        {Array.from({ length: 20 }, (_, i) => {
-          const a = (i / 20) * Math.PI * 2;
-          return <circle key={i} cx={c + Math.cos(a) * (art ? 32.6 : 29)} cy={c + Math.sin(a) * (art ? 32.6 : 29)} r={art ? 0.9 : 1.1} fill={i % 5 === 0 ? '#5d646d' : '#32373e'} />;
+    <div className="st-jogw" aria-hidden="true">
+      <svg viewBox="0 0 100 100" className="st-jogbody">
+        <defs>
+          <radialGradient id={`pl${id}`} cx="50%" cy="30%" r="70%"><stop offset="0" stopColor="#3a3f46" /><stop offset=".65" stopColor="#191b1e" /><stop offset="1" stopColor="#0e0f11" /></radialGradient>
+          <linearGradient id={`rim${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4a5058" /><stop offset=".5" stopColor="#1a1c1f" /><stop offset="1" stopColor="#0b0c0e" /></linearGradient>
+          <filter id={`gl${id}`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        </defs>
+        <circle cx={c} cy={c} r={49.5} fill={`url(#rim${id})`} />
+        <circle cx={c} cy={c} r={48.6} fill="#0d0e10" />
+        {Array.from({ length: 72 }, (_, i) => {
+          const a = (i / 72) * Math.PI * 2;
+          return <line key={i} x1={c + Math.cos(a) * 44.5} y1={c + Math.sin(a) * 44.5} x2={c + Math.cos(a) * 48.5} y2={c + Math.sin(a) * 48.5} stroke="#30343a" strokeWidth={1.3} />;
         })}
-        <rect x={c - 1.2} y={art ? 15.6 : 16} width={2.4} height={art ? 3.8 : 12} rx={1.2} fill={playing ? '#f4f6f8' : '#6c757f'} />
-      </g>
-      {art ? (
-        <>
-          <circle cx={c} cy={c} r={31} fill="#050607" />
-          <image href={art} x={c - 30} y={c - 30} width={60} height={60} preserveAspectRatio="xMidYMid slice" clipPath={`url(#cv${id})`}
-            opacity={playing ? 1 : 0.78} onError={() => setBroken(art)} />
-          <circle cx={c} cy={c} r={30} fill={`url(#gloss${id})`} />
-          <circle cx={c} cy={c} r={30.6} fill="none" stroke={color} strokeOpacity={playing ? 0.9 : 0.45} strokeWidth={1.2} />
-          <circle cx={c} cy={c} r={7.6} fill="#08090b" stroke={color} strokeOpacity={playing ? 0.95 : 0.55} strokeWidth={1.2} />
-          <text x={c} y={c + 3.4} textAnchor="middle" fontFamily="Tektur Variable, sans-serif" fontWeight={800} fontSize={9.5} fill={color} opacity={playing ? 1 : 0.75}>{letter}</text>
-        </>
-      ) : (
-        <>
-          <circle cx={c} cy={c} r={16} fill="#08090b" stroke="#3a3f46" />
-          <circle cx={c} cy={c} r={12.5} fill="none" stroke={color} strokeOpacity={playing ? 0.95 : 0.5} strokeWidth={1.4} />
-          <text x={c} y={c + 5.5} textAnchor="middle" fontFamily="Tektur Variable, sans-serif" fontWeight={800} fontSize={16} fill={color} opacity={playing ? 1 : 0.7}>{letter}</text>
-        </>
-      )}
-    </svg>
+        <circle cx={c} cy={c} r={r} fill="none" stroke="#060708" strokeWidth={6} />
+        <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.14} strokeWidth={4} />
+        {p > 0 && (
+          <>
+            <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${C * p} ${C}`}
+              transform={`rotate(-90 ${c} ${c})`} filter={playing ? `url(#gl${id})` : undefined} opacity={playing ? 1 : 0.6} />
+            <circle cx={c + Math.cos(end) * r} cy={c + Math.sin(end) * r} r={2.8} fill="#fff" filter={playing ? `url(#gl${id})` : undefined} opacity={playing ? 1 : 0.6} />
+          </>
+        )}
+        <circle cx={c} cy={c} r={35} fill={`url(#pl${id})`} stroke="#050607" />
+        <circle cx={c} cy={c} r={34} fill="none" stroke="rgba(255,255,255,.06)" />
+      </svg>
+      <div className={`st-spin ${playing ? 'on' : ''}`}>
+        <svg viewBox="0 0 100 100">
+          {Array.from({ length: 20 }, (_, i) => {
+            const a = (i / 20) * Math.PI * 2;
+            return <circle key={i} cx={c + Math.cos(a) * (art ? 32.6 : 29)} cy={c + Math.sin(a) * (art ? 32.6 : 29)} r={art ? 0.9 : 1.1} fill={i % 5 === 0 ? '#5d646d' : '#32373e'} />;
+          })}
+          <rect x={c - 1.2} y={art ? 15.6 : 16} width={2.4} height={art ? 3.8 : 12} rx={1.2} fill={playing ? '#f4f6f8' : '#6c757f'} />
+        </svg>
+      </div>
+      <svg viewBox="0 0 100 100">
+        <defs>
+          <radialGradient id={`gloss${id}`} cx="35%" cy="25%" r="80%">
+            <stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset=".45" stopColor="#fff" stopOpacity="0" />
+            <stop offset=".88" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".3" />
+          </radialGradient>
+          <clipPath id={`cv${id}`}><circle cx={c} cy={c} r={30} /></clipPath>
+        </defs>
+        {art ? (
+          <>
+            <circle cx={c} cy={c} r={31} fill="#050607" />
+            <image href={art} x={c - 30} y={c - 30} width={60} height={60} preserveAspectRatio="xMidYMid slice" clipPath={`url(#cv${id})`}
+              opacity={playing ? 1 : 0.78} onError={() => setBroken(art)} />
+            <circle cx={c} cy={c} r={30} fill={`url(#gloss${id})`} />
+            <circle cx={c} cy={c} r={30.6} fill="none" stroke={color} strokeOpacity={playing ? 0.9 : 0.45} strokeWidth={1.2} />
+            <circle cx={c} cy={c} r={7.6} fill="#08090b" stroke={color} strokeOpacity={playing ? 0.95 : 0.55} strokeWidth={1.2} />
+            <text x={c} y={c + 3.4} textAnchor="middle" fontFamily="Tektur Variable, sans-serif" fontWeight={800} fontSize={9.5} fill={color} opacity={playing ? 1 : 0.75}>{letter}</text>
+          </>
+        ) : (
+          <>
+            <circle cx={c} cy={c} r={16} fill="#08090b" stroke="#3a3f46" />
+            <circle cx={c} cy={c} r={12.5} fill="none" stroke={color} strokeOpacity={playing ? 0.95 : 0.5} strokeWidth={1.4} />
+            <text x={c} y={c + 5.5} textAnchor="middle" fontFamily="Tektur Variable, sans-serif" fontWeight={800} fontSize={16} fill={color} opacity={playing ? 1 : 0.7}>{letter}</text>
+          </>
+        )}
+      </svg>
+    </div>
   );
 }

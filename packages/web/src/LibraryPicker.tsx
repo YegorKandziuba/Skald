@@ -6,12 +6,11 @@ import { albumOf } from './albums.ts';
 import { dragTracks } from './dnd.ts';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon, KIND_DOT, KIND_LABEL, Placeholder } from './ui.tsx';
-import { usePref } from './util.ts';
+import { trackMatches, usePref } from './util.ts';
 import { plural, tr } from './i18n.ts';
 
 export const word = (n: number) => plural(n, 'трек|трека|треков');
 export const minutes = (list: Track[]) => Math.round(list.reduce((s, t) => s + (t.durationSec ?? 0), 0) / 60);
-const matches = (t: Track, needle: string) => `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.relDir} ${t.tags.join(' ')} ${t.genre ?? ''}`.toLowerCase().includes(needle);
 
 export interface Preview { previewId: string | null; previewing: boolean; onPreview: (t: Track) => void }
 
@@ -145,7 +144,7 @@ export function LibraryPicker({ on, onToggle, onAddAll, preview, words, kind: st
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   }, [pool]);
   const shown = useMemo(() => {
-    if (searching) return pool.filter((t) => matches(t, needle)).slice(0, 400);
+    if (searching) return pool.filter((t) => trackMatches(t, needle)).slice(0, 400);
     return pool.filter((t) => (album ? t.relDir !== '' && albumOf(t.relDir) === album : t.relDir === ''));
   }, [pool, searching, needle, album]);
   const missing = shown.filter((t) => !on.has(t.id));

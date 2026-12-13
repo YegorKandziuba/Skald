@@ -96,8 +96,11 @@ export function Waveform({ trackId, duration, position, cue, hotCues, region, ac
     if (!el || !width) return;
     const h = height;
     const dpr = window.devicePixelRatio || 1;
-    el.width = Math.round(width * dpr);
-    el.height = Math.round(h * dpr);
+    // Setting a canvas size makes a new picture buffer even when it is the same size: only when it changed
+    // (the panel resized, the window moved to a screen with other scaling). The position redraws this often.
+    const w = Math.round(width * dpr), hp = Math.round(h * dpr);
+    if (el.width !== w) el.width = w;
+    if (el.height !== hp) el.height = hp;
     const g = el.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, h);

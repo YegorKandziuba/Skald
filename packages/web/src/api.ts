@@ -42,7 +42,7 @@ export const api = {
   /** First run: Foundry's Data folder found on this computer, the module in it, a likely music folder. */
   setupDetect: () => fetch('/api/setup/detect').then((r) => json<SetupDetect>(r)),
   saveSettings: (s: Settings) => fetch('/api/settings', send('PUT', s)).then((r) => json<{ saved: boolean; restarting?: boolean; moved?: number }>(r)),
-  cacheInfo: () => fetch('/api/maintenance/cache').then((r) => json<{ files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number }>(r)),
+  cacheInfo: () => fetch('/api/maintenance/cache').then((r) => json<{ files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number; oldThumbs: number; oldThumbBytes: number }>(r)),
   cleanCache: (includeMissing: boolean) => fetch('/api/maintenance/clean-cache', send('POST', { includeMissing })).then((r) => json<{ removed: number; bytes: number }>(r)),
   libraryExportUrl: () => `/api/library/export?lang=${lang}`,
   importLibrary: (data: unknown) => fetch('/api/library/import', send('POST', data)).then((r) => json<{ restored: number; notFound: number; playlistsAdded: number; projectsAdded: string[] }>(r)),
@@ -59,7 +59,16 @@ export const api = {
   deletePad: (id: number) => fetch(`/api/pads/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
   exportUrl: (projectId?: number) => `/api/export?lang=${lang}${projectId ? `&project=${projectId}` : ''}`,
   importBoard: (data: BoardExport) => fetch('/api/import', send('POST', data)).then((r) => json<ImportResult>(r)),
-  /** The cover; with `size`, a thumbnail of about that many pixels (sharp at that size, light to load). */
-  coverUrl: (id: string, size?: number) => `/api/tracks/${id}/cover${size ? `?s=${size}` : ''}`,
+  /**
+   * The cover; with `size`, a thumbnail of about that many pixels (sharp at that size, light to load).
+   * `version` (the track's updatedAt): a changed cover gets a new address, so the browser does not show the old one.
+   */
+  coverUrl: (id: string, size?: number, version?: string) => {
+    const q = new URLSearchParams();
+    if (size) q.set('s', String(size));
+    if (version) q.set('v', version);
+    const s = q.toString();
+    return `/api/tracks/${id}/cover${s ? `?${s}` : ''}`;
+  },
   mediaUrl: (id: string) => `/media/${id}.ogg`,
 };

@@ -28,13 +28,48 @@ interface State {
   reloadPlaylists: () => Promise<void>;
   setPreview: (id: string | null) => void;
   reload: () => Promise<void>;
-  upsertTrack: (t: Track) => void;
   send: (cmd: ConsoleCommand) => void;
 }
 
 let socket: WebSocket | null = null;
 
-export const useStore = create<State>((set, get) => ({
+/**
+ * Track news comes in bursts: a scan finds thousands of files, each transcode reports its start and its end.
+ * Applying each one at once copied the whole library and redrew it every time, which froze the console for
+ * seconds; the news is gathered instead and applied together a few times a second (the last word per track wins).
+ */
+const FLUSH_MS = 150;
+let freshTracks = new Map<string, Track>();
+let freshScan: ScanStatus | undefined;
+let flushTimer: number | undefined;
+
+function gather(tracks: Track[], scan?: ScanStatus) {
+  for (const t of tracks) freshTracks.set(t.id, t);
+  if (scan) freshScan = scan;
+  flushTimer ??= window.setTimeout(flush, FLUSH_MS);
+}
+
+function flush() {
+  clearTimeout(flushTimer);
+  flushTimer = undefined;
+  const patch: Partial<State> = {};
+  if (freshTracks.size) {
+    const fresh = freshTracks;
+    freshTracks = new Map();
+    const list = useStore.getState().tracks.map((t) => {
+      const f = fresh.get(t.id);
+      if (!f) return t;
+      fresh.delete(t.id);
+      return f;
+    });
+    for (const t of fresh.values()) list.push(t);
+    patch.tracks = list;
+  }
+  if (freshScan) { patch.scan = freshScan; freshScan = undefined; }
+  if (patch.tracks || patch.scan) useStore.setState(patch);
+}
+
+export const useStore = create<State>((set) => ({
   link: 'connecting',
   info: null,
   foundry: { connected: false },
@@ -53,13 +88,11 @@ export const useStore = create<State>((set, get) => ({
   reloadPlaylists: async () => { set({ playlists: await api.playlists() }); },
   setPreview: (id) => set({ previewId: id }),
   reload: async () => {
+    // News that came before the reload goes in first: the fresh list then replaces it, never the other way round
+    // (a removed track coming back from a late batch).
+    flush();
     const [tracks, tags, info] = await Promise.all([api.tracks(), api.tags(), api.info()]);
     set({ tracks, tags, scan: info.scan, info });
-  },
-  upsertTrack: (t) => {
-    const list = get().tracks;
-    const i = list.findIndex((x) => x.id === t.id);
-    set({ tracks: i < 0 ? [...list, t] : list.map((x) => (x.id === t.id ? t : x)) });
   },
   send: (cmd) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(cmd));
@@ -94,18 +127,12 @@ export function connect() {
       const msg = JSON.parse(ev.data as string) as ServerMessage;
       const s = useStore.getState();
       switch (msg.type) {
-        case 'library.track': s.upsertTrack(msg.track); break;
-        case 'library.tracks': {
-          // Many tracks at once (tags, type): one pass instead of a full reload.
-          const fresh = new Map(msg.tracks.map((t) => [t.id, t]));
-          const list = useStore.getState().tracks.map((t) => fresh.get(t.id) ?? t);
-          for (const t of msg.tracks) if (!list.some((x) => x.id === t.id)) list.push(t);
-          useStore.setState({ tracks: list });
-          break;
-        }
+        case 'library.track': gather([msg.track]); break;
+        // Many tracks at once (tags, type): one pass instead of a full reload.
+        case 'library.tracks': gather(msg.tracks); break;
         case 'library.tags': useStore.setState({ tags: msg.tags }); break;
         case 'library.changed': void s.reload(); break;
-        case 'scan.status': useStore.setState({ scan: msg.status }); break;
+        case 'scan.status': gather([], msg.status); break;
         case 'upload.status': useStore.setState({ upload: msg.status }); break;
         case 'playback.state': useStore.setState({ playback: msg.state, clockSkew: msg.serverTime - Date.now() }); break;
         case 'foundry.link': useStore.setState({ foundry: msg.link }); break;

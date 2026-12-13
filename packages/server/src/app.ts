@@ -6,6 +6,7 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import type { ConsoleCommand, ServerInfo } from '@skald/shared';
+import { registerCompression } from './http/compress.ts';
 import { originOf, registerGuard } from './http/guard.ts';
 import { registerMaintenanceRoutes } from './http/maintenance.ts';
 import { registerSetupRoutes } from './http/setup.ts';
@@ -28,7 +29,7 @@ import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.15.1';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -187,7 +188,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   registerGuard(app, (m) => app.log.warn(m), [originOf(cfg.foundryUrl)].filter((o): o is string => !!o));
-  await app.register(websocket);
+  registerCompression(app);
+  // Big messages (a batch of tracks after tagging hundreds at once) go packed; the frequent small ones do not.
+  await app.register(websocket, { options: { perMessageDeflate: { threshold: 8 * 1024, serverNoContextTakeover: true, clientNoContextTakeover: true } } });
 
   // Web-ready audio from the Foundry Data cache: the same files Foundry serves, used here for headphone preview.
   if (cfg.cacheDir && existsSync(cfg.cacheDir)) {
@@ -198,7 +201,16 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     const webDist = opts.webDist;
     // Files are looked up when asked for, not listed once at start: a page built while the server runs
     // (an update, a developer's rebuild) is served at once instead of its new scripts falling through to index.html.
-    await app.register(fastifyStatic, { root: webDist, prefix: '/', decorateReply: false });
+    // preCompressed: the packed copies the build made next to each script (.br, .gz) go to browsers that take them.
+    // Built scripts, styles and fonts carry a hash of their content in the name: one name, one content for good, so
+    // the browser keeps them without asking again (a phone on Wi-Fi opens the console without a round of checks).
+    // Everything else (the page, the service worker, the manifest) is checked on every load: a new build after an
+    // update must reach the browser at once, or it would ask for scripts that are gone.
+    const assets = path.join(webDist, 'assets') + path.sep;
+    await app.register(fastifyStatic, {
+      root: webDist, prefix: '/', decorateReply: false, preCompressed: true,
+      setHeaders: (reply, file) => { if (path.resolve(file).startsWith(assets)) reply.header('cache-control', 'public, max-age=31536000, immutable'); },
+    });
     app.setNotFoundHandler((req, reply) => {
       const at = req.url.split('?')[0]!;
       // Any other address is a screen of the app; a missing file (a script, a picture) is a plain 404, never

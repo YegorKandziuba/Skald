@@ -3,12 +3,13 @@
 // must become two tracks; on Windows and macOS they would be one file, so there the second track has another name.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
 import type { ScanStatus, Track } from '@skald/shared';
 import { startServer, type RunningServer } from '../src/app.ts';
@@ -43,6 +44,8 @@ before(async () => {
   names.forEach((name, i) => {
     execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `sine=frequency=${220 + i * 110}:duration=3`, '-ac', '2', path.join(music, name)]);
   });
+  // The album's cover, shared by both tracks.
+  execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x6e9bd8:s=400x400', '-frames:v', '1', path.join(music, 'cover.jpg')]);
   mkdirSync(path.join(dir, 'Foundry'));
   const port = await freePort();
   const configFile = path.join(dir, 'config.json');
@@ -98,5 +101,60 @@ describe('the server on this system', () => {
     assert.ok(existsSync(cache));
     const converted = readdirSync(cache, { recursive: true }).map(String).filter((f) => f.endsWith('.ogg'));
     assert.equal(converted.length, names.length, `converted files: ${converted.join(', ')}`);
+  });
+
+  it('lets the browser keep built scripts for good, but checks the page, the service worker and the manifest every time', async () => {
+    const web = path.join(dir, 'web');
+    writeFileSync(path.join(web, 'sw.js'), 'self.addEventListener("fetch", () => {});');
+    writeFileSync(path.join(web, 'manifest.webmanifest'), '{}');
+    const cache = async (at: string) => (await fetch(base + at)).headers.get('cache-control') ?? '';
+    assert.match(await cache('/assets/new.js'), /immutable/);
+    for (const at of ['/', '/library', '/sw.js', '/manifest.webmanifest', '/assets/gone.js']) assert.doesNotMatch(await cache(at), /immutable|max-age=[1-9]/, at);
+  });
+
+  it('makes one cover thumbnail for the tracks sharing a picture, and a new one once the picture changes', async () => {
+    const list = await get<Track[]>('/api/tracks');
+    assert.ok(list.length === names.length && list.every((t) => t.hasCover));
+    const small = path.join(dir, 'data', 'covers', 'small');
+    const thumb = async (id: string) => {
+      const res = await fetch(`${base}/api/tracks/${id}/cover?s=96`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type') ?? '', /image\/jpeg/);
+      return Buffer.from(await res.arrayBuffer());
+    };
+    const first = await Promise.all(list.map((t) => thumb(t.id)));
+    assert.equal(readdirSync(small).length, 1, 'one thumbnail for the whole album');
+    assert.ok(first.every((b) => b.equals(first[0]!)));
+    const cover = path.join(dir, 'Музыка', 'Бордо', 'cover.jpg');
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0xd86e6e:s=400x400', '-frames:v', '1', cover]);
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(cover, later, later);
+    const changed = await thumb(list[0]!.id);
+    assert.equal(readdirSync(small).length, 2, 'the new picture gets its own thumbnail');
+    assert.ok(!changed.equals(first[0]!), 'and the console sees the new picture');
+  });
+
+  it('sends big answers packed to a browser that can unpack them, and plain to one that cannot', async () => {
+    const plain = await fetch(base + '/api/tracks', { headers: { 'accept-encoding': 'identity' } });
+    const plainText = await plain.text();
+    assert.equal(plain.headers.get('content-encoding'), null);
+    assert.ok(plainText.length > 1024, 'the list is big enough to be packed');
+    for (const [accept, encoding] of [['gzip, deflate, br', 'br'], ['gzip', 'gzip'], ['br;q=0, gzip', 'gzip']] as const) {
+      const res = await fetch(base + '/api/tracks', { headers: { 'accept-encoding': accept } });
+      assert.equal(res.headers.get('content-encoding'), encoding, accept);
+      assert.match(res.headers.get('vary') ?? '', /accept-encoding/i);
+      assert.equal(await res.text(), plainText, 'the same list once unpacked');
+    }
+    // The console's scripts: the packed copy the build made goes to a browser that takes it.
+    const code = `export const lines = [${Array.from({ length: 400 }, (_, i) => `'строка ${i}'`).join(', ')}];`;
+    writeFileSync(path.join(dir, 'web', 'assets', 'big.js'), code);
+    writeFileSync(path.join(dir, 'web', 'assets', 'big.js.br'), brotliCompressSync(code));
+    const packed = await fetch(base + '/assets/big.js', { headers: { 'accept-encoding': 'br' } });
+    assert.equal(packed.headers.get('content-encoding'), 'br');
+    assert.match(packed.headers.get('content-type') ?? '', /javascript/);
+    assert.equal(await packed.text(), code);
+    const unpacked = await fetch(base + '/assets/big.js', { headers: { 'accept-encoding': 'identity' } });
+    assert.equal(unpacked.headers.get('content-encoding'), null);
+    assert.equal(await unpacked.text(), code);
   });
 });

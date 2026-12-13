@@ -76,6 +76,9 @@
 .st-deck-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "jog disp strip" "ctl ctl strip"; gap: 10px 14px; }
 .st-jog { grid-area: jog; align-self: center; }
 .st-jog svg { display: block; }
+/* The jog's three layers (body, turning ring, label) on top of each other. */
+.st-jogw { position: relative; width: 92px; height: 92px; }
+.st-jogw > svg, .st-jogw > div { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st-display { grid-area: disp; position: relative; min-width: 0; padding: 8px 10px 6px; }
 .st-dhead { display: flex; align-items: flex-start; gap: 10px; }
 .st-dhead > div:not(.st-time) { flex: 1; min-width: 0; }
@@ -107,7 +110,7 @@
 .st-hc { width: 36px; padding: 0; }
 .st-hc::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 2px; border-radius: 1px; }
 @container (max-width: 470px) {
-  .st-jog svg { width: 72px; height: 72px; }
+  .st-jogw { width: 72px; height: 72px; }
   .st-transport { gap: 7px; padding: 0 2px; }
   .st-grp-cues .st-row { gap: 4px; }
   .st-hc { width: 33px; }

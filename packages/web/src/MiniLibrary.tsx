@@ -5,6 +5,7 @@ import { dragTracks } from './dnd.ts';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon, KIND_DOT, KIND_LABEL } from './ui.tsx';
 import { tr } from './i18n.ts';
+import { trackMatches } from './util.ts';
 
 export function MiniLibrary({ defaultKind = 'all', onClose }: { defaultKind?: TrackKind | 'all'; onClose: () => void }) {
   const tracks = useStore((s) => s.tracks);
@@ -14,7 +15,7 @@ export function MiniLibrary({ defaultKind = 'all', onClose }: { defaultKind?: Tr
   const [tag, setTag] = useState('');
   const needle = q.trim().toLowerCase();
   const list = useMemo(() => tracks.filter((t) => (kind === 'all' || t.kind === kind) && (!tag || t.tags.includes(tag))
-    && (!needle || `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.relDir} ${t.tags.join(' ')} ${t.genre ?? ''}`.toLowerCase().includes(needle))).slice(0, 400),
+    && (!needle || trackMatches(t, needle))).slice(0, 400),
   [tracks, kind, tag, needle]);
   return (
     <aside className="flex min-h-0 w-72 shrink-0 flex-col border-l border-line bg-panel/40" aria-label={tr('Треки для перетаскивания')}>

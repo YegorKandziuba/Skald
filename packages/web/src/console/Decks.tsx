@@ -1,7 +1,7 @@
 // The DJ column: two decks (jog, display with title, clock and waveform, transport, jump marks, channel fader
 // with a level meter), the playlist that feeds them, the list of ambience layers and sounds, and the mixer with
 // the crossfader and the big transition key.
-import { AUTOMIX_SECONDS, DECKS, deckPosition, liveDeck, otherDeck, xfadeGain, type DeckId, type DeckStatus, type DeckView, type PlayingView, type QueueView } from '@skald/shared';
+import { AUTOMIX_SECONDS, DECKS, deckPosition, liveDeck, otherDeck, xfadeGain, type DeckId, type DeckStatus, type DeckView, type PlayingView, type QueueView, type Track } from '@skald/shared';
 import { useRef, useState, type CSSProperties } from 'react';
 import { api } from '../api.ts';
 import { CueEditor, fmtFine } from '../CueEditor.tsx';
@@ -16,7 +16,7 @@ import { Bracket, fmtDb, Jog, LevelBar, Meter, Screws, Seg, VFader, XFader } fro
 import { tr } from '../i18n.ts';
 
 /** The cover for the jog's middle (about 50 px across): the server's nearest thumbnail, sharp on dense screens. */
-const coverSrc = (id: string) => api.coverUrl(id, Math.round(52 * Math.min(2, window.devicePixelRatio || 1)));
+const coverSrc = (t: Track) => api.coverUrl(t.id, Math.round(52 * Math.min(2, window.devicePixelRatio || 1)), t.updatedAt);
 const STATE: Record<DeckStatus, string> = { idle: tr('Пусто'), cued: tr('Готова'), playing: tr('Играет'), paused: tr('Пауза') };
 
 const PATH = {
@@ -90,7 +90,7 @@ function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: nu
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog" title={v.duration ? tr`Прошло ${fmtTime(pos)} из ${fmtTime(v.duration)}` : undefined}>
-          <Jog color={color} progress={v.duration ? pos / v.duration : 0} playing={playing} letter={v.id} cover={track?.hasCover ? coverSrc(track.id) : null} />
+          <Jog color={color} progress={v.duration ? pos / v.duration : 0} playing={playing} letter={v.id} cover={track?.hasCover ? coverSrc(track) : null} />
         </div>
         <div className="st-display">
           <div className="st-dhead">

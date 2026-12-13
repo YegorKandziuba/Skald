@@ -1,6 +1,6 @@
 // Library browser: folders as tiles you walk into, tracks as tiles or rows, search, type and tag filters,
 // and a select mode to tag or retype many tracks at once.
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { albumOf } from './albums.ts';
 import { Dialog } from './Dialog.tsx';
 import { useMenu } from './ContextMenu.tsx';
@@ -12,7 +12,7 @@ import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { TagInput, tagTracks } from './TrackPanel.tsx';
 import { PlaylistSelect } from './Playlists.tsx';
-import { usePref } from './util.ts';
+import { trackMatches, usePref } from './util.ts';
 import { Cover, fmt, Icon, KIND_CLASS, KIND_DOT, KIND_LABEL, Placeholder, TAG_COLORS, TagChip, tagStyle } from './ui.tsx';
 import { plural, tr } from './i18n.ts';
 
@@ -269,6 +269,9 @@ function BatchBar({ ids, visible, onPickAll, onDone }: { ids: string[]; visible:
   );
 }
 
+/** Rows drawn at first; more on request. Drawing thousands at once kept the console busy for seconds. */
+const PAGE = 300;
+
 export function Library({ previewId, previewing, onOpen, onPreview }: {
   previewId: string | null;
   previewing: boolean;
@@ -300,7 +303,8 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
     () => tracks.filter((t) => (kind === 'all' || t.kind === kind) && tagFilter.every((n) => t.tags.includes(n))),
     [tracks, kind, tagFilter],
   );
-  const needle = q.trim().toLowerCase();
+  // The box answers at once; the list follows when React has a moment, so typing never waits for it.
+  const needle = useDeferredValue(q).trim().toLowerCase();
   const searching = !!needle || tagFilter.length > 0;
   // The open folder may have gone (its source folder was removed): fall back to the top.
   const folderExists = folder === '' || tracks.some((t) => t.relDir === folder || t.relDir.startsWith(`${folder}/`));
@@ -328,17 +332,26 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
   }, [searching, folderMode, filtered, at]);
   const shown = useMemo(() => {
     const list = searching
-      ? filtered.filter((t) => !needle || `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.relDir} ${t.tags.join(' ')}`.toLowerCase().includes(needle))
+      ? filtered.filter((t) => !needle || trackMatches(t, needle))
       : filtered.filter((t) => (folderMode === 'flat' && at ? albumOf(t.relDir) : t.relDir) === at);
     return list;
   }, [searching, filtered, needle, at, folderMode]);
+  // The first PAGE tracks of what is shown, and more each time the button is pressed; another search, folder or
+  // filter starts again from the first page.
+  const pageKey = `${searching}|${needle}|${at}|${folderMode}|${kind}|${tagFilter.join('\n')}`;
+  const [more, setMore] = useState({ key: '', n: PAGE });
+  const limit = more.key === pageKey ? more.n : PAGE;
+  const drawn = useMemo(() => (shown.length > limit ? shown.slice(0, limit) : shown), [shown, limit]);
   // Search: grouped by folder. A many-disc album: grouped by disc, the album's own loose tracks first.
   const groups = useMemo(() => {
     const m = new Map<string, Track[]>();
-    for (const t of shown) m.set(t.relDir, [...(m.get(t.relDir) ?? []), t]);
-    if (!searching && m.size < 2) return [['', shown] as const];
+    for (const t of drawn) {
+      const g = m.get(t.relDir);
+      if (g) g.push(t); else m.set(t.relDir, [t]);
+    }
+    if (!searching && m.size < 2) return [['', drawn] as const];
     return [...m.entries()].sort(([a], [b]) => (a === at ? -1 : b === at ? 1 : a.localeCompare(b, 'ru', { numeric: true })));
-  }, [searching, shown, at]);
+  }, [searching, drawn, at]);
   const groupTitle = (dir: string) => (searching ? dir : dir === at ? tr('Без диска') : dir.slice(at.length + 1));
   const crumbs = at ? (folderMode === 'flat' ? [at] : at.split('/')) : [];
 
@@ -436,6 +449,14 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
               : <ul className="overflow-hidden rounded-xl border border-line bg-panel">{items.map(item)}</ul>}
           </div>
         ))}
+        {shown.length > drawn.length && (
+          <div className="flex justify-center py-2">
+            <button type="button" onClick={() => setMore({ key: pageKey, n: limit + PAGE })}
+              className="rounded-lg border border-line px-4 py-2 text-sm text-ink-2 hover:border-ink-3 hover:text-ink">
+              {tr`Показать ещё (показано ${drawn.length} из ${shown.length})`}
+            </button>
+          </div>
+        )}
 
         {!shown.length && !subfolders.length && (
           <p className="px-2 py-10 text-center text-sm text-ink-3">

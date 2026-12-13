@@ -15,7 +15,7 @@ import { decimal, lang, plural, setLang, tr, trx } from './i18n.ts';
 
 const mb = (bytes: number) => (bytes >= 1e9 ? tr`${decimal(bytes / 1e9, 1)} ГБ` : tr`${Math.round(bytes / 1e6)} МБ`);
 
-interface CacheInfo { files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number }
+interface CacheInfo { files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number; oldThumbs: number; oldThumbBytes: number }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -158,7 +158,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
 
   const btn = 'rounded-md border border-line bg-panel-2 px-3 py-2 text-sm text-ink hover:border-ink-3 disabled:opacity-40';
   const field = 'min-w-0 flex-1 rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3';
-  const junk = cache ? cache.orphanBytes + cache.clipBytes + (withMissing ? cache.missingBytes : 0) : 0;
+  const junk = cache ? cache.orphanBytes + cache.clipBytes + cache.oldThumbBytes + (withMissing ? cache.missingBytes : 0) : 0;
 
   return (
     <Dialog onClose={onClose} dirty={dirty} labelledBy="settings-title" panelClass="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
@@ -231,6 +231,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                   <ul className="space-y-1 text-xs text-ink-3">
                     <li>{tr('Не нужны (треков больше нет в библиотеке):')} {cache.orphans} · {mb(cache.orphanBytes)}</li>
                     <li>{tr('Отрезки петель длинных треков:')} {cache.clips} · {mb(cache.clipBytes)}</li>
+                    {cache.oldThumbs > 0 && <li>{tr('Уменьшенные обложки прежних версий:')} {cache.oldThumbs} · {mb(cache.oldThumbBytes)}</li>}
                     <li>{tr('Треки, чьих файлов сейчас нет на диске:')} {cache.missing} · {mb(cache.missingBytes)}</li>
                   </ul>
                   <label className="flex items-center gap-2 text-xs text-ink-3">

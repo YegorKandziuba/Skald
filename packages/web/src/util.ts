@@ -1,5 +1,20 @@
 // Small helpers shared by the console panels.
 import { useEffect, useRef, useState } from 'react';
+import type { Track } from '@skald/shared';
+
+// A track's searchable text in lower case, made once per version of the track (a changed track is a new object)
+// instead of for every track on every key press.
+const searchText = new WeakMap<Track, string>();
+
+/** Whether a track's title, artist, album, folder, tags or genre contain `needle` (already in lower case). */
+export function trackMatches(t: Track, needle: string) {
+  let s = searchText.get(t);
+  if (s === undefined) {
+    s = `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.relDir} ${t.tags.join(' ')} ${t.genre ?? ''}`.toLowerCase();
+    searchText.set(t, s);
+  }
+  return s.includes(needle);
+}
 
 export const fmtTime = (sec: number | null | undefined) => {
   if (sec == null || !Number.isFinite(sec)) return '—';

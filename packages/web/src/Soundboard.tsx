@@ -140,7 +140,7 @@ function PadTile({ pad, status, subtitle, missing, editing, tall, sound, onPress
       style={{ borderColor: on ? color : `${color}88`, background: on ? `${color}66` : `${color}22`, boxShadow: on ? `0 0 0 2px ${color}, 0 0 18px ${color}55` : undefined }}
       className={`group relative flex min-w-0 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-xl border p-2 text-left outline-none transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ok ${tall ? 'min-h-[92px]' : 'min-h-[72px]'} ${missing ? 'opacity-50' : ''} ${status === 'cued' ? 'border-dashed' : ''}`}>
       <span className={`flex min-w-0 items-center gap-1 text-xs uppercase tracking-wide text-ink-2/80 ${pad.type === 'tag_pool' && !editing ? 'pr-7' : ''}`}>
-        {on && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-ink" />}
+        {on && <span className="live-dot size-1.5 shrink-0 rounded-full bg-ink" />}
         <span className="truncate">{status === 'cued' ? tr('в деке') : PAD_LABEL[pad.type]}</span>
       </span>
       <span className="my-0.5 line-clamp-2 text-sm font-semibold leading-tight text-ink">{pad.label}</span>
@@ -180,7 +180,11 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [gridRef, width] = useWidth();
   const [barRef, barWidth] = useWidth();
-  const now = useNow(500);
+  // Which pad is "on" depends on the clock only while the crossfader moves (the live deck changes halfway);
+  // otherwise a playback message redraws the grid, and the clock barely needs to tick.
+  const xf = playback?.mix.xfade;
+  const crossfading = !!xf && xf.ms > 0 && Date.now() + skew < xf.since + xf.ms + 500;
+  const now = useNow(crossfading ? 250 : 5000);
   const studio = useTheme((s) => s.theme) === 'studio';
 
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
@@ -188,9 +192,11 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   const page = allPages.find((g) => String(g.id) === pagePref) ?? allPages[0] ?? null;
   const project: Project | null = board?.projects.find((p) => p.id === page?.projectId) ?? null;
   const pads = useMemo(() => (board?.pads ?? []).filter((p) => p.pageId === page?.id).sort((a, b) => a.slot - b.slot), [board, page?.id]);
-  const poolSize = (pad: Pad) => (pad.type === 'tag_pool'
-    ? tracks.filter((t) => t.kind === pad.config.kind && pad.config.tags.every((n) => t.tags.includes(n))).length
-    : 0);
+  // How many tracks each pool pad draws from: counted when the library or the pads change, not on every redraw.
+  const poolSizes = useMemo(() => new Map(pads.flatMap((pad) => (pad.type === 'tag_pool'
+    ? [[pad.id, tracks.filter((t) => t.kind === pad.config.kind && pad.config.tags.every((n) => t.tags.includes(n))).length] as const]
+    : []))), [pads, tracks]);
+  const poolSize = (pad: Pad) => poolSizes.get(pad.id) ?? 0;
   const showPage = (id: number) => setPagePref(String(id));
 
   if (!board || !page || !project) return <p className="px-4 py-10 text-center text-sm text-ink-3">{tr('Загрузка саундборда…')}</p>;

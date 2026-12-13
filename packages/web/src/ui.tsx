@@ -92,7 +92,7 @@ export function Placeholder({ seed, label, className = '' }: { seed: string; lab
  * shrinks a big image on the fly (that is what made covers look jagged, especially on hover).
  * `px` is the largest CSS width the cover takes; the screen's pixel density is accounted for.
  */
-export function Cover({ t, px, className = '' }: { t: Pick<Track, 'id' | 'hasCover' | 'title' | 'album' | 'relDir'>; px: number; className?: string }) {
+export function Cover({ t, px, className = '' }: { t: Pick<Track, 'id' | 'hasCover' | 'title' | 'album' | 'relDir'> & { updatedAt?: string }; px: number; className?: string }) {
   const [ok, setOk] = useState(t.hasCover);
   useEffect(() => setOk(t.hasCover), [t.id, t.hasCover]);
   const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
@@ -100,7 +100,7 @@ export function Cover({ t, px, className = '' }: { t: Pick<Track, 'id' | 'hasCov
     const album = t.album || t.relDir.split('/').pop() || t.title;
     return <Placeholder seed={album} label={album} className={className} />;
   }
-  return <img src={api.coverUrl(t.id, Math.round(px * dpr))} alt="" loading="lazy" decoding="async" draggable={false}
+  return <img src={api.coverUrl(t.id, Math.round(px * dpr), t.updatedAt)} alt="" loading="lazy" decoding="async" draggable={false}
     className={`${className} object-cover`} onError={() => setOk(false)} />;
 }
 

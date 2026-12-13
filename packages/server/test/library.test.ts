@@ -24,6 +24,24 @@ describe('library', () => {
   });
 });
 
+describe('a library bigger than one SQLite statement takes (32 766 values)', () => {
+  it('lists, tags and puts in a playlist 33 000 tracks', () => {
+    const repo = new LibraryRepo(t.db, 'skald-cache');
+    const N = 33_000;
+    const ids = Array.from({ length: N }, (_, i) => `big${String(i).padStart(5, '0')}`);
+    // Straight through SQLite: the same rows through Drizzle take seconds.
+    const add = t.db.$client.prepare("insert into tracks (id, source_path, rel_dir, file_size, mtime_ms, title) values (?, ?, 'Большая', 1, 1, ?)");
+    t.db.$client.transaction(() => { for (const id of ids) add.run(id, `C:/big/${id}.flac`, id); })();
+    const tagged = repo.batch({ ids, addTags: ['Огромная'] });
+    assert.equal(tagged.length, N);
+    const all = repo.list();
+    assert.equal(all.length, N);
+    assert.ok(all.every((x) => x.tags.length === 1 && x.tags[0] === 'Огромная'));
+    assert.equal(repo.batch({ ids, removeTags: ['Огромная'], kind: 'ambience' }).filter((x) => x.kind === 'ambience' && !x.tags.length).length, N);
+    assert.equal(new PlaylistRepo(t.db).create('Всё подряд', ids).trackIds.length, N);
+  });
+});
+
 describe('playlists', () => {
   it('keeps order, drops unknown tracks and duplicates', () => {
     const repo = new PlaylistRepo(t.db);

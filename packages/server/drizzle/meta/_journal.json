@@ -36,6 +36,13 @@
       "when": 1795990106955,
       "tag": "0004_remote_src",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797187860221,
+      "tag": "0005_scan_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { BoardExport, Playlist } from '@skald/shared';
 import type { BoardRepo } from '../board/repo.ts';
 import type { AppConfig } from '../config.ts';
-import type { Db } from '../db/index.ts';
+import { chunked, type Db } from '../db/index.ts';
 import { tags, tracks } from '../db/schema.ts';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
@@ -55,10 +55,16 @@ interface Deps {
   scanner: Scanner;
 }
 
+/** Where earlier versions kept cover thumbnails, one per track. */
+const OLD_THUMB_DIR = 'covers/thumbs';
+
 function cacheInventory(cfg: AppConfig, db: Db) {
   const rows = db.select({ id: tracks.id, missing: tracks.missing }).from(tracks).all();
   const known = new Map(rows.map((r) => [r.id, r.missing]));
-  const out = { files: 0, bytes: 0, orphans: [] as string[], orphanBytes: 0, missing: [] as string[], missingBytes: 0, clips: 0, clipBytes: 0 };
+  const out = { files: 0, bytes: 0, orphans: [] as string[], orphanBytes: 0, missing: [] as string[], missingBytes: 0, clips: 0, clipBytes: 0, oldThumbs: 0, oldThumbBytes: 0 };
+  // Cover thumbnails of earlier versions, one per track (now one per picture, in another folder).
+  const old = path.join(cfg.dataDirAbs, OLD_THUMB_DIR);
+  if (existsSync(old)) for (const f of readdirSync(old)) { out.oldThumbs++; out.oldThumbBytes += statSync(path.join(old, f)).size; }
   if (!cfg.cacheDir || !existsSync(cfg.cacheDir)) return out;
   for (const f of readdirSync(cfg.cacheDir)) {
     const full = path.join(cfg.cacheDir, f);
@@ -80,7 +86,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
   /** What the Foundry cache holds: copies of tracks no longer in the library, of tracks whose file is gone, loop clips. */
   app.get('/api/maintenance/cache', async () => {
     const inv = cacheInventory(d.cfg, d.db);
-    return { files: inv.files, bytes: inv.bytes, orphans: inv.orphans.length, orphanBytes: inv.orphanBytes, missing: inv.missing.length, missingBytes: inv.missingBytes, clips: inv.clips, clipBytes: inv.clipBytes };
+    return { files: inv.files, bytes: inv.bytes, orphans: inv.orphans.length, orphanBytes: inv.orphanBytes, missing: inv.missing.length, missingBytes: inv.missingBytes, clips: inv.clips, clipBytes: inv.clipBytes, oldThumbs: inv.oldThumbs, oldThumbBytes: inv.oldThumbBytes };
   });
 
   /** Delete what nobody needs: copies of tracks not in the library, loop clips, and (on request) copies of vanished tracks. */
@@ -95,10 +101,12 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
     }
     if (includeMissing && inv.missing.length) {
       const ids = inv.missing.map((f) => f.replace(/\.ogg$/, ''));
-      d.db.update(tracks).set({ cacheStatus: 'pending', cachePath: null }).where(inArray(tracks.id, ids)).run();
+      for (const part of chunked(ids)) d.db.update(tracks).set({ cacheStatus: 'pending', cachePath: null }).where(inArray(tracks.id, part)).run();
     }
     const loops = path.join(d.cfg.cacheDir, 'loops');
     if (existsSync(loops)) { bytes += inv.clipBytes; removed += inv.clips; rmSync(loops, { recursive: true, force: true }); }
+    const oldThumbs = path.join(d.cfg.dataDirAbs, OLD_THUMB_DIR);
+    if (existsSync(oldThumbs)) { bytes += inv.oldThumbBytes; removed += inv.oldThumbs; rmSync(oldThumbs, { recursive: true, force: true }); }
     return { removed, bytes };
   });
 

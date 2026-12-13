@@ -45,7 +45,14 @@ export const tracks = sqliteTable(
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
   },
-  (t) => [uniqueIndex('tracks_source_path_uq').on(t.sourcePath), index('tracks_rel_dir_idx').on(t.relDir), index('tracks_kind_idx').on(t.kind)],
+  (t) => [
+    uniqueIndex('tracks_source_path_uq').on(t.sourcePath), index('tracks_rel_dir_idx').on(t.relDir), index('tracks_kind_idx').on(t.kind),
+    // Looking up a new file: by its path in any letter case (Windows, macOS) and, failing that, as a moved or renamed
+    // file by its size and time. Without these every new file read the whole table, and scanning a big library
+    // slowed down with every track found.
+    index('tracks_source_path_lower_idx').on(sql`lower(${t.sourcePath})`),
+    index('tracks_size_mtime_idx').on(t.fileSize, t.mtimeMs),
+  ],
 );
 
 export const tags = sqliteTable('tags', {

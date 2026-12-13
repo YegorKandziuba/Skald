@@ -18,4 +18,17 @@ export function openDb(dataDirAbs: string, migrationsDir: string) {
 }
 
 export type Db = ReturnType<typeof openDb>['db'];
+
+/**
+ * SQLite takes at most 32 766 values in one statement, so a longer list (a whole library, every track of a
+ * vanished disk) goes in parts of this size.
+ */
+export const SQL_CHUNK = 10_000;
+
+/** Parts of `size` items; for rows to insert, pick a size so that rows × columns stays under the limit. */
+export function chunked<T>(list: readonly T[], size = SQL_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
 export { schema };

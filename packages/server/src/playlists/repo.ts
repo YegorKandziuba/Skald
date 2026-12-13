@@ -1,7 +1,7 @@
 // Playlists: ordered track lists with their own playback settings.
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { Playlist, PlaylistPatch } from '@skald/shared';
-import type { Db } from '../db/index.ts';
+import { chunked, type Db } from '../db/index.ts';
 import { playlistItems, playlists, tracks } from '../db/schema.ts';
 import { tr } from '../i18n.ts';
 
@@ -41,7 +41,8 @@ export class PlaylistRepo {
     const order = [...new Set(trackIds)].filter((t) => known.has(t));
     this.db.transaction((tx) => {
       tx.delete(playlistItems).where(eq(playlistItems.playlistId, id)).run();
-      if (order.length) tx.insert(playlistItems).values(order.map((trackId, position) => ({ playlistId: id, trackId, position }))).run();
+      // Three values a row: 5 000 rows a statement stays well under SQLite's limit.
+      for (const rows of chunked(order.map((trackId, position) => ({ playlistId: id, trackId, position })), 5_000)) tx.insert(playlistItems).values(rows).run();
     });
   }
 
@@ -66,6 +67,6 @@ export class PlaylistRepo {
 
   #known(ids: string[]): Set<string> {
     if (!ids.length) return new Set();
-    return new Set(this.db.select({ id: tracks.id }).from(tracks).where(inArray(tracks.id, [...new Set(ids)])).all().map((r) => r.id));
+    return new Set(chunked([...new Set(ids)]).flatMap((part) => this.db.select({ id: tracks.id }).from(tracks).where(inArray(tracks.id, part)).all().map((r) => r.id)));
   }
 }

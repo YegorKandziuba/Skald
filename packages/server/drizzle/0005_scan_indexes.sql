@@ -1,0 +1,2 @@
+CREATE INDEX IF NOT EXISTS `tracks_source_path_lower_idx` ON `tracks` (lower("source_path"));--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `tracks_size_mtime_idx` ON `tracks` (`file_size`,`mtime_ms`);
