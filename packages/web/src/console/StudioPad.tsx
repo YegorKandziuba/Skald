@@ -1,7 +1,7 @@
 // A Studio pad: soft rubber in its own well, lit from inside through a translucent edge; it goes down when pressed.
 // A playing layer shows its volume along the bottom edge, and the mouse wheel over it turns that volume.
 import type { Pad, PadType, PlayingView } from '@skald/shared';
-import type { CSSProperties, KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import type { PadStatus } from '../padState.ts';
 import { LAYER_MAX, usePadVolume } from '../padVolume.ts';
 import { fmtDb } from './controls.tsx';
@@ -21,15 +21,16 @@ export function studioPadColor(pad: Pad) {
   }
 }
 
-export function StudioPad({ pad, status, subtitle, missing, editing, sound, onPress, onNext }: {
+export function StudioPad({ pad, status, subtitle, missing, editing, sound, onPress, onNext, onMenu }: {
   pad: Pad; status: PadStatus; subtitle: string; missing: boolean; editing: boolean; sound: PlayingView | null; onPress: () => void; onNext: () => void;
+  onMenu: (e: MouseEvent) => void;
 }) {
   const on = status === 'on';
   const vol = usePadVolume(sound, !editing);
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(); } };
   const lit = vol.value === null ? 0 : Math.round((vol.value / LAYER_MAX) * 12);
   return (
-    <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onKeyDown={key} aria-pressed={on}
+    <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onContextMenu={onMenu} onKeyDown={key} aria-pressed={on}
       title={`${SHORT[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr`. Громкость ${fmtDb(vol.value)}, крутите колёсиком` : ''}`}
       draggable={editing} onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; }}
       className={`st-pad ${on ? 'on' : ''} ${status === 'cued' ? 'cued' : ''} ${missing ? 'missing' : ''} ${vol.value !== null ? 'withvol' : ''}`}

@@ -53,6 +53,63 @@ describe('playlists', () => {
     repo.delete(p.id);
     assert.equal(repo.get(p.id), null);
   });
+
+  it('sorts playlists into folders; a deleted folder leaves its playlists in the general list', () => {
+    const repo = new PlaylistRepo(t.db);
+    const bordo = repo.createFolder('Кампания 10');
+    const second = repo.createFolder('Кампания 2');
+    // By name, numbers as numbers.
+    assert.deepEqual(repo.folders().map((f) => f.name), ['Кампания 2', 'Кампания 10']);
+    const town = repo.create('Город', [], bordo.id);
+    const fight = repo.create('Бой');
+    assert.equal(repo.get(town.id)!.folderId, bordo.id);
+    assert.equal(fight.folderId, null);
+    repo.update(fight.id, { folderId: second.id });
+    assert.equal(repo.get(fight.id)!.folderId, second.id);
+    assert.throws(() => repo.update(fight.id, { folderId: 999 }), /Папка не найдена/);
+    // Found by name whatever the letter case, made when missing.
+    assert.equal(repo.folderPath(['кампания 2']), second.id);
+    const made = repo.folderPath(['Ваншоты']);
+    assert.ok(repo.folders().some((f) => f.id === made && f.name === 'Ваншоты'));
+    assert.equal(repo.folderPath([' ', '']), null);
+    repo.renameFolder(bordo.id, 'Бордо');
+    repo.deleteFolder(bordo.id);
+    assert.equal(repo.folders().some((f) => f.id === bordo.id), false);
+    assert.equal(repo.get(town.id)!.folderId, null);
+    repo.update(fight.id, { folderId: null });
+    assert.equal(repo.get(fight.id)!.folderId, null);
+  });
+
+  it('nests folders three levels deep at most, never into themselves; a deleted folder hands what it held one level up', () => {
+    const repo = new PlaylistRepo(t.db);
+    const a = repo.createFolder('A');
+    const b = repo.createFolder('B', a.id);
+    const c = repo.createFolder('C', b.id);
+    assert.throws(() => repo.createFolder('D', c.id), /Глубже трёх уровней/);
+    // A folder holding one more level fits under the top level only.
+    const x = repo.createFolder('X');
+    const y = repo.createFolder('Y', x.id);
+    assert.throws(() => repo.moveFolder(x.id, b.id), /Глубже трёх уровней/);
+    repo.moveFolder(x.id, a.id);
+    assert.equal(repo.folders().find((f) => f.id === y.id)!.parentId, x.id);
+    assert.throws(() => repo.moveFolder(a.id, c.id), /в неё саму или в её же вложенную/);
+    assert.throws(() => repo.moveFolder(a.id, a.id), /в неё саму/);
+    repo.moveFolder(x.id, null);
+
+    // A path finds the folders level by level and makes the missing ones; a fourth level joins the third.
+    assert.equal(repo.folderPath(['a', 'b', 'c']), c.id);
+    const deep = repo.folderPath(['A', 'B', 'Город', 'Таверна'])!;
+    const made = repo.folders().find((f) => f.id === deep)!;
+    assert.deepEqual([made.name, made.parentId], ['Город / Таверна', b.id]);
+
+    const p = repo.create('Бой', [], b.id);
+    repo.deleteFolder(b.id);
+    assert.equal(repo.get(p.id)!.folderId, a.id);
+    assert.deepEqual(repo.folders().filter((f) => f.parentId === a.id).map((f) => f.name).sort(), ['C', 'Город / Таверна']);
+    repo.deleteFolder(a.id);
+    assert.equal(repo.get(p.id)!.folderId, null);
+    assert.equal(repo.folders().find((f) => f.id === c.id)!.parentId, null);
+  });
 });
 
 describe('playlist queue', () => {

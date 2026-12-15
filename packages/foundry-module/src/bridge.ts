@@ -3,6 +3,7 @@
 import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus } from '@skald/shared';
 import type { AudioEngine } from './engine.ts';
 import { Uploader } from './uploader.ts';
+import { readPlaylists } from './playlists.ts';
 import { tr, translate } from './i18n.ts';
 
 /** The deck's web address from its WebSocket address (ws://localhost:30100/ws → http://localhost:30100/). */
@@ -125,6 +126,8 @@ export class Bridge {
     else if (msg.type === 'upload.config') void this.uploader.configure(msg.folder);
     else if (msg.type === 'upload.request') this.uploader.request(msg.items);
     else if (msg.type === 'upload.status') { this.uploadStatus = msg.status; this.onChange?.(); }
+    // The console imports the world's playlists: only read here.
+    else if (msg.type === 'foundry.playlists.request') this.#send({ type: 'foundry.playlists', requestId: msg.requestId, playlists: readPlaylists() });
     // A refused command from the panel ("Дека B пуста…"): say it where the game master looks.
     else if (msg.type === 'error') ui.notifications.warn(`Skald: ${translate(msg.message)}`);
   }

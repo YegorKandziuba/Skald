@@ -3,7 +3,7 @@
 // arrow keys and a double click that sets it back; Shift makes any move finer.
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useStudio } from '../theme.ts';
-import { useWheel } from '../util.ts';
+import { holdPointer, useWheel } from '../util.ts';
 import { decimal, tr } from '../i18n.ts';
 
 /** A value the user moves: shown locally while moving, sent on (throttled) and settled on release. */
@@ -107,7 +107,7 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
   };
   const down = (e: PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    holdPointer(e);
     drag.current = { y: e.clientY, v: s.value };
     setActive(true);
   };
@@ -185,7 +185,7 @@ export function VFader({ s, color, lit, label, height = 150 }: { s: Slider; colo
     if (e.button !== 0) return;
     const r = e.currentTarget.getBoundingClientRect();
     const y = e.clientY - r.top;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    holdPointer(e);
     let start = s.value;
     if (y < capY || y > capY + cap) {
       start = clamp(1 - (y - top - cap / 2) / travel, 0, 1);
@@ -261,7 +261,7 @@ export function XFader({ s, liveA, liveB }: { s: Slider; liveA: boolean; liveB: 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !rail.current) return;
     const r = rail.current.getBoundingClientRect();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    holdPointer(e);
     const onCap = Math.abs(e.clientX - (r.left + v * r.width)) <= 18;
     const start = onCap ? s.value : clamp((e.clientX - r.left) / r.width, 0, 1);
     if (!onCap) n.set(start);
@@ -306,7 +306,7 @@ export function LevelBar({ s, color, max, label, segments = 20 }: { s: Slider; c
     <div ref={(el) => { n.wheelRef(el); }} className="st-lvl" style={{ '--k': color } as CSSProperties} role="slider" tabIndex={0}
       aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(s.value * 100) / 100} aria-valuetext={fmtDb(s.value)}
       title={tr`${label}: ${fmtDb(s.value)}. Нажмите или протяните по шкале, крутите колёсиком; двойной щелчок — 0 дБ`}
-      onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); dragging.current = true; at(e); }}
+      onPointerDown={(e) => { if (e.button !== 0) return; holdPointer(e); dragging.current = true; at(e); }}
       onPointerMove={(e) => { if (dragging.current) at(e); }}
       onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}
       onKeyDown={n.onKeyDown} onDoubleClick={n.onDoubleClick}>

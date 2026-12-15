@@ -11,6 +11,7 @@ import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import { iconBtn, LibraryPicker, PreviewButton, TrackRows, type PickWords, type Preview } from './LibraryPicker.tsx';
 import { PAD_DEFAULT_COLOR, PAD_HINT, PAD_LABEL } from './padState.ts';
+import { PlaylistOptions } from './PlaylistShelf.tsx';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon, KIND_LABEL, TAG_COLORS, tagStyle, TRANSITION_LABEL } from './ui.tsx';
 import { tr } from './i18n.ts';
@@ -240,7 +241,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
               <select value={drafts.playlist.playlistId || ''} onChange={(e) => { const id = Number(e.target.value); set('playlist', { playlistId: id }); const p = playlists.find((x) => x.id === id); if (p && !label.trim()) setLabel(p.name.slice(0, 60)); }}
                 aria-label={tr('Плейлист')} className="w-full rounded-md border border-line bg-bg px-3 py-2 text-sm text-ink">
                 <option value="">{tr('— выберите плейлист —')}</option>
-                {playlists.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.trackIds.length})</option>)}
+                <PlaylistOptions withCount />
               </select>
               {!playlists.length && <p className="text-xs text-warn">{tr('Плейлистов пока нет: создайте их на вкладке «Плейлисты».')}</p>}
             </div>

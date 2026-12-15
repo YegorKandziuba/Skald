@@ -42,6 +42,8 @@ interface LibraryBackup {
   tracks: BackupTrack[];
   tags: { name: string; color: string | null }[];
   playlists: Playlist[];
+  /** Since 0.16: the folders the playlists' folderId point at, and the folders they sit in. */
+  playlistFolders?: { id: number; name: string; parentId?: number | null }[];
   board: BoardExport;
 }
 
@@ -124,6 +126,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
       })),
       tags: d.repo.listTags().map((t) => ({ name: t.name, color: t.color })),
       playlists: d.playlists.list(),
+      playlistFolders: d.playlists.folders().map((f) => ({ id: f.id, name: f.name, parentId: f.parentId })),
       board: d.board.export(),
     };
     const day = new Date().toISOString().slice(0, 10);
@@ -172,12 +175,24 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
     });
 
     const existing = new Set(d.playlists.list().map((p) => p.name));
+    // A playlist's folder, as the path of names from the top: found or made again in this library.
+    const savedFolders = new Map((body.playlistFolders ?? []).map((f) => [f.id, f]));
+    const pathOf = (id: number) => {
+      const names: string[] = [];
+      for (let at: number | null = id, guard = 0; at !== null && guard < 16; guard++) {
+        const f = savedFolders.get(at);
+        if (!f) break;
+        names.unshift(f.name);
+        at = f.parentId ?? null;
+      }
+      return names;
+    };
     let playlistsAdded = 0;
     const playlistIdMap = new Map<number, number>();
     for (const p of body.playlists ?? []) {
       const ids = p.trackIds.map((x) => idMap.get(x)).filter((x): x is string => !!x);
       if (existing.has(p.name)) continue;
-      const created = d.playlists.create(p.name, ids);
+      const created = d.playlists.create(p.name, ids, p.folderId != null ? d.playlists.folderPath(pathOf(p.folderId)) : null);
       d.playlists.update(created.id, { mode: p.mode, shuffle: p.shuffle, repeat: p.repeat, preset: p.preset, transitionMs: p.transitionMs });
       playlistIdMap.set(p.id, created.id);
       playlistsAdded++;

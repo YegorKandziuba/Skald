@@ -47,6 +47,8 @@ declare const game: {
     registerMenu(namespace: string, key: string, data: Record<string, unknown>): void;
   };
   modules: { get(id: string): { api?: unknown } | undefined };
+  /** The world's playlists (read for the import into the deck). */
+  playlists: { contents: unknown[] };
 };
 
 declare const foundry: {

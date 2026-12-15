@@ -135,10 +135,24 @@ export interface UploadStatus {
 /** manual: each track loops until "next"; auto: each track plays once and mixes into the next. */
 export type PlaylistMode = 'manual' | 'auto';
 
+/** A folder of playlists (one level). */
+export interface PlaylistFolder {
+  id: number;
+  name: string;
+  sort: number;
+  /** The folder it sits in; null at the top. */
+  parentId: number | null;
+}
+
+/** How deep playlist folders go: a folder in a folder in a folder, and no further. */
+export const PLAYLIST_FOLDER_DEPTH = 3;
+
 export interface Playlist {
   id: number;
   name: string;
   sort: number;
+  /** null: not in a folder. */
+  folderId: number | null;
   mode: PlaylistMode;
   shuffle: boolean;
   /** Start over after the last track. */
@@ -149,4 +163,4 @@ export interface Playlist {
   trackIds: string[];
 }
 
-export type PlaylistPatch = Partial<Pick<Playlist, 'name' | 'mode' | 'shuffle' | 'repeat' | 'preset' | 'transitionMs'>>;
+export type PlaylistPatch = Partial<Pick<Playlist, 'name' | 'folderId' | 'mode' | 'shuffle' | 'repeat' | 'preset' | 'transitionMs'>>;

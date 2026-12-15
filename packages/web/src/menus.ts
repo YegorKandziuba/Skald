@@ -36,10 +36,11 @@ function shared(ids: string[], newPlaylistName: string): MenuEntry[] {
   return entries;
 }
 
+/** What the place the menu opens from can do; a menu leaves out what it cannot (the list beside the pads has no properties window). */
 export interface TrackMenuActions {
-  info: (t: Track) => void;
-  preview: (t: Track) => void;
-  select: (ids: string[]) => void;
+  info?: (t: Track) => void;
+  preview?: (t: Track) => void;
+  select?: (ids: string[]) => void;
 }
 
 /** Menu of one track, or of the whole selection when the track is part of it. */
@@ -50,8 +51,8 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
     const ready = t.cacheStatus === 'ready' && !t.missing && foundry.connected;
     const entries: MenuEntry[] = [];
     if (single) {
-      entries.push({ label: tr('Свойства…'), onClick: () => act.info(t) });
-      entries.push({ label: tr('Прослушать у себя'), onClick: () => act.preview(t), disabled: t.cacheStatus !== 'ready' });
+      if (act.info) entries.push({ label: tr('Свойства…'), onClick: () => act.info!(t) });
+      if (act.preview) entries.push({ label: tr('Прослушать у себя'), onClick: () => act.preview!(t), disabled: t.cacheStatus !== 'ready' });
       if (t.kind === 'music') {
         entries.push({ label: tr('В деку A'), onClick: () => send({ type: 'cmd.deck.load', deck: 'A', trackId: t.id }), disabled: !ready });
         entries.push({ label: tr('В деку B'), onClick: () => send({ type: 'cmd.deck.load', deck: 'B', trackId: t.id }), disabled: !ready });
@@ -64,7 +65,7 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
       label: single ? tr('На пэд (открытая страница)') : tr`На пэды: ${ids.length} шт.`,
       onClick: () => { const set = new Set(ids); for (const x of useStore.getState().tracks.filter((y) => set.has(y.id))) void addToPad(x); },
     });
-    if (single) entries.push({ label: tr('Выбрать несколько…'), onClick: () => act.select(ids) });
+    if (single && act.select) entries.push({ label: tr('Выбрать несколько…'), onClick: () => act.select!(ids) });
     entries.push({ divider: true }, ...shared(ids, single ? t.title.slice(0, 60) : tr('Новый плейлист')));
     return entries;
   };

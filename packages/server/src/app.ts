@@ -19,6 +19,8 @@ import { BoardRepo } from './board/repo.ts';
 import { PadRunner } from './board/pads.ts';
 import { registerBoardRoutes } from './http/board.ts';
 import { registerPlaylistRoutes } from './http/playlists.ts';
+import { registerFoundryRoutes } from './http/foundry.ts';
+import { FoundryImport } from './foundry/import.ts';
 import { QueueService } from './playlists/queue.ts';
 import { PlaylistRepo } from './playlists/repo.ts';
 import { registerRoutes } from './http/routes.ts';
@@ -29,7 +31,7 @@ import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.15.1';
+export const VERSION = '0.15.2';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -101,6 +103,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const playlists = new PlaylistRepo(db);
   const queue = new QueueService(playlists, playback, repo);
   const board = new BoardRepo(db);
+  const foundryImport = new FoundryImport({
+    db, hub, playlists, cacheFolder: cfg.cacheFolder, sourceDirs: cfg.sourceDirs,
+    foundryData: cfg.delivery === 'local' ? cfg.foundryDataPath : '',
+  });
   board.ensureDefault();
   // Upload mode: the module in the game master's Foundry uploads the copies; playlist and pad tracks go first.
   const uploads = upload ? new UploadService({
@@ -147,6 +153,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (report.type === 'foundry.storage') return uploads?.storage(client, report.files);
       if (report.type === 'foundry.uploaded') return uploads?.uploaded(report.key, report.path);
       if (report.type === 'foundry.uploadFailed') return uploads?.failed(report.key, report.error);
+      if (report.type === 'foundry.playlists') return foundryImport.receive(report.requestId, report.playlists);
       if (report.type === 'foundry.state') {
         clearTimeout(awaitingState.get(client));
         awaitingState.delete(client);
@@ -233,6 +240,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   registerRoutes(app, { repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged });
   registerBoardRoutes(app, board, hub);
   registerPlaylistRoutes(app, playlists, queue, hub);
+  registerFoundryRoutes(app, foundryImport, hub);
   registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner });
   registerSetupRoutes(app, { cfg });
 

@@ -72,6 +72,7 @@ export class Hub {
       case 'foundry.storage':
       case 'foundry.uploaded':
       case 'foundry.uploadFailed':
+      case 'foundry.playlists':
         if (client.role === 'foundry') this.handlers.onFoundryReport?.(msg, client);
         return;
       case 'foundry.clients':
@@ -86,8 +87,13 @@ export class Hub {
     }
   }
 
+  /** The game master's Foundry that is connected (the one the console shows). */
+  get foundryClient(): Client | null {
+    return [...this.#clients].find((c) => c.role === 'foundry' && c.foundry) ?? null;
+  }
+
   get foundryLink(): FoundryLink {
-    const f = [...this.#clients].find((c) => c.role === 'foundry' && c.foundry);
+    const f = this.foundryClient;
     return f?.foundry ? { connected: true, ...f.foundry, players: f.players ?? [] } : { connected: false };
   }
 

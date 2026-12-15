@@ -45,6 +45,14 @@ body { margin: 0; font-weight: 500; background: var(--color-bg); color: var(--co
 .xfader::-moz-range-thumb { width: 26px; height: 36px; border-radius: 6px; background: var(--color-ink); border: 2px solid var(--color-bg); }
 .xfader:focus-visible { outline: 2px solid var(--color-ok); outline-offset: 2px; border-radius: 6px; }
 
+/*
+ * Sliders (faders, knobs, the crossfader, level bars, the waveform) never start a text selection, and while one is
+ * held nothing on the page can be selected (html.sliding, see holdPointer): a drag that wandered over text used to
+ * select it, and the next press on that text dragged the text instead of the slider.
+ */
+[role="slider"] { user-select: none; -webkit-user-select: none; touch-action: none; }
+html.sliding, html.sliding * { user-select: none !important; -webkit-user-select: none !important; }
+
 /* Keyboard focus is always visible (mouse clicks do not show it). */
 :where(button, a, [role="button"], [role="tab"], summary):focus-visible { outline: 2px solid var(--color-ok); outline-offset: 2px; border-radius: 6px; }
 /* Covers keep the same sharp resampling at rest and on hover. */

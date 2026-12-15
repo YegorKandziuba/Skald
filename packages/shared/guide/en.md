@@ -34,6 +34,7 @@ How tracks get into Foundry depends on where it runs:
 - **The headphones** on a track play it for you alone. That sound never reaches Foundry.
 - **Track properties** (click a track): the title and other details, its loudness relative to the rest, the point it starts playing from, and its cues.
 - You can drag tracks with the mouse onto the decks, into playlists and onto pads.
+- The small library next to the pads and playlists opens the same menu with a right click.
 
 ## Decks and transitions
 
@@ -68,12 +69,17 @@ If you load another track onto a deck or press a music pad, the playlist lets go
 
 Playlists are made in the "Playlists" tab on the right. Add tracks with the "+ Add tracks" button, by dragging them from the library or with a right click on a track.
 
+- **Folders.** Playlists go into folders, and folders into one another, up to three levels deep. The list shows as rows, where folders fold, or as tiles: a folder opens to show its folders and playlists. Drag a playlist or a folder onto another folder. To move it one level up, drag it onto "No folder", onto the back button or onto a step of the path above the open folder. Deleting a folder deletes nothing in it: everything moves to where the folder was.
+- **From Foundry.** The "From Foundry" button brings over the playlists of the open world. Skald looks for their sounds in the library and shows how many it found. Foundry's folders become Skald folders, and the mode, shuffle and transition length follow the playlist's settings. Nothing changes in Foundry itself. If Foundry runs on this computer and some sounds lie in its folders outside the library, the window offers to add those folders to the library.
+- **A right click** on a playlist: play through the decks, name, mode, folder, copy, a pad from it, delete. On a folder: a new playlist or folder inside, name, where to put it, delete. On a track in a playlist: play the playlist from this track, listen yourself, move it, take it out.
+
 ## Ambience and sounds
 
 - **Ambience** is background layers: rain, a tavern, a forest. Up to six layers play at once, each with its own volume.
 - **A sound** plays once: a door, thunder, a bell. A sound can be allowed to lower the music and ambience while it plays.
 - **Three sliders** set the overall volume of music, ambience and sounds for every player.
 - **Fade out** brings everything down over 2.5 seconds. **Panic stop** means silence at once.
+- **A right click** on a layer: remove it, pick its volume, make a pad of it, or gather all playing layers into one scene pad.
 
 ## Pads
 
@@ -88,6 +94,8 @@ What a pad can do:
 - **Sound**: play a sound.
 
 To add, change and rearrange pads, press "Edit". You can simply drag a track onto a cell. Projects are saved to a file and loaded from a file through the "⋮" menu.
+
+**A right click** on a pad: start or stop it, edit, listen yourself, rename, copy, move to another page, remove. On an empty cell: add a pad there. On a page tab: name, grid size, new page, delete.
 
 ## The panel in Foundry
 

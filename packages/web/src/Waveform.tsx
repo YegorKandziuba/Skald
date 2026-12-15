@@ -3,6 +3,7 @@
 // it can be zoomed in (a part of the track, `view`) with the detailed peaks.
 import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import { tr } from './i18n.ts';
+import { holdPointer } from './util.ts';
 
 interface Peaks { rate: number; peaks: number[] }
 const cache = new Map<string, Promise<Peaks | null>>();
@@ -169,7 +170,7 @@ export function Waveform({ trackId, duration, position, cue, hotCues, region, ac
   const xAt = (clientX: number) => clientX - canvas.current!.getBoundingClientRect().left;
   const down = (e: PointerEvent) => {
     if (disabled || !duration || e.button !== 0) return;
-    (e.target as Element).setPointerCapture(e.pointerId);
+    holdPointer(e);
     setDrag({ x0: xAt(e.clientX), x1: xAt(e.clientX) });
   };
   const move = (e: PointerEvent) => { if (drag) setDrag({ ...drag, x1: xAt(e.clientX) }); };

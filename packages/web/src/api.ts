@@ -1,6 +1,6 @@
 // Thin client for the Companion server REST API (same origin; Vite proxies it in development).
 import { lang, translate } from './i18n.ts';
-import type { BatchPatch, Board, BoardExport, ImportResult, Pad, PadInput, Playlist, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
+import type { BatchPatch, Board, BoardExport, FoundryImportPreview, FoundryImportResult, ImportResult, Pad, PadInput, Playlist, PlaylistFolder, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
 
 export interface SetupDetect { foundryData: string | null; foundryDataFrom: string | null; moduleVersion: string | null; musicGuess: string | null }
 
@@ -29,11 +29,20 @@ export const api = {
   batch: (p: BatchPatch) => fetch('/api/tracks/batch', send('POST', p)).then((r) => json<Track[]>(r)),
   resetMeta: (id: string) => fetch(`/api/tracks/${id}/reset-meta`, send('POST')).then((r) => json<Track>(r)),
   playlists: () => fetch('/api/playlists').then((r) => json<Playlist[]>(r)),
-  createPlaylist: (name: string, trackIds: string[] = []) => fetch('/api/playlists', send('POST', { name, trackIds })).then((r) => json<Playlist>(r)),
+  createPlaylist: (name: string, trackIds: string[] = [], folderId: number | null = null) => fetch('/api/playlists', send('POST', { name, trackIds, folderId })).then((r) => json<Playlist>(r)),
+  playlistFolders: () => fetch('/api/playlist-folders').then((r) => json<PlaylistFolder[]>(r)),
+  createPlaylistFolder: (name: string, parentId: number | null = null) => fetch('/api/playlist-folders', send('POST', { name, parentId })).then((r) => json<PlaylistFolder>(r)),
+  renamePlaylistFolder: (id: number, name: string) => fetch(`/api/playlist-folders/${id}`, send('PATCH', { name })).then((r) => json<unknown>(r)),
+  /** Into another folder, or to the top (null). */
+  movePlaylistFolder: (id: number, parentId: number | null) => fetch(`/api/playlist-folders/${id}`, send('PATCH', { parentId })).then((r) => json<unknown>(r)),
+  deletePlaylistFolder: (id: number) => fetch(`/api/playlist-folders/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
   updatePlaylist: (id: number, p: PlaylistPatch) => fetch(`/api/playlists/${id}`, send('PATCH', p)).then((r) => json<unknown>(r)),
   setPlaylistTracks: (id: number, trackIds: string[]) => fetch(`/api/playlists/${id}/tracks`, send('PUT', { trackIds })).then((r) => json<unknown>(r)),
   addToPlaylist: (id: number, trackIds: string[], position?: number) => fetch(`/api/playlists/${id}/tracks`, send('POST', { trackIds, position })).then((r) => json<{ added: number }>(r)),
   deletePlaylist: (id: number) => fetch(`/api/playlists/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
+  /** The Foundry world's playlists and which of their sounds the library has. */
+  foundryPlaylists: () => fetch('/api/foundry/playlists').then((r) => json<FoundryImportPreview>(r)),
+  importFoundryPlaylists: (ids: string[]) => fetch('/api/foundry/playlists/import', send('POST', { ids })).then((r) => json<FoundryImportResult>(r)),
   retranscode: (id: string) => fetch(`/api/tracks/${id}/retranscode`, send('POST')).then((r) => json<{ queued: boolean }>(r)),
   createTag: (name: string, color?: string | null) => fetch('/api/tags', send('POST', { name, color })).then((r) => json<Tag[]>(r)),
   updateTag: (id: number, p: { name?: string; color?: string | null }) => fetch(`/api/tags/${id}`, send('PATCH', p)).then((r) => json<Tag[]>(r)),

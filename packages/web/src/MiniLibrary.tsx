@@ -1,7 +1,10 @@
-// A narrow track list next to playlists and pads: search, pick a type, drag tracks across.
+// A narrow track list next to playlists and pads: search, pick a type, drag tracks across; a right click gives the
+// library's menu of the track.
 import { useMemo, useState } from 'react';
 import type { TrackKind } from '@skald/shared';
+import { useMenu } from './ContextMenu.tsx';
 import { dragTracks } from './dnd.ts';
+import { trackMenu } from './menus.ts';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon, KIND_DOT, KIND_LABEL } from './ui.tsx';
 import { tr } from './i18n.ts';
@@ -13,6 +16,7 @@ export function MiniLibrary({ defaultKind = 'all', onClose }: { defaultKind?: Tr
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<TrackKind | 'all'>(defaultKind);
   const [tag, setTag] = useState('');
+  const openMenu = useMenu((s) => s.open);
   const needle = q.trim().toLowerCase();
   const list = useMemo(() => tracks.filter((t) => (kind === 'all' || t.kind === kind) && (!tag || t.tags.includes(tag))
     && (!needle || trackMatches(t, needle))).slice(0, 400),
@@ -42,7 +46,7 @@ export function MiniLibrary({ defaultKind = 'all', onClose }: { defaultKind?: Tr
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {list.map((t) => (
-          <li key={t.id} draggable onDragStart={(e) => dragTracks(e, [t.id], t.title)}
+          <li key={t.id} draggable onDragStart={(e) => dragTracks(e, [t.id], t.title)} onContextMenu={(e) => openMenu(e, t.title, trackMenu(t, [t.id], {}))}
             className="flex cursor-grab items-center gap-2 rounded-md px-2 py-1.5 hover:bg-panel-2 active:cursor-grabbing" title={`${t.title} — ${t.relDir}`}>
             <span className="relative shrink-0">
               <Cover t={t} px={32} className="size-8 rounded border border-line" />

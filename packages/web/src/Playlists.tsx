@@ -1,9 +1,14 @@
-// Playlists: make them, order them, and play them through the decks.
+// Playlists: make them, sort them into folders, order them, and play them through the decks.
 // A playlist does not belong to one deck: it feeds both in turn, so each change of track is a real transition.
 import { useMemo, useState, type DragEvent } from 'react';
 import { carriesTracks, droppedTracks } from './dnd.ts';
 import { MiniLibrary } from './MiniLibrary.tsx';
 import { PlaylistBuilder } from './PlaylistBuilder.tsx';
+import { useMenu } from './ContextMenu.tsx';
+import { playlistTrackMenu } from './playlistMenus.ts';
+import { FoundryImportDialog } from './FoundryImport.tsx';
+import { PlaylistOptions, ShelfList, ShelfTiles, ShelfToolbar, useClosedFolders, usePlaylistTree, type ShelfProps } from './PlaylistShelf.tsx';
+import { holdsMoreFolders, optionLabel, pathOf } from './playlistTree.ts';
 import type { Playlist, PlaylistPatch, Track, TransitionPreset } from '@skald/shared';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
@@ -31,13 +36,12 @@ export async function addTracksToPlaylist(target: number | 'new', trackIds: stri
 
 /** A compact "+ to playlist" picker. */
 export function PlaylistSelect({ trackIds, label = tr('+ В плейлист'), disabled }: { trackIds: string[]; label?: string; disabled?: boolean }) {
-  const playlists = useStore((s) => s.playlists);
   return (
     <select value="" disabled={disabled} aria-label={tr('Добавить в плейлист')}
       onChange={(e) => { const v = e.target.value; if (v) void addTracksToPlaylist(v === 'new' ? 'new' : Number(v), trackIds); }}
       className="rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink disabled:opacity-40">
       <option value="">{label}</option>
-      {playlists.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <PlaylistOptions />
       <option value="new">{tr('Новый плейлист…')}</option>
     </select>
   );
@@ -48,6 +52,7 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
   panel: boolean; onPanel: () => void;
 }) {
   const tracks = useStore((s) => s.tracks);
+  const tree = usePlaylistTree();
   const queue = useStore((s) => s.playback?.queue ?? null);
   const send = useStore((s) => s.send);
   const foundryOn = useStore((s) => s.foundry.connected);
@@ -55,6 +60,7 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [dropEnd, setDropEnd] = useState(false);
+  const openMenu = useMenu((s) => s.open);
   /** Tracks dragged in from the library: inserted before row `at` (or at the end). */
   const insert = (e: DragEvent, at?: number) => {
     e.preventDefault();
@@ -83,7 +89,7 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="space-y-3 border-b border-line px-3 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <button type="button" onClick={onBack} aria-label={tr('К списку плейлистов')} className="grid size-8 shrink-0 place-items-center rounded-md border border-line text-ink-2 hover:text-ink md:hidden"><Icon name="back" /></button>
+          <button type="button" onClick={onBack} aria-label={tr('К списку плейлистов')} title={tr('К списку плейлистов')} className="grid size-8 shrink-0 place-items-center rounded-md border border-line text-ink-2 hover:text-ink md:hidden"><Icon name="back" /></button>
           <input key={playlist.id + playlist.name} defaultValue={playlist.name} aria-label={tr('Название плейлиста')} maxLength={80}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
             onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== playlist.name) patch({ name: v }); else e.target.value = playlist.name; }}
@@ -100,6 +106,15 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
           <span className="mx-1 h-5 w-px bg-line" />
           <button type="button" aria-pressed={playlist.shuffle} onClick={() => patch({ shuffle: !playlist.shuffle })} className={seg(playlist.shuffle)} title={tr('Играть в случайном порядке')}>{tr('Вперемешку')}</button>
           <button type="button" aria-pressed={playlist.repeat} onClick={() => patch({ repeat: !playlist.repeat })} className={seg(playlist.repeat)} title={tr('После последнего трека начать сначала')}>{tr('По кругу')}</button>
+          <span className="mx-1 h-5 w-px bg-line" />
+          <label className="inline-flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
+            <Icon name="folder" className="size-3.5 shrink-0" />
+            <select value={playlist.folderId ?? ''} onChange={(e) => patch({ folderId: e.target.value ? Number(e.target.value) : null })} aria-label={tr('Папка')}
+              className="max-w-44 rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink">
+              <option value="">{tr('без папки')}</option>
+              {tree.flat.map((n) => <option key={n.folder.id} value={n.folder.id}>{optionLabel(n)}</option>)}
+            </select>
+          </label>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs text-ink-3">{tr('Переход между треками')}</span>
@@ -136,6 +151,7 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
               <li key={t.id} draggable onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
                 onDragOver={(e: DragEvent) => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver((o) => (o === i ? null : o))}
                 onDrop={(e) => { if (carriesTracks(e)) return insert(e, i); e.preventDefault(); if (drag !== null) move(drag, i); setDrag(null); setOver(null); }} onDragEnd={() => { setDrag(null); setOver(null); }}
+                onContextMenu={(e) => openMenu(e, t.title, playlistTrackMenu(playlist.id, t.id, i, onPreview))}
                 className={`flex min-w-0 items-center gap-2 border-b border-line px-2 py-1.5 ${now ? 'bg-ok/10' : ''} ${over === i && drag !== i ? 'border-t-2 border-t-ok' : ''}`}>
                 <span className="w-6 shrink-0 cursor-grab text-center text-xs tabular-nums text-ink-3" title={tr('Перетащите, чтобы поменять порядок')}>{now ? '▶' : i + 1}</span>
                 <span className="min-w-0 flex-1">
@@ -174,58 +190,85 @@ export function Playlists({ previewId, previewing, onPreview }: { previewId: str
   const playlists = useStore((s) => s.playlists);
   const queue = useStore((s) => s.playback?.queue ?? null);
   const [openPref, setOpenPref] = usePref<string>('skald.playlist', '');
+  const [view, setView] = usePref<'list' | 'grid'>('skald.playlistView', 'list');
+  /** Narrow screens: the column or the editor. */
   const [mobileList, setMobileList] = useState(true);
-  const [newName, setNewName] = useState('');
+  /** Tiles: the folder opened in the column ('' for the tiles themselves). */
+  const [folderPref, setFolderPref] = usePref<string>('skald.playlistFolderOpen', '');
+  const folderId = folderPref ? Number(folderPref) : null;
   const [panel, setPanel] = usePref<'on' | 'off'>('skald.playlistPanel', 'off');
-  const [dropOn, setDropOn] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const tree = usePlaylistTree();
+  const [closed, toggleFolder, revealFolders] = useClosedFolders();
+  /** Tiles: the opened folder, if it is still there. */
+  const shown = view === 'grid' && folderId !== null ? tree.byId.get(folderId) ?? null : null;
   const open = playlists.find((p) => String(p.id) === openPref) ?? playlists[0] ?? null;
-  const create = async () => {
-    const name = newName.trim() || tr('Новый плейлист');
-    try { const p = await api.createPlaylist(name); setNewName(''); setOpenPref(String(p.id)); setMobileList(false); } catch (e) { fail(e); }
-  };
+  const openPlaylist = (id: number) => { setOpenPref(String(id)); setMobileList(false); };
   const remove = (p: Playlist) => {
     if (window.confirm(tr`Удалить плейлист «${p.name}»? Треки в библиотеке останутся.`)) void api.deletePlaylist(p.id).catch(fail);
   };
+  /** Rows: unfold the way down to this folder. */
+  const reveal = (folderId: number) => {
+    const node = tree.byId.get(folderId);
+    revealFolders(node ? pathOf(node).map((n) => n.folder.id) : [folderId]);
+  };
+  /** A folder at the top or inside `parentId`; it opens (tiles) or shows (rows), its name ready to type. */
+  const newFolder = async (parentId: number | null) => {
+    try {
+      const f = await api.createPlaylistFolder(tr('Новая папка'), parentId);
+      if (view === 'grid') setFolderPref(String(f.id));
+      else if (parentId !== null) reveal(parentId);
+      setRenaming(f.id);
+    } catch (e) { fail(e); }
+  };
+  const addIn = async (folderId: number) => {
+    try {
+      const p = await api.createPlaylist(tr('Новый плейлист'), [], folderId);
+      if (view === 'grid') setFolderPref(String(folderId)); else reveal(folderId);
+      openPlaylist(p.id);
+    } catch (e) { fail(e); }
+  };
+  const shelfProps: ShelfProps = {
+    tree, closed, toggle: toggleFolder, renaming, setRenaming, openId: open?.id ?? null,
+    live: queue?.active ? queue.playlistId : null, onOpen: openPlaylist, onAddIn: (id) => void addIn(id), onNewFolderIn: (id) => void newFolder(id),
+    onDropTracks: (id, ids) => void addTracksToPlaylist(id, ids), onDelete: remove,
+  };
+  const toolbar = (
+    <ShelfToolbar view={view} setView={(v) => { setView(v); setMobileList(true); }} onCreated={openPlaylist}
+      folderId={shown?.folder.id ?? null} folderFull={!holdsMoreFolders(shown)}
+      onNewFolder={() => void newFolder(shown?.folder.id ?? null)} onImport={() => setImporting(true)} />
+  );
+  const editor = open && (
+    <Editor key={open.id} playlist={open} previewId={previewId} previewing={previewing} onPreview={onPreview} onDelete={() => remove(open)}
+      onBack={() => setMobileList(true)}
+      panel={panel === 'on'} onPanel={() => setPanel(panel === 'on' ? 'off' : 'on')} />
+  );
+  const library = panel === 'on' && open && <div className="hidden min-h-0 lg:flex"><MiniLibrary defaultKind="music" onClose={() => setPanel('off')} /></div>;
+  const importDialog = importing && (
+    <FoundryImportDialog onClose={() => setImporting(false)} onDone={(r) => {
+      setImporting(false);
+      // Tiles: back to all folders, where the imported ones now are.
+      setFolderPref('');
+      const tracks = r.created.reduce((n, p) => n + p.tracks, 0);
+      useStore.setState({ notice: r.created.length ? tr`Импортировано плейлистов: ${r.created.length}, треков в них: ${tracks}` : tr('Ничего не импортировано: в выбранных плейлистах не нашлось треков') });
+      if (r.created[0]) openPlaylist(r.created[0].id);
+    }} />
+  );
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <aside className={`min-h-0 w-full flex-col border-line md:w-60 md:shrink-0 md:border-r ${panel === 'on' ? 'md:flex lg:hidden 2xl:flex' : 'md:flex'} ${mobileList ? 'flex' : 'hidden'}`}>
-        <div className="flex gap-2 p-3">
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} placeholder={tr('Новый плейлист')} aria-label={tr('Название нового плейлиста')}
-            className="min-w-0 flex-1 rounded-md border border-line bg-bg px-3 py-1.5 text-sm outline-none focus:border-ink-3" />
-          <button type="button" onClick={() => void create()} className="shrink-0 rounded-md bg-ink px-3 text-sm font-semibold text-bg" aria-label={tr('Создать плейлист')}>+</button>
-        </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {playlists.map((p) => {
-            const live = queue?.playlistId === p.id && queue.active;
-            return (
-              <li key={p.id} className={`group flex items-center rounded-lg ${dropOn === p.id ? 'ring-2 ring-ok' : ''}`}
-                onDragOver={(e) => { if (carriesTracks(e)) { e.preventDefault(); setDropOn(p.id); } }} onDragLeave={() => setDropOn((d) => (d === p.id ? null : d))}
-                onDrop={(e) => { e.preventDefault(); setDropOn(null); const ids = droppedTracks(e); if (ids.length) void addTracksToPlaylist(p.id, ids); }}>
-                <button type="button" onClick={() => { setOpenPref(String(p.id)); setMobileList(false); }}
-                  className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left ${open?.id === p.id ? 'bg-panel-2 text-ink' : 'text-ink-2 hover:bg-panel-2/60'}`}>
-                  <span className={`grid size-7 shrink-0 place-items-center rounded-md ${live ? 'bg-ok/20 text-ok' : 'bg-panel-2 text-ink-3'}`}><Icon name={live ? 'play' : 'list'} className="size-3.5" /></span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm">{p.name}</span>
-                    <span className="block text-xs text-ink-3">{p.trackIds.length} {trackWord(p.trackIds.length)} · {p.mode === 'auto' ? tr('автомикс') : tr('вручную')}</span>
-                  </span>
-                </button>
-                <button type="button" onClick={() => remove(p)} aria-label={tr`Удалить плейлист ${p.name}`} className="ml-1 hidden size-7 place-items-center rounded-md text-ink-3 hover:text-err group-hover:grid">
-                  <Icon name="close" className="size-3.5" />
-                </button>
-              </li>
-            );
-          })}
-          {!playlists.length && <li className="px-2 py-6 text-center text-sm text-ink-3">{tr('Плейлистов пока нет. Впишите название и нажмите «+».')}</li>}
-        </ul>
+      <aside className={`min-h-0 w-full flex-col border-line md:shrink-0 md:border-r ${view === 'grid' ? 'md:w-72' : 'md:w-60'} ${panel === 'on' ? 'md:flex lg:hidden 2xl:flex' : 'md:flex'} ${mobileList ? 'flex' : 'hidden'}`}>
+        {toolbar}
+        {view === 'grid'
+          ? <ShelfTiles props={shelfProps} folderId={folderId} setFolder={(id) => setFolderPref(id === null ? '' : String(id))} />
+          : <ShelfList {...shelfProps} />}
       </aside>
       <section className={`min-h-0 min-w-0 flex-1 md:flex ${mobileList ? 'hidden' : 'flex'}`}>
-        {open
-          ? <Editor key={open.id} playlist={open} previewId={previewId} previewing={previewing} onPreview={onPreview} onBack={() => setMobileList(true)} onDelete={() => remove(open)}
-              panel={panel === 'on'} onPanel={() => setPanel(panel === 'on' ? 'off' : 'on')} />
-          : <p className="m-auto p-6 text-sm text-ink-3">{tr('Создайте первый плейлист слева.')}</p>}
+        {editor || <p className="m-auto p-6 text-sm text-ink-3">{tr('Создайте первый плейлист слева.')}</p>}
       </section>
-      {panel === 'on' && open && <div className="hidden min-h-0 lg:flex"><MiniLibrary defaultKind="music" onClose={() => setPanel('off')} /></div>}
+      {library}
+      {importDialog}
     </div>
   );
 }

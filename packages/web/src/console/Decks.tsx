@@ -4,6 +4,7 @@
 import { AUTOMIX_SECONDS, DECKS, deckPosition, liveDeck, otherDeck, xfadeGain, type DeckId, type DeckStatus, type DeckView, type PlayingView, type QueueView, type Track } from '@skald/shared';
 import { useRef, useState, type CSSProperties } from 'react';
 import { api } from '../api.ts';
+import { useMenu } from '../ContextMenu.tsx';
 import { CueEditor, fmtFine } from '../CueEditor.tsx';
 import { carriesTracks, droppedTracks } from '../dnd.ts';
 import { MAX_LAYERS, useMix } from '../mix.ts';
@@ -13,6 +14,7 @@ import { Cover, TRANSITIONS_INFO } from '../ui.tsx';
 import { fmtTime, useNow, useThrottledSlider } from '../util.ts';
 import { CUE_COLORS, peakAt, usePeaks, Waveform } from '../Waveform.tsx';
 import { Bracket, fmtDb, Jog, LevelBar, Meter, Screws, Seg, VFader, XFader } from './controls.tsx';
+import { layerMenu } from './layerMenu.ts';
 import { tr } from '../i18n.ts';
 
 /** The cover for the jog's middle (about 50 px across): the server's nearest thumbnail, sharp on dense screens. */
@@ -187,6 +189,7 @@ export function Decks() {
 
 function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }) {
   const send = useStore((s) => s.send);
+  const openMenu = useMenu((s) => s.open);
   const vol = useThrottledSlider(p.volume, (v) => send({ type: 'cmd.volume', id: p.id, volume: v }));
   let pos = p.offset + Math.max(0, serverNow - p.since) / 1000;
   if (p.loop && p.duration) pos %= p.duration;
@@ -194,7 +197,7 @@ function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }) {
   const color = usePalette().bus[p.bus];
   const kind = p.kind === 'ambience' ? tr('слой') : p.kind === 'sfx' ? tr('звук') : tr('стингер');
   return (
-    <div className="st-layer">
+    <div className="st-layer" onContextMenu={(e) => openMenu(e, p.title, layerMenu(p.id))}>
       <span className="st-led" style={{ ['--l' as string]: color }} />
       <span className="nm" title={p.title}>{p.title}<small>{kind}{p.loop ? '' : `, ${fmtTime(pos)}${p.duration ? ` / ${fmtTime(p.duration)}` : ''}`}{p.duck ? tr(', приглушает') : ''}</small></span>
       {p.loop

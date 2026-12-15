@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
-import type { ScanStatus, Track } from '@skald/shared';
+import type { FoundryImportPreview, FoundryImportResult, Playlist, PlaylistFolder, ScanStatus, ServerMessage, Track } from '@skald/shared';
 import { startServer, type RunningServer } from '../src/app.ts';
 import { caseInsensitiveFs } from '../src/library/paths.ts';
 
@@ -156,5 +156,70 @@ describe('the server on this system', () => {
     const unpacked = await fetch(base + '/assets/big.js', { headers: { 'accept-encoding': 'identity' } });
     assert.equal(unpacked.headers.get('content-encoding'), null);
     assert.equal(await unpacked.text(), code);
+  });
+
+  it('imports a playlist from a connected Foundry and sorts it into a folder', async () => {
+    const tracks = await get<Track[]>('/api/tracks');
+    const night = tracks.find((t) => t.sourcePath.endsWith(names[0]!))!;
+    // A Foundry module that answers the request for the world's playlists.
+    const ws = new WebSocket(base.replace('http', 'ws') + '/ws');
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(String(ev.data)) as ServerMessage;
+      if (msg.type !== 'foundry.playlists.request') return;
+      ws.send(JSON.stringify({ type: 'foundry.playlists', requestId: msg.requestId, playlists: [
+        { id: 'pl1', name: 'Ночь в Бордо', folder: ['Бордо'], sort: 0, mode: 0, channel: 'music', fade: null,
+          sounds: [{ name: 'Ночь', path: `worlds/bordo/music/${encodeURIComponent(names[0]!)}`, repeat: true, volume: 0.5 }, { name: 'Нет', path: 'nowhere.ogg', repeat: true, volume: 0.5 }] },
+      ] }));
+    };
+    ws.send(JSON.stringify({ type: 'hello', role: 'foundry', clientName: 'Foundry: GM' }));
+    ws.send(JSON.stringify({ type: 'foundry.status', world: 'Бордо', user: 'GM', version: '14' }));
+    try {
+      let preview: FoundryImportPreview | null = null;
+      for (let i = 0; i < 20 && !preview; i++) {
+        const res = await fetch(base + '/api/foundry/playlists');
+        if (res.status === 200) preview = (await res.json()) as FoundryImportPreview;
+        else await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(preview, 'the import sees the connected Foundry');
+      assert.equal(preview.world, 'Бордо');
+      assert.deepEqual(preview.playlists[0]!.sounds.map((x) => [x.trackId, x.how]), [[night.id, 'file'], [null, null]]);
+
+      const res = await fetch(base + '/api/foundry/playlists/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: ['pl1'] }) });
+      const result = (await res.json()) as FoundryImportResult;
+      assert.deepEqual(result.created.map((c) => [c.name, c.tracks, c.missing]), [['Ночь в Бордо', 1, 1]]);
+      const folders = await get<PlaylistFolder[]>('/api/playlist-folders');
+      const made = (await get<Playlist[]>('/api/playlists')).find((p) => p.id === result.created[0]!.id)!;
+      assert.deepEqual([made.trackIds, made.mode, made.folderId], [[night.id], 'manual', folders.find((f) => f.name === 'Бордо')?.id]);
+
+      // Into a folder inside «Бордо»; a fourth level is refused; the inner folder goes and the playlist moves up.
+      const patch = (url: string, body: unknown, method = 'PATCH') => fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const bordo = folders.find((f) => f.name === 'Бордо')!;
+      const created = (await (await patch('/api/playlist-folders', { name: 'Ваншоты', parentId: bordo.id }, 'POST')).json()) as PlaylistFolder;
+      assert.equal(created.parentId, bordo.id);
+      const third = (await (await patch('/api/playlist-folders', { name: 'Лес', parentId: created.id }, 'POST')).json()) as PlaylistFolder;
+      const tooDeep = await patch('/api/playlist-folders', { name: 'Глубже', parentId: third.id }, 'POST');
+      assert.equal(tooDeep.status, 400);
+      assert.match(((await tooDeep.json()) as { error: string }).error, /трёх уровней/);
+      assert.equal((await patch(`/api/playlist-folders/${bordo.id}`, { parentId: third.id })).status, 400);
+      assert.equal((await patch(`/api/playlist-folders/${third.id}`, { parentId: null, name: 'Лес у Бордо' })).status, 200);
+      assert.deepEqual((await get<PlaylistFolder[]>('/api/playlist-folders')).filter((f) => f.id === third.id).map((f) => [f.name, f.parentId]), [['Лес у Бордо', null]]);
+      assert.equal((await patch(`/api/playlists/${made.id}`, { folderId: created.id })).status, 200);
+      assert.equal((await patch(`/api/playlists/${made.id}`, { folderId: 99999 })).status, 400);
+      const backup = await get<unknown>('/api/library/export');
+      assert.equal((await fetch(base + `/api/playlist-folders/${created.id}`, { method: 'DELETE' })).status, 200);
+      const after = (await get<Playlist[]>('/api/playlists')).find((p) => p.id === made.id)!;
+      assert.equal(after.folderId, bordo.id);
+
+      // A backup puts the playlist back into the same folders, one inside the other.
+      assert.ok((await fetch(base + `/api/playlists/${made.id}`, { method: 'DELETE' })).ok);
+      assert.ok((await patch('/api/library/import', backup, 'POST')).ok);
+      const back = (await get<Playlist[]>('/api/playlists')).find((p) => p.name === 'Ночь в Бордо')!;
+      const now = await get<PlaylistFolder[]>('/api/playlist-folders');
+      const backIn = now.find((f) => f.id === back.folderId);
+      assert.deepEqual([backIn?.name, now.find((f) => f.id === backIn?.parentId)?.name, back.trackIds, back.mode], ['Ваншоты', 'Бордо', [night.id], 'manual']);
+    } finally {
+      ws.close();
+    }
   });
 });

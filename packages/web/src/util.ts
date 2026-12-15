@@ -83,10 +83,36 @@ export function usePref<T extends string>(key: string, initial: T): [T, (v: T) =
   const [value, setValue] = useState<T>(() => {
     try { return (localStorage.getItem(key) as T | null) ?? initial; } catch { return initial; }
   });
-  const set = (v: T) => {
-    setValue(v);
-    try { localStorage.setItem(key, v); } catch { /* private mode */ }
-  };
-  return [value, set];
+  // Every place that keeps the same setting follows a change made in another (a menu opening a playlist).
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<{ key: string; value: string }>).detail; if (d.key === key) setValue(d.value as T); };
+    window.addEventListener(PREF_EVENT, on);
+    return () => window.removeEventListener(PREF_EVENT, on);
+  }, [key]);
+  return [value, (v: T) => setPref(key, v)];
+}
+
+const PREF_EVENT = 'skald-pref';
+
+/**
+ * Start dragging a slider: the pointer stays with it wherever it goes, any selected text is let go, and until the
+ * pointer is released nothing on the page can be selected (index.css, html.sliding).
+ */
+export function holdPointer(e: { currentTarget: Element; pointerId: number }) {
+  const el = e.currentTarget;
+  try { el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+  window.getSelection()?.removeAllRanges();
+  const root = document.documentElement;
+  root.classList.add('sliding');
+  const done = () => { root.classList.remove('sliding'); el.removeEventListener('lostpointercapture', done); el.removeEventListener('pointerup', done); el.removeEventListener('pointercancel', done); };
+  el.addEventListener('lostpointercapture', done);
+  el.addEventListener('pointerup', done);
+  el.addEventListener('pointercancel', done);
+}
+
+/** Change a setting from outside the components that keep it: they all follow. */
+export function setPref(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* private mode */ }
+  window.dispatchEvent(new CustomEvent(PREF_EVENT, { detail: { key, value } }));
 }
 

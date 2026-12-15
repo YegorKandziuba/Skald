@@ -20,3 +20,40 @@ export function droppedTracks(e: DragEvent): string[] {
     return [];
   }
 }
+
+/** Dragging a playlist onto a folder (the playlists screen). */
+export const PLAYLIST_MIME = 'application/x-skald-playlist';
+
+export function dragPlaylist(e: DragEvent, id: number, label: string) {
+  e.dataTransfer.setData(PLAYLIST_MIME, String(id));
+  e.dataTransfer.setData('text/plain', label);
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+export const carriesPlaylist = (e: DragEvent) => e.dataTransfer.types.includes(PLAYLIST_MIME);
+
+export function droppedPlaylist(e: DragEvent): number | null {
+  const id = Number.parseInt(e.dataTransfer.getData(PLAYLIST_MIME), 10);
+  return Number.isFinite(id) ? id : null;
+}
+
+export const PLAYLIST_FOLDER_MIME = 'application/x-skald-playlist-folder';
+/** The folder being dragged: a drop target asks whether it may take it before the drop (the data is hidden until then). */
+let draggingFolder: number | null = null;
+
+export function dragFolder(e: DragEvent, id: number, label: string) {
+  e.stopPropagation();
+  e.dataTransfer.setData(PLAYLIST_FOLDER_MIME, String(id));
+  e.dataTransfer.setData('text/plain', label);
+  e.dataTransfer.effectAllowed = 'move';
+  draggingFolder = id;
+}
+
+export const endFolderDrag = () => { draggingFolder = null; };
+export const draggedFolder = () => draggingFolder;
+export const carriesFolder = (e: DragEvent) => e.dataTransfer.types.includes(PLAYLIST_FOLDER_MIME);
+
+export function droppedFolder(e: DragEvent): number | null {
+  const id = Number.parseInt(e.dataTransfer.getData(PLAYLIST_FOLDER_MIME), 10);
+  return Number.isFinite(id) ? id : null;
+}

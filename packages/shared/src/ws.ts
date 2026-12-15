@@ -1,5 +1,6 @@
 // WebSocket protocol between the Companion server and its clients: web consoles and the Foundry module.
 import type { AudioCommand, BusId, DeckId, PlaybackSnapshot, PlayerAudioStatus } from './audio.ts';
+import type { FoundryPlaylist } from './foundry.ts';
 import type { PlaylistMode, ScanStatus, Tag, Track, TrackKind, UploadStatus } from './models.ts';
 
 export type ClientRole = 'console' | 'foundry';
@@ -163,7 +164,9 @@ export type FoundryReport =
   /** Upload mode: the files already in Foundry's folder for the deck (file name → path to play it by). */
   | { type: 'foundry.storage'; files: Record<string, string> }
   | { type: 'foundry.uploaded'; key: string; path: string }
-  | { type: 'foundry.uploadFailed'; key: string; error: string };
+  | { type: 'foundry.uploadFailed'; key: string; error: string }
+  /** The world's playlists, the answer to foundry.playlists.request. */
+  | { type: 'foundry.playlists'; requestId: string; playlists: FoundryPlaylist[] };
 
 export type ClientMessage = HelloMessage | { type: 'ping'; t: number } | ConsoleCommand | FoundryReport;
 
@@ -190,6 +193,8 @@ export type ServerMessage =
   | { type: 'upload.config'; folder: string }
   /** Upload mode: fetch each file from the deck (url on this server) and upload it into Foundry. */
   | { type: 'upload.request'; items: UploadItem[] }
+  /** Read the world's playlists for the import (answer: foundry.playlists). */
+  | { type: 'foundry.playlists.request'; requestId: string }
   /** To the consoles. */
   | { type: 'upload.status'; status: UploadStatus };
 

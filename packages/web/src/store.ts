@@ -1,6 +1,6 @@
 // Client state: library, tags, scan status, playback and the WebSocket link to the Companion server.
 import { create } from 'zustand';
-import type { Board, ConsoleCommand, Playlist, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
+import type { Board, ConsoleCommand, Playlist, PlaylistFolder, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
 import { api } from './api.ts';
 import { tr, translate } from './i18n.ts';
 
@@ -25,6 +25,7 @@ interface State {
   board: Board | null;
   reloadBoard: () => Promise<void>;
   playlists: Playlist[];
+  playlistFolders: PlaylistFolder[];
   reloadPlaylists: () => Promise<void>;
   setPreview: (id: string | null) => void;
   reload: () => Promise<void>;
@@ -85,7 +86,11 @@ export const useStore = create<State>((set) => ({
   board: null,
   reloadBoard: async () => { set({ board: await api.board() }); },
   playlists: [],
-  reloadPlaylists: async () => { set({ playlists: await api.playlists() }); },
+  playlistFolders: [],
+  reloadPlaylists: async () => {
+    const [playlists, playlistFolders] = await Promise.all([api.playlists(), api.playlistFolders()]);
+    set({ playlists, playlistFolders });
+  },
   setPreview: (id) => set({ previewId: id }),
   reload: async () => {
     // News that came before the reload goes in first: the fresh list then replaces it, never the other way round

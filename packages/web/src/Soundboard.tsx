@@ -1,7 +1,8 @@
 // Soundboard: projects and pages of pads. On a wide screen the page is a fixed grid (empty cells keep their
 // place for muscle memory); on a phone it is three big tiles per row. Edit mode adds, edits and moves pads.
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { BoardExport, Pad, Page, Project } from '@skald/shared';
+import { useMenu } from './ContextMenu.tsx';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import { carriesTracks, droppedTracks } from './dnd.ts';
@@ -9,6 +10,7 @@ import { MiniLibrary } from './MiniLibrary.tsx';
 import { padInputFor } from './TrackPanel.tsx';
 import { PadEditor } from './PadEditor.tsx';
 import type { Preview } from './LibraryPicker.tsx';
+import { padMenu, padMenuTitle, pageMenu } from './padMenus.ts';
 import { PAD_DEFAULT_COLOR, PAD_LABEL, padStatus, padSubtitle, padTracksMissing, type PadStatus } from './padState.ts';
 import { useStore } from './store.ts';
 import { Icon } from './ui.tsx';
@@ -26,8 +28,8 @@ const note = (m: string) => useStore.setState({ notice: m });
  * The page tabs: one row that scrolls sideways with a soft fade at the edge that has more, the open page
  * kept in view. In edit mode a «+» for a new page stays pinned after the row instead of scrolling away.
  */
-function PageStrip({ pages, current, onShow, onAdd, short, studio }: {
-  pages: Page[]; current: number; onShow: (id: number) => void; onAdd: (() => void) | null; short: boolean; studio: boolean;
+function PageStrip({ pages, current, onShow, onAdd, onMenu, short, studio }: {
+  pages: Page[]; current: number; onShow: (id: number) => void; onAdd: (() => void) | null; onMenu: (e: MouseEvent, page: Page) => void; short: boolean; studio: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -52,7 +54,7 @@ function PageStrip({ pages, current, onShow, onAdd, short, studio }: {
       <div ref={ref} onScroll={measure} role="tablist" aria-label={tr('Страницы')}
         className={`st-pages-scroll no-scrollbar ${edges.left ? 'fade-l' : ''} ${edges.right ? 'fade-r' : ''}`}>
         {pages.map((g) => (
-          <button key={g.id} type="button" role="tab" aria-selected={g.id === current} onClick={() => onShow(g.id)} className="st-btn st-mode">
+          <button key={g.id} type="button" role="tab" aria-selected={g.id === current} onClick={() => onShow(g.id)} onContextMenu={(e) => onMenu(e, g)} className="st-btn st-mode">
             {studio && <span className="st-dot" />}{g.name}
           </button>
         ))}
@@ -127,15 +129,16 @@ function SizeForm({ page, onDone }: { page: Page; onDone: () => void }) {
   );
 }
 
-function PadTile({ pad, status, subtitle, missing, editing, tall, sound, onPress, onNext }: {
+function PadTile({ pad, status, subtitle, missing, editing, tall, sound, onPress, onNext, onMenu }: {
   pad: Pad; status: PadStatus; subtitle: string; missing: boolean; editing: boolean; tall: boolean; sound: PlayingView | null; onPress: () => void; onNext: () => void;
+  onMenu: (e: MouseEvent) => void;
 }) {
   const vol = usePadVolume(sound, !editing);
   const color = pad.color ?? PAD_DEFAULT_COLOR[pad.type];
   const on = status === 'on';
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(); } };
   return (
-    <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onKeyDown={key} aria-pressed={on} title={`${PAD_LABEL[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr('. Колёсико — громкость слоя') : ''}`}
+    <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onContextMenu={onMenu} onKeyDown={key} aria-pressed={on} title={`${PAD_LABEL[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr('. Колёсико — громкость слоя') : ''}`}
       draggable={editing} onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; }}
       style={{ borderColor: on ? color : `${color}88`, background: on ? `${color}66` : `${color}22`, boxShadow: on ? `0 0 0 2px ${color}, 0 0 18px ${color}55` : undefined }}
       className={`group relative flex min-w-0 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-xl border p-2 text-left outline-none transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ok ${tall ? 'min-h-[92px]' : 'min-h-[72px]'} ${missing ? 'opacity-50' : ''} ${status === 'cued' ? 'border-dashed' : ''}`}>
@@ -198,6 +201,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
     : []))), [pads, tracks]);
   const poolSize = (pad: Pad) => poolSizes.get(pad.id) ?? 0;
   const showPage = (id: number) => setPagePref(String(id));
+  const openMenu = useMenu((s) => s.open);
 
   if (!board || !page || !project) return <p className="px-4 py-10 text-center text-sm text-ink-3">{tr('Загрузка саундборда…')}</p>;
 
@@ -262,11 +266,18 @@ export function Soundboard({ preview }: { preview?: Preview }) {
     }
   };
   const menuItem = 'block w-full px-3 py-2 text-left text-sm text-ink-2 hover:bg-panel-2 hover:text-ink';
+  const onPadMenu = (pad: Pad) => (e: MouseEvent) => openMenu(e, padMenuTitle(pad), padMenu(pad.id, { edit: (p) => setEditor({ slot: p.slot, pad: p }), preview: preview?.onPreview }));
+  const onCellMenu = (slot: number) => (e: MouseEvent) => openMenu(e, tr`Ячейка ${slot + 1}`, () => [{ label: tr('Добавить пэд сюда…'), onClick: () => setEditor({ slot, pad: null }) }]);
+  const onPageMenu = (e: MouseEvent, g: Page) => openMenu(e, g.name, pageMenu(g.id, {
+    show: () => showPage(g.id),
+    size: () => { showPage(g.id); setDialog('size'); },
+    newPage: () => setDialog('newPage'),
+  }));
   // A narrow panel (a phone, or the pads beside the track list) puts the page tabs on a row of their own.
   const narrow = barWidth > 0 && barWidth < 640;
   const pageTabs = (
     <PageStrip pages={project.pages} current={page.id} onShow={showPage} studio={studio}
-      onAdd={editing ? () => setDialog('newPage') : null} short={narrow} />
+      onAdd={editing ? () => setDialog('newPage') : null} onMenu={onPageMenu} short={narrow} />
   );
 
   return (
@@ -342,13 +353,13 @@ export function Soundboard({ preview }: { preview?: Preview }) {
               return (
                 <div key={slot} {...dropHere} className={`st-cell ${dropSlot === slot ? 'drop' : ''}`}>
                   <StudioPad pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists)} missing={padTracksMissing(pad, byId, playlists)}
-                    editing={editing} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} />
+                    editing={editing} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} onMenu={onPadMenu(pad)} />
                 </div>
               );
             }
             if (!pad && studio) {
               return (
-                <div key={slot} {...dropHere} className={`st-cell ${dropSlot === slot ? 'drop' : ''}`}>
+                <div key={slot} {...dropHere} onContextMenu={onCellMenu(slot)} className={`st-cell ${dropSlot === slot ? 'drop' : ''}`}>
                   {editing || dropSlot === slot
                     ? <button type="button" onClick={() => setEditor({ slot, pad: null })} aria-label={tr`Добавить пэд в ячейку ${slot + 1}`} className="st-pad add">+</button>
                     : <div className="st-pad blank" aria-hidden="true" />}
@@ -359,17 +370,17 @@ export function Soundboard({ preview }: { preview?: Preview }) {
               return (
                 <div key={slot} {...dropHere} className={`min-w-0 rounded-xl ${dropSlot === slot ? 'ring-2 ring-ok' : ''}`}>
                   <PadTile pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists)} missing={padTracksMissing(pad, byId, playlists)}
-                    editing={editing} tall={compact} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} />
+                    editing={editing} tall={compact} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} onMenu={onPadMenu(pad)} />
                 </div>
               );
             }
             return editing || dropSlot === slot ? (
-              <button key={slot} type="button" {...dropHere} onClick={() => setEditor({ slot, pad: null })} aria-label={tr`Добавить пэд в ячейку ${slot + 1}`}
+              <button key={slot} type="button" {...dropHere} onClick={() => setEditor({ slot, pad: null })} onContextMenu={onCellMenu(slot)} aria-label={tr`Добавить пэд в ячейку ${slot + 1}`}
                 className={`grid ${compact ? 'min-h-[92px]' : 'min-h-[72px]'} place-items-center rounded-xl border border-dashed text-ink-3 transition hover:border-ink-3 hover:text-ink ${dropSlot === slot ? 'border-ok text-ok' : 'border-line'}`}>
                 <span className="text-lg leading-none">+</span>
               </button>
             ) : (
-              <div key={slot} {...dropHere} aria-hidden="true" className="min-h-[72px] rounded-xl border border-line/40" />
+              <div key={slot} {...dropHere} onContextMenu={onCellMenu(slot)} aria-hidden="true" className="min-h-[72px] rounded-xl border border-line/40" />
             );
           })}
         </div>

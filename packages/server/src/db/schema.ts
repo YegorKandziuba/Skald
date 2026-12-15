@@ -1,6 +1,6 @@
 // SQLite schema (Drizzle ORM). Playback state is not stored here: it lives in memory and in the snapshot.
 import { sql } from 'drizzle-orm';
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex, index, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
@@ -116,10 +116,22 @@ export const settings = sqliteTable('settings', {
 });
 
 /** Music playlists: an ordered list of tracks that feeds the two decks. */
+/** Folders the game master sorts playlists into (one level, like a campaign or a mood). */
+export const playlistFolders = sqliteTable('playlist_folders', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  /** The folder it sits in (null: at the top); at most PLAYLIST_FOLDER_DEPTH levels, kept by the repository. */
+  parentId: integer('parent_id').references((): AnySQLiteColumn => playlistFolders.id, { onDelete: 'set null' }),
+  createdAt: text('created_at').notNull().default(now),
+});
+
 export const playlists = sqliteTable('playlists', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
   sort: integer('sort').notNull().default(0),
+  /** null: not in a folder. A deleted folder leaves its playlists in the general list. */
+  folderId: integer('folder_id').references(() => playlistFolders.id, { onDelete: 'set null' }),
   /** manual: each track loops until "next"; auto: each track plays once and mixes into the next. */
   mode: text('mode', { enum: ['manual', 'auto'] }).notNull().default('manual'),
   shuffle: integer('shuffle', { mode: 'boolean' }).notNull().default(false),

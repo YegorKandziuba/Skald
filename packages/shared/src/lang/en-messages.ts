@@ -71,4 +71,12 @@ export const EN_MESSAGES: Record<string, string> = {
   "файл не загрузился: {0}": "the file failed to load: {0}",
   "приложение ответило {0}": "the app replied {0}",
   "Foundry не принял файл": "Foundry didn’t accept the file",
+  "Foundry не подключён: откройте мир под мастером.": "Foundry is not connected: open the world as the game master.",
+  "Модуль Skald в Foundry не ответил. Обновите модуль до последней версии и перезагрузите мир.": "The Skald module in Foundry did not answer. Update the module to the latest version and reload the world.",
+  "Не выбраны плейлисты": "No playlists chosen",
+  "Папка": "Folder",
+  "Папка не найдена": "Folder not found",
+  "Нужно название папки": "The folder needs a name",
+  "Глубже трёх уровней папки не вкладываются": "Folders go no deeper than three levels",
+  "Папку нельзя положить в неё саму или в её же вложенную папку": "A folder cannot go into itself or into a folder inside it",
 };

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { PadInput, Track, TrackKind, TrackPatch } from '@skald/shared';
 import { api } from './api.ts';
+import { openPadPage } from './padPage.ts';
 import { useStore } from './store.ts';
 import { fmt, Icon, TagChip } from './ui.tsx';
 import { PlaylistSelect } from './Playlists.tsx';
@@ -50,11 +51,7 @@ export function padInputFor(track: Track): PadInput {
 
 /** Put a track on the soundboard page that is open, as the pad that fits its type. */
 export async function addToPad(track: Track) {
-  const board = useStore.getState().board;
-  const pages = board?.projects.flatMap((p) => p.pages) ?? [];
-  let pref: string | null = null;
-  try { pref = localStorage.getItem('skald.page'); } catch { /* no storage */ }
-  const page = pages.find((g) => String(g.id) === pref) ?? pages[0];
+  const page = openPadPage();
   if (!page) return;
   const label = track.title.slice(0, 60);
   const pad: PadInput = track.kind === 'music'

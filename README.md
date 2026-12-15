@@ -9,7 +9,7 @@
 ## Что умеет
 
 - **Две деки и переходы.** Пока одна дека звучит, на другую загружается следующий трек. Переходы: кроссфейд, фильтр и кат со стингером. Волна трека, перемотка, метки и петли с плавной сшивкой.
-- **Плейлисты** сами ведут обе деки: каждая смена трека — настоящий переход. Режимы «вручную» и «автомикс».
+- **Плейлисты** сами ведут обе деки: каждая смена трека — настоящий переход. Режимы «вручную» и «автомикс», папки в три уровня, перенос плейлистов из мира Foundry.
 - **Эмбиент и звуки.** До шести фоновых слоёв со своей громкостью, разовые звуки, приглушение музыки на время звука или речи мастера («Голос мастера»).
 - **Пэды** для живой игры: трек, случайный трек по тегу, плейлист, слой или сцена эмбиента, звук. Страницы и проекты, экспорт и импорт.
 - **Библиотека** из ваших папок с музыкой: альбомы, теги, поиск, обложки. Файлы на диске не меняются.
@@ -114,7 +114,7 @@ Skald — независимый проект, не связанный с Foundr
 
 ## In English
 
-Skald is a sound desk for Foundry VTT v14 game masters. An app for Windows and Linux (beta) scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks, ambience layers, sound effects and pads. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
+Skald is a sound desk for Foundry VTT v14 game masters. An app for Windows and Linux (beta) scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks (in nested folders, and importable from your Foundry world), ambience layers, sound effects and pads. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
 
 **Install:** get `Skald-Setup-<version>.exe` (Windows), `skald_<version>_amd64.deb` (Ubuntu, Debian) or `Skald-<version>.AppImage` (other Linux) from [Releases](https://github.com/YegorKandziuba/skald/releases/latest). Skald runs on the GM's computer, so a Foundry server on any system works. In Foundry, install the module with the manifest URL `https://github.com/YegorKandziuba/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
 
