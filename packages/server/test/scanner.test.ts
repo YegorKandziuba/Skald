@@ -107,6 +107,8 @@ describe('scanner, one file twice at once', () => {
     try {
       const scanner = new Scanner(cfg, t.db, new LibraryRepo(t.db, CACHE), new FakeHub() as unknown as Hub);
       await Promise.all([scanner.upsert(file), scanner.upsert(file), scanner.upsert(file)]);
+      // The conversion it started holds the file open: Windows will not delete the folder until it is over.
+      await until(() => scanner.status.done + scanner.status.failed >= 1);
       assert.deepEqual(errors, []);
       assert.equal(t.db.select().from(tracks).all().length, 1);
     } finally {
