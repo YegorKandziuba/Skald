@@ -51,7 +51,7 @@ The **crossfader**, the slider between A and B, can also be moved by hand.
 On a deck's card:
 
 - **The waveform.** A click on it moves playback to that spot. Drag across it with the mouse and that stretch will repeat.
-- **Cues 1–4.** An empty cue remembers the current spot; a set one jumps to it. A right click clears a cue. For fine editing, use the pencil button.
+- **Cues 1–4.** An empty cue remembers the current spot; a set one jumps to it. A right click clears a cue. For fine editing, use the pencil button. There you can also name a cue, say "Chorus" or "Fight starts": the name shows on the waveform and in the cue button's tooltip.
 - **A loop of 8, 16 or 32 seconds** repeats a stretch from the current spot, and the loop's ends are blended smoothly. Press again to release the loop and the track plays on.
 - Buttons: play or pause, stop, loop the track, unload the track; the slider is the deck's volume.
 
@@ -70,8 +70,27 @@ If you load another track onto a deck or press a music pad, the playlist lets go
 Playlists are made in the "Playlists" tab on the right. Add tracks with the "+ Add tracks" button, by dragging them from the library or with a right click on a track.
 
 - **Folders.** Playlists go into folders, and folders into one another, up to three levels deep. The list shows as rows, where folders fold, or as tiles: a folder opens to show its folders and playlists. Drag a playlist or a folder onto another folder. To move it one level up, drag it onto "No folder", onto the back button or onto a step of the path above the open folder. Deleting a folder deletes nothing in it: everything moves to where the folder was.
-- **From Foundry.** The "From Foundry" button brings over the playlists of the open world. Skald looks for their sounds in the library and shows how many it found. Foundry's folders become Skald folders, and the mode, shuffle and transition length follow the playlist's settings. Nothing changes in Foundry itself. If Foundry runs on this computer and some sounds lie in its folders outside the library, the window offers to add those folders to the library.
+- **From Foundry.** The "From Foundry" button brings over the playlists of the open world, music included. Details are in the section "Playlists from Foundry".
 - **A right click** on a playlist: play through the decks, name, mode, folder, copy, a pad from it, delete. On a folder: a new playlist or folder inside, name, where to put it, delete. On a track in a playlist: play the playlist from this track, listen yourself, move it, take it out.
+
+## Playlists from Foundry
+
+The "From Foundry" button in the Playlists tab shows the playlists of the open world. Tick the ones you want and click "Import". Foundry's folders become Skald folders, and the mode, shuffle and transition length follow the playlist's settings. Nothing changes in Foundry itself.
+
+Skald first looks for the playlists' sounds in its library: by file path, by file name and by title. Click a playlist in the window to see what was found. For the sounds the library lacks, choose a way:
+
+- **Convert into Skald.** The sound becomes an ordinary track: converted once to Opus at even loudness, like the whole library. Takes time and room for the copies.
+- **Play Foundry's files as they are.** No conversion: Skald only measures the loudness and draws the waveform, and Foundry plays its own file. It's quick, and nothing is uploaded to the Foundry server. Loudness is evened out while playing, but a very quiet track may stay a little quieter than the rest: it can be raised by 6 dB at most.
+- **Leave them out.** Only tracks already in the library go into the playlists.
+
+Where Skald gets the files:
+
+- **Foundry on this computer**: straight from its Data folder. Nothing is copied or downloaded.
+- **Foundry on a server or The Forge**: the module on the game master's side downloads them while the import runs, so keep Foundry open. Skald keeps the downloaded file to draw the waveform and cut loops from. This needs the module in Foundry to be the same version as the app.
+
+You can hide the window while sounds are being taken: the import finishes by itself, and the playlists appear. If some sounds could not be taken, the window lists them. Check that they open in Foundry and run the import again: it finds the sounds already taken in the library.
+
+The sounds taken lie in the library in the "Foundry" folder, under the same paths as in Foundry. A repeated import finds them and doesn't take them twice. You can change the way later: in the track's properties, or with a right click on a track, a selection or a whole folder, under "How it plays in Foundry". While a track is being prepared again, it can't be started.
 
 ## Ambience and sounds
 
@@ -108,6 +127,28 @@ The GM has a **Skald** panel in Foundry's Playlists tab:
 
 If the app isn't running, the panel says "offline". If sound is still playing then, you can stop it for everyone with the **"Stop sound for everyone"** button.
 
+## Foundry over http:// on a server
+
+Foundry runs on a server and opens at an address like `http://203.0.113.5:30000`: not `https://` and not on this computer. Then the module won't connect to Skald, even with everything set up right. The Skald panel says the console isn't connected, and the browser doesn't ask anything. This is how Chrome, Edge and other Chromium browsers protect you: they don't let `http://` sites connect to apps on the computer. A Foundry on this computer, on The Forge or at any `https://` address isn't affected.
+
+You allow it in the game master's browser only, and only once. Players don't connect to Skald and need to do nothing. In Skald's settings, when the address starts with `http://`, these steps are shown with Copy buttons.
+
+1. Copy the address `chrome://flags/#unsafely-treat-insecure-origin-as-secure` and paste it into the address bar of a new tab in the browser you play in. The browser won't open this page from a link, and Skald can't open it for you. Edge turns the address into `edge://flags/…` by itself.
+2. The page highlights the setting **Insecure origins treated as secure**. Paste the Foundry address into its box: just the start, `http://`, the server address and the port, for example `http://203.0.113.5:30000`, with no `/game` and no slash at the end. Separate several addresses with commas.
+3. Choose **Enabled** to the right of the box.
+4. Click **Relaunch** at the bottom of the page (in Edge, **Restart**). The browser restarts and brings your tabs back.
+5. Open Foundry. If the browser asks whether the site may connect to devices on your local network or to apps on this device, allow it. In a few seconds the Skald panel shows the console as connected.
+
+> If Foundry's address or port changes, enter the new one in the setting. To undo it all, choose **Default** there and relaunch the browser.
+
+If it didn't work:
+
+- **The browser asked nothing, and the panel still says it isn't connected.** Click the icon left of the site address and open the site settings. Local network access (or access to apps on the device) must be allowed. Then reload the page.
+- **The address in the setting has a path** (`/game`, `/join`) or a slash at the end. Only the start is needed: `http://address:port`.
+- **Foundry is open in another browser**, not the one where you changed the setting. Change it in every browser the game master opens Foundry in.
+
+The lasting fix is to open Foundry over `https://`. It takes a domain and a certificate, set up by whoever runs the server. Foundry can use a certificate itself (the SSL fields in Foundry's settings), or Caddy or nginx goes in front of it. Then the browser needs no setting, and Skald's settings get the new `https://` address.
+
 ## Console on a phone
 
 Open on your phone the address from the app's settings, section "Console on a phone". The phone must be on the same Wi-Fi network. The console can't be reached from the internet or over a VPN, so no stranger can control your sound.
@@ -122,6 +163,7 @@ Open on your phone the address from the app's settings, section "Console on a ph
 
 - **"Foundry is not connected".** Open the world as the GM and check that the module is enabled. The app's address is set in the module's settings; usually it is `ws://localhost:30100/ws`.
 - **Foundry is on a server and the module doesn't connect.** Check that the app's settings have exactly the address you open Foundry at. If the browser asked whether the site may connect to devices on your local network, allow it.
+- **Foundry opens over `http://` from a server.** The browser keeps such sites away from apps on the computer. How to let it through: see the section "Foundry over http:// on a server". The module notices this itself and says so in the Skald panel.
 - **A track is "uploading to Foundry".** It is ready but not yet uploaded to the Foundry server. Uploading goes on while the world is open for the GM. If a track takes a long time, look at the log: usually the server is short of space.
 - **"Can't hear: …"**: a player hasn't clicked in the Foundry window yet, or has an error, and its text is shown next to the name.
 - **A track is "queued" or shows "error".** Wait until it is prepared. If the error stays, hover over it to see the reason. The file may be damaged.

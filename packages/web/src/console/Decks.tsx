@@ -34,7 +34,7 @@ const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
 
 /** A jump mark: an empty one takes the current place, a set one jumps there; right click or a long press clears it. */
-function HotCue({ index, sec, onSet, onJump, onClear, disabled }: { index: number; sec: number | null; onSet: () => void; onJump: () => void; onClear: () => void; disabled: boolean }) {
+function HotCue({ index, sec, name, onSet, onJump, onClear, disabled }: { index: number; sec: number | null; name?: string | null; onSet: () => void; onJump: () => void; onClear: () => void; disabled: boolean }) {
   const timer = useRef<number | null>(null);
   const held = useRef(false);
   const set = sec !== null;
@@ -45,8 +45,10 @@ function HotCue({ index, sec, onSet, onJump, onClear, disabled }: { index: numbe
       onPointerUp={cancel} onPointerLeave={cancel}
       onClick={() => { if (held.current) return; if (set) onJump(); else onSet(); }}
       onContextMenu={(e) => { e.preventDefault(); if (set) onClear(); }}
-      title={set ? tr`Метка ${index + 1}: ${fmtFine(sec)} — перейти. Правой кнопкой или долгим нажатием — стереть` : tr`Метка ${index + 1}: поставить на текущее место`}
-      aria-label={set ? tr`Перейти к метке ${index + 1}` : tr`Поставить метку ${index + 1}`}>
+      title={set
+        ? (name ? tr`${index + 1}. ${name}: ${fmtFine(sec)} — перейти. Правой кнопкой или долгим нажатием — стереть` : tr`Метка ${index + 1}: ${fmtFine(sec)} — перейти. Правой кнопкой или долгим нажатием — стереть`)
+        : (name ? tr`${index + 1}. ${name}: поставить на текущее место` : tr`Метка ${index + 1}: поставить на текущее место`)}
+      aria-label={set ? (name ? tr`Перейти к метке ${index + 1}: ${name}` : tr`Перейти к метке ${index + 1}`) : tr`Поставить метку ${index + 1}`}>
       {index + 1}
     </button>
   );
@@ -108,7 +110,7 @@ function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: nu
           </div>
           <div className="st-dwave">
             {v.trackId && v.duration
-              ? <Waveform trackId={v.trackId} duration={v.duration} position={pos} cue={v.cueStartSec} hotCues={cues} region={v.loopRegion} accent={color} rest={pal.deckRest[v.id]} bare height={50}
+              ? <Waveform trackId={v.trackId} duration={v.duration} position={pos} cue={v.cueStartSec} hotCues={cues} cueNames={track?.cueNames} region={v.loopRegion} accent={color} rest={pal.deckRest[v.id]} bare height={50}
                   onSeek={(sec) => send({ type: 'cmd.deck.seek', deck: v.id, sec })} onLoop={(start, end) => send({ type: 'cmd.deck.loopRegion', deck: v.id, start, end })} />
               : <div className="st-dempty">{idle ? tr('Нет трека') : ''}</div>}
             {v.loopRegion && (
@@ -144,7 +146,7 @@ function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: nu
             <Bracket>{tr('Метки')}</Bracket>
             <div className="st-row">
               {[0, 1, 2, 3].map((i) => (
-                <HotCue key={i} index={i} sec={cues[i] ?? null} disabled={!track || idle}
+                <HotCue key={i} index={i} sec={cues[i] ?? null} name={track?.cueNames?.[i]} disabled={!track || idle}
                   onSet={() => setCue(i, Math.round(pos * 100) / 100)} onJump={() => send({ type: 'cmd.deck.seek', deck: v.id, sec: cues[i]! })} onClear={() => setCue(i, null)} />
               ))}
             </div>

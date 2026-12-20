@@ -150,7 +150,7 @@ export function App() {
     const a = audioRef.current!;
     if (previewId !== t.id) {
       setPreview(t.id);
-      a.src = api.mediaUrl(t.id);
+      a.src = api.mediaUrl(t);
       a.currentTime = t.cueStartSec || 0;
     }
     if (play) void a.play().catch(() => { /* not ready yet */ });

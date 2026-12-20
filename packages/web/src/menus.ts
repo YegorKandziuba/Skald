@@ -33,7 +33,26 @@ function shared(ids: string[], newPlaylistName: string): MenuEntry[] {
   for (const k of ['music', 'ambience', 'sfx'] as TrackKind[]) {
     entries.push({ label: KIND_LABEL[k], checked: all((t) => t.kind === k), onClick: () => void api.batch({ ids, kind: k }).catch(fail) });
   }
+  entries.push(...playMethod(items));
   return entries;
+}
+
+/** Sounds taken from Foundry: a Skald copy, or Foundry's own file played as it is. */
+function playMethod(items: Track[]): MenuEntry[] {
+  const from = items.filter((t) => t.foundrySrc);
+  if (!from.length) return [];
+  const switchTo = (playOriginal: boolean) => {
+    const ids = from.filter((t) => t.playOriginal !== playOriginal).map((t) => t.id);
+    if (!ids.length) return;
+    void api.batch({ ids, playOriginal })
+      .then(() => useStore.setState({ notice: tr`Готовятся заново: ${ids.length} ${plural(ids.length, 'трек|трека|треков')} из Foundry` }))
+      .catch(fail);
+  };
+  return [
+    { section: from.length === items.length ? tr('Как играть в Foundry') : tr`Как играть в Foundry (из Foundry: ${from.length})` },
+    { label: tr('Перекодировать в Skald'), checked: from.every((t) => !t.playOriginal), onClick: () => switchTo(false) },
+    { label: tr('Играть файл Foundry как есть'), checked: from.every((t) => t.playOriginal), onClick: () => switchTo(true) },
+  ];
 }
 
 /** What the place the menu opens from can do; a menu leaves out what it cannot (the list beside the pads has no properties window). */

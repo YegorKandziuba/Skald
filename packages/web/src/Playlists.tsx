@@ -251,7 +251,8 @@ export function Playlists({ previewId, previewing, onPreview }: { previewId: str
       // Tiles: back to all folders, where the imported ones now are.
       setFolderPref('');
       const tracks = r.created.reduce((n, p) => n + p.tracks, 0);
-      useStore.setState({ notice: r.created.length ? tr`Импортировано плейлистов: ${r.created.length}, треков в них: ${tracks}` : tr('Ничего не импортировано: в выбранных плейлистах не нашлось треков') });
+      const taken = [r.added ? tr`Взято из Foundry звуков: ${r.added}.` : '', r.failed.length ? tr`Не удалось взять: ${r.failed.length}.` : ''].filter(Boolean).join(' ');
+      useStore.setState({ notice: [r.created.length ? tr`Импортировано плейлистов: ${r.created.length}, треков в них: ${tracks}` : tr('Ничего не импортировано: в выбранных плейлистах не нашлось треков'), taken].filter(Boolean).join('. ') });
       if (r.created[0]) openPlaylist(r.created[0].id);
     }} />
   );

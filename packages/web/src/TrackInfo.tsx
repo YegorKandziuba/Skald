@@ -2,11 +2,13 @@
 // but kept in the library: the file on disk is never changed, so its Foundry copy and every link stay.
 import { useState } from 'react';
 import type { Track, TrackPatch } from '@skald/shared';
+import { Option } from './Delivery.tsx';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { fmt, Icon } from './ui.tsx';
 import { decimal, tr } from './i18n.ts';
+import { decodeSafe } from './util.ts';
 
 const FIELDS: { key: keyof TrackPatch & keyof Track; label: string; kind?: 'number' | 'area'; wide?: boolean }[] = [
   { key: 'title', label: tr('Название'), wide: true },
@@ -21,10 +23,12 @@ const FIELDS: { key: keyof TrackPatch & keyof Track; label: string; kind?: 'numb
 export function TrackInfo({ track, onClose }: { track: Track; onClose: () => void }) {
   const initial = Object.fromEntries(FIELDS.map((f) => [f.key, track[f.key] == null ? '' : String(track[f.key])])) as Record<string, string>;
   const [values, setValues] = useState(initial);
+  const [original, setOriginal] = useState(track.playOriginal);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const edited = new Set(track.userFields);
-  const dirty = FIELDS.some((f) => values[f.key] !== initial[f.key]);
+  const switching = original !== track.playOriginal;
+  const dirty = switching || FIELDS.some((f) => values[f.key] !== initial[f.key]);
 
   const save = async () => {
     setError(null);
@@ -40,6 +44,7 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
         patch[f.key] = v || null;
       }
     }
+    if (switching) patch.playOriginal = original;
     if (!Object.keys(patch).length) return onClose();
     setSaving(true);
     try { await api.patchTrack(track.id, patch as TrackPatch); onClose(); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
@@ -51,12 +56,20 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
   };
 
   const field = 'w-full rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3';
+  const status = track.cacheStatus === 'error' ? tr`ошибка: ${track.cacheError ?? ''}` : track.cacheStatus === 'uploading' ? tr('загружается в Foundry') : tr('готовится');
+  const lufs = track.loudnessLufs != null ? decimal(track.loudnessLufs, 1) : null;
+  const gain = `${track.normGainDb > 0 ? '+' : track.normGainDb < 0 ? '−' : ''}${decimal(Math.abs(track.normGainDb), 1)}`;
   const info: [string, string][] = [
     [tr('Файл'), track.sourcePath],
+    ...(track.foundrySrc ? [[tr('Звук в Foundry'), decodeSafe(track.foundrySrc)] as [string, string]] : []),
     [tr('Папка в библиотеке'), track.relDir || tr('корень')],
     [tr('Длительность'), fmt(track.durationSec)],
-    [tr('Громкость исходника'), track.loudnessLufs != null ? tr`${decimal(track.loudnessLufs, 1)} LUFS → −14 LUFS в Foundry` : '—'],
-    [tr('Копия для Foundry'), track.foundryPath ?? (track.cacheStatus === 'error' ? tr`ошибка: ${track.cacheError ?? ''}` : track.cacheStatus === 'uploading' ? tr('загружается в Foundry') : tr('готовится'))],
+    track.playOriginal
+      ? [tr('Громкость исходника'), lufs != null ? tr`${lufs} LUFS, при игре ${gain} дБ` : '—']
+      : [tr('Громкость исходника'), lufs != null ? tr`${lufs} LUFS → −14 LUFS в Foundry` : '—'],
+    track.playOriginal
+      ? [tr('Играет в Foundry'), track.foundryPath ? decodeSafe(track.foundryPath) : status]
+      : [tr('Копия для Foundry'), track.foundryPath ?? status],
   ];
   return (
     <Dialog onClose={onClose} dirty={dirty} labelledBy="info-title" panelClass="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
@@ -75,6 +88,20 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
               </label>
             ))}
           </div>
+          {track.foundrySrc && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-ink-3">{tr('Как играть в Foundry')}</p>
+              <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={tr('Как играть в Foundry')}>
+                <Option on={!original} onPick={() => setOriginal(false)} title={tr('Копия Skald')}
+                  text={tr('Перекодирована в Opus с ровной громкостью. Нужно место под копию.')} />
+                <Option on={original} onPick={() => setOriginal(true)} title={tr('Файл Foundry как есть')}
+                  text={tr('Без копии: Foundry играет свой файл, а громкость Skald подправляет при игре.')} />
+              </div>
+              {switching && <p className="text-xs text-[#e8c98a]">{original
+                ? tr('После сохранения Skald заново измерит громкость, а копия трека больше не понадобится. Пока трек готовится, его нельзя запустить.')
+                : tr('После сохранения трек перекодируется. Пока он готовится, его нельзя запустить.')}</p>}
+            </div>
+          )}
           <p className="rounded-md border border-line bg-panel-2/50 px-3 py-2 text-xs text-ink-3">
             {tr('Файл на диске не меняется: правки хранятся в библиотеке Skald. Копия для Foundry, пэды, плейлисты и теги остаются привязаны к треку, даже если потом переименовать или перенести файл (пока он лежит в папке с музыкой).')}
           </p>

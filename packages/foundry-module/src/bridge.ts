@@ -4,6 +4,8 @@ import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, Play
 import type { AudioEngine } from './engine.ts';
 import { Uploader } from './uploader.ts';
 import { readPlaylists } from './playlists.ts';
+import { SoundFetcher } from './sounds.ts';
+import { accessProblem, type AccessProblem } from './access.ts';
 import { tr, translate } from './i18n.ts';
 
 /** The deck's web address from its WebSocket address (ws://localhost:30100/ws → http://localhost:30100/). */
@@ -40,11 +42,18 @@ export class Bridge {
   readonly uploader: Uploader;
   /** Upload mode: how many tracks still have to reach Foundry (null: not in upload mode). */
   uploadStatus: UploadStatus | null = null;
+  /** The playlist import: downloads the sounds the deck's library lacks and sends them to the deck. */
+  readonly sounds: SoundFetcher;
+  /** Why the browser keeps this page from the app, seen after connecting failed (null: no reason seen). */
+  problem: AccessProblem | null = null;
+  #failed = 0;
+  #warnedProblem = false;
 
   constructor(private readonly engine: AudioEngine, private readonly url: () => string) {
     engine.onEnded = (id) => this.#send({ type: 'foundry.ended', id });
     this.uploader = new Uploader((msg) => this.#send(msg), () => httpBase(this.url()));
     this.uploader.onChange = () => this.onChange?.();
+    this.sounds = new SoundFetcher((msg) => this.#send(msg), () => httpBase(this.url()));
   }
 
   start() {
@@ -60,10 +69,14 @@ export class Bridge {
     let ws: WebSocket;
     try { ws = new WebSocket(this.url()); } catch (err) { console.error('Skald | неверный адрес сервера', err); return; }
     this.#ws = ws;
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
       this.connected = true;
       this.#retry = 0;
       this.#warnedLost = false;
+      this.#failed = 0;
+      this.problem = null;
       this.#send({ type: 'hello', role: 'foundry', clientName: `Foundry: ${game.user.name}` });
       this.#send({ type: 'foundry.status', world: game.world.title, user: game.user.name, version: game.version });
       // A restarted server picks up from here instead of silencing the players.
@@ -80,8 +93,11 @@ export class Bridge {
       this.view = null;
       this.uploadStatus = null;
       this.uploader.reset();
+      this.sounds.reset();
       this.onChange?.();
       if (this.#everConnected && !this.#warnedLost) { ui.notifications.warn(tr('Skald: связь с пультом потеряна, переподключаюсь…')); this.#warnedLost = true; }
+      // Twice in a row the app could not be reached: see whether the browser is the reason.
+      if (!opened && ++this.#failed === 2) void this.#diagnose();
       this.#timer = window.setTimeout(() => this.#open(), Math.min(15000, 1000 * 2 ** this.#retry++));
     };
   }
@@ -109,6 +125,20 @@ export class Bridge {
     this.#send({ type: 'foundry.clients', clients: [...this.#clients.values()] });
   }
 
+  /** The browser may be keeping this page from the app (an http Foundry, a refused permission): say how to fix it. */
+  async #diagnose() {
+    const problem = await accessProblem(this.url()).catch(() => null);
+    if (this.connected) return;
+    const changed = problem?.kind !== this.problem?.kind;
+    this.problem = problem;
+    if (changed) this.onChange?.();
+    if (!problem || this.#warnedProblem) return;
+    this.#warnedProblem = true;
+    ui.notifications.warn(problem.kind === 'insecure'
+      ? tr('Skald: нет связи с программой. Похоже, её не пускает браузер: Foundry открыт по http://. Как это исправить — в панели Skald во вкладке «Плейлисты».')
+      : tr('Skald: нет связи с программой: браузеру запрещено подключаться к программам на этом компьютере. Как это разрешить — в панели Skald во вкладке «Плейлисты».'));
+  }
+
   #send(msg: unknown) {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(msg));
   }
@@ -128,6 +158,7 @@ export class Bridge {
     else if (msg.type === 'upload.status') { this.uploadStatus = msg.status; this.onChange?.(); }
     // The console imports the world's playlists: only read here.
     else if (msg.type === 'foundry.playlists.request') this.#send({ type: 'foundry.playlists', requestId: msg.requestId, playlists: readPlaylists() });
+    else if (msg.type === 'foundry.sounds.fetch') this.sounds.request(msg.token, msg.items);
     // A refused command from the panel ("Дека B пуста…"): say it where the game master looks.
     else if (msg.type === 'error') ui.notifications.warn(`Skald: ${translate(msg.message)}`);
   }

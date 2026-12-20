@@ -63,6 +63,19 @@ async function measure(input: string, t: LoudnessTarget): Promise<Measured | nul
 }
 
 /**
+ * A Foundry file played as it is: how much louder or quieter to play it so it sounds as loud as Skald's copies
+ * (dB). Only a plain gain: it stays below the true-peak limit (no clipping) and below +6 dB, the most a sound
+ * may be raised. 0 if the loudness cannot be measured (silence, a very short sound).
+ */
+export async function measureGain(input: string, t: LoudnessTarget): Promise<{ lufs: number | null; gainDb: number }> {
+  const m = await measure(input, t);
+  if (!m) return { lufs: null, gainDb: 0 };
+  const lufs = Number(m.input_i);
+  const gain = Math.min(t.targetLufs - lufs, t.truePeakDb - Number(m.input_tp), 6);
+  return { lufs, gainDb: Math.round(Math.max(-30, gain) * 10) / 10 };
+}
+
+/**
  * Transcode `input` to OGG/Opus at `output`, normalised to the target loudness.
  * Writes to a temporary file first, so Foundry never sees a half-written track.
  * @returns the measured input loudness in LUFS (null if it could not be measured)

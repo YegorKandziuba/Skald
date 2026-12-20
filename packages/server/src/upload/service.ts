@@ -7,7 +7,7 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Track, UploadItem, UploadStatus } from '@skald/shared';
-import type { LibraryRepo } from '../library/repo.ts';
+import { playsOriginal, type LibraryRepo } from '../library/repo.ts';
 import type { Client, Hub } from '../ws/hub.ts';
 
 /** Files the module works on at once; more are sent as these finish. */
@@ -68,7 +68,8 @@ export class UploadService {
     const changed: Track[] = [];
     for (const t of this.d.repo.list()) {
       const row = this.d.repo.row(t.id);
-      if (!row || row.cacheStatus !== 'ready') continue;
+      // A Foundry sound played as it is is there already: Foundry plays its own file.
+      if (!row || row.cacheStatus !== 'ready' || playsOriginal(row)) continue;
       const there = files[`${t.id}.ogg`] ?? null;
       if (there !== row.remoteSrc) {
         this.d.repo.setRemoteSrc(t.id, there);

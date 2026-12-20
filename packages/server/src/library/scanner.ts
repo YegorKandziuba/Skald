@@ -1,20 +1,21 @@
 // Watches the source folders (read-only), keeps the tracks table in sync and queues transcoding.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, stat, writeFile } from 'node:fs/promises';
+import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
 import { and, eq, inArray } from 'drizzle-orm';
 import { parseFile } from 'music-metadata';
-import { AUDIO_EXTENSIONS, type ScanStatus } from '@skald/shared';
+import { AUDIO_EXTENSIONS, type ScanStatus, type TrackKind } from '@skald/shared';
 import type { AppConfig } from '../config.ts';
 import { chunked, type Db } from '../db/index.ts';
 import { settings, tracks } from '../db/schema.ts';
-import { computePeaks, transcodeNormalized } from '../media/ffmpeg.ts';
+import { foundryDir } from '../foundry/paths.ts';
+import { computePeaks, measureGain, transcodeNormalized } from '../media/ffmpeg.ts';
 import { JobQueue, Limiter } from '../media/queue.ts';
 import { caseInsensitiveFs, pathKey } from './paths.ts';
 import type { Hub } from '../ws/hub.ts';
-import type { LibraryRepo } from './repo.ts';
+import { playsOriginal, type LibraryRepo } from './repo.ts';
 
 const AUDIO = new Set<string>(AUDIO_EXTENSIONS);
 const COVER_NAMES = ['cover', 'folder', 'front', 'album'];
@@ -37,6 +38,12 @@ export function effectiveRoots(dirs: string[], insensitive = caseInsensitiveFs):
 
 const COMMENT_MAX = 2000;
 type TagFields = { title: string; artist: string | null; album: string | null; trackNo: number | null; year: number | null; genre: string | null; comment: string | null };
+
+/**
+ * A sound of a Foundry playlist taken into the library: its path in Foundry, whether Foundry plays its own file
+ * as it is (no Skald copy), and what kind of track its playlist suggests.
+ */
+export interface FoundryOrigin { src: string; original: boolean; kind?: TrackKind }
 export const EDITABLE_FIELDS = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
 
 export class Scanner {
@@ -47,6 +54,8 @@ export class Scanner {
   #scanning = false;
   #lastScanAt: string | null = null;
   #reads = new Limiter(READ_AT_ONCE);
+  /** The latest read of each file still under way. */
+  #reading = new Map<string, Promise<void>>();
   /** Files the watcher reported as present: a row pointing at one of them is not a moved file. */
   #present = new Set<string>();
 
@@ -75,23 +84,23 @@ export class Scanner {
 
   /**
    * Folder of a track as the library shows it. With one music folder the tree starts inside it;
-   * with several, each one is a top-level folder.
+   * with several, each one is a top-level folder. A sound taken in from Foundry sits under "Foundry/".
    */
-  #relDir(abs: string): string {
+  #relDir(abs: string, foundrySrc?: string | null): string {
     const roots = this.#roots;
     const root = roots.find((d) => pathKey(abs).startsWith(pathKey(d) + path.sep));
-    if (!root) return path.basename(path.dirname(abs));
+    if (!root) return foundrySrc ? foundryDir(foundrySrc) : path.basename(path.dirname(abs));
     const base = roots.length === 1 ? root : path.dirname(root);
     return path.relative(base, path.dirname(abs)).split(path.sep).join('/');
   }
 
   /** Folders are worked out again on every start: the music folders may have changed since the scan. */
   #recomputeRelDirs() {
-    const rows = this.db.select({ id: tracks.id, sourcePath: tracks.sourcePath, relDir: tracks.relDir }).from(tracks).all();
+    const rows = this.db.select({ id: tracks.id, sourcePath: tracks.sourcePath, relDir: tracks.relDir, foundrySrc: tracks.foundrySrc }).from(tracks).all();
     let changed = 0;
     this.db.transaction((tx) => {
       for (const r of rows) {
-        const rel = this.#relDir(r.sourcePath);
+        const rel = this.#relDir(r.sourcePath, r.foundrySrc);
         if (rel !== r.relDir) { tx.update(tracks).set({ relDir: rel }).where(eq(tracks.id, r.id)).run(); changed++; }
       }
     });
@@ -153,6 +162,7 @@ export class Scanner {
         this.#reconcile(seen);
         this.#emitStatus();
         void this.#refreshTagsOnce();
+        void this.#checkFoundryFiles(seen);
       }))
       .on('error', (e) => console.error('[scanner]', e));
   }
@@ -168,6 +178,18 @@ export class Scanner {
     const rows = this.db.select({ sourcePath: tracks.sourcePath, missing: tracks.missing }).from(tracks).all();
     for (const r of rows) if (!r.missing && existsSync(r.sourcePath)) await this.upsert(r.sourcePath, { force: true });
     this.db.insert(settings).values({ key, value: 2 }).onConflictDoUpdate({ target: settings.key, set: { value: 2 } }).run();
+  }
+
+  /**
+   * Sounds taken in from Foundry lie outside the music folders, so nobody watches them: on start each one is looked
+   * at once (a changed file is read again, an interrupted copy or measurement is made again).
+   */
+  async #checkFoundryFiles(seen: Set<string>) {
+    const rows = this.db.select({ sourcePath: tracks.sourcePath, foundrySrc: tracks.foundrySrc, missing: tracks.missing }).from(tracks).all();
+    for (const r of rows) {
+      if (!r.foundrySrc || r.missing || seen.has(path.resolve(r.sourcePath)) || !existsSync(r.sourcePath)) continue;
+      await this.upsert(r.sourcePath);
+    }
   }
 
   /** Rows whose source vanished while the server was off get flagged as missing. */
@@ -201,11 +223,27 @@ export class Scanner {
   }
 
   /** Read metadata for a source file, insert or update its row and queue transcoding when needed. */
-  upsert(p: string, opts: { force?: boolean } = {}): Promise<void> {
-    return this.#reads.run(() => this.#upsert(p, opts));
+  upsert(p: string, opts: { force?: boolean; foundry?: FoundryOrigin } = {}): Promise<void> {
+    // One file is read once after the other: on Windows reading it is itself reported as a change, and two reads at
+    // once would both find no track and both make one. The second sees the first one's track.
+    const abs = path.resolve(p);
+    const before = this.#reading.get(abs);
+    const read = (before?.catch(() => {}) ?? Promise.resolve()).then(() => this.#reads.run(() => this.#upsert(abs, opts)));
+    this.#reading.set(abs, read);
+    return read.finally(() => { if (this.#reading.get(abs) === read) this.#reading.delete(abs); });
   }
 
-  async #upsert(p: string, opts: { force?: boolean }) {
+  /**
+   * A sound of a Foundry playlist becomes a track (its file in Foundry's Data folder on this computer, or one the
+   * module downloaded). A track already made of that file stays as it is. Returns the track's id (null: unreadable).
+   */
+  async adopt(file: string, foundry: FoundryOrigin): Promise<string | null> {
+    const abs = path.resolve(file);
+    await this.upsert(abs, { foundry });
+    return this.repo.rowByPath(abs)?.id ?? null;
+  }
+
+  async #upsert(p: string, opts: { force?: boolean; foundry?: FoundryOrigin }) {
     const abs = path.resolve(p);
     let id = trackIdFor(abs);
     // Whether the console needs to hear about it: on every start each file is seen again, and an unchanged
@@ -223,6 +261,12 @@ export class Scanner {
         }
       }
       if (existing) id = existing.id;
+      // A file of the library that a Foundry playlist also plays: remember where it is in Foundry.
+      if (existing && opts.foundry && !existing.foundrySrc) {
+        this.db.update(tracks).set({ foundrySrc: opts.foundry.src }).where(eq(tracks.id, id)).run();
+        existing = this.repo.row(id);
+        changed = true;
+      }
       const unchanged = existing && existing.fileSize === st.size && existing.mtimeMs === Math.round(st.mtimeMs) && !opts.force;
       if (!unchanged) {
         changed = true;
@@ -252,7 +296,7 @@ export class Scanner {
         for (const f of existing?.userFields ?? []) delete tagged[f as keyof TagFields];
         const values = {
           sourcePath: abs,
-          relDir: this.#relDir(abs),
+          relDir: this.#relDir(abs, existing?.foundrySrc ?? opts.foundry?.src),
           fileSize: st.size,
           mtimeMs: Math.round(st.mtimeMs),
           ...tagged,
@@ -264,9 +308,11 @@ export class Scanner {
         if (existing) {
           this.db.update(tracks).set(values).where(eq(tracks.id, id)).run();
         } else {
-          // Short files are most likely sound effects that play once.
+          // Short files are most likely sound effects that play once; a Foundry playlist's channel says more.
           const short = durationSec !== null && durationSec < 15;
-          this.db.insert(tracks).values({ id, ...values, title: values.title ?? path.basename(abs), kind: short ? 'sfx' : 'music', playback: short ? 'shot' : 'loop' }).run();
+          const kind: TrackKind = opts.foundry?.kind && opts.foundry.kind !== 'music' ? opts.foundry.kind : short ? 'sfx' : 'music';
+          const origin = opts.foundry ? { foundrySrc: opts.foundry.src, playOriginal: opts.foundry.original } : {};
+          this.db.insert(tracks).values({ id, ...values, ...origin, title: values.title ?? path.basename(abs), kind, playback: kind === 'sfx' ? 'shot' : 'loop' }).run();
         }
       } else if (existing?.missing) {
         this.db.update(tracks).set({ missing: false }).where(eq(tracks.id, id)).run();
@@ -282,16 +328,64 @@ export class Scanner {
   #maybeQueue(id: string) {
     const row = this.repo.row(id);
     if (!row || row.missing) return;
-    const cacheFile = path.join(this.cfg.cacheDir, `${id}.ogg`);
-    const fresh = row.cacheStatus === 'ready' && existsSync(cacheFile) && row.cachedFromSize === row.fileSize && row.cachedFromMtimeMs === row.mtimeMs;
+    const sameSource = row.cachedFromSize === row.fileSize && row.cachedFromMtimeMs === row.mtimeMs;
+    // A track played as it is has no copy: measured once for this very file is enough.
+    const fresh = row.cacheStatus === 'ready' && sameSource && (playsOriginal(row) || existsSync(path.join(this.cfg.cacheDir, `${id}.ogg`)));
     if (fresh) return;
-    if (row.cacheStatus === 'error' && row.cachedFromSize === row.fileSize && row.cachedFromMtimeMs === row.mtimeMs) return;
+    if (row.cacheStatus === 'error' && sameSource) return;
     this.queueTranscode(id);
   }
 
-  /** Queue (re)transcoding of a track, e.g. after a source change or by request. */
+  /**
+   * Queue (re)transcoding of a track, e.g. after a source change or by request.
+   * A Foundry sound played as it is gets measured instead: its loudness and waveform, no copy.
+   */
   queueTranscode(id: string) {
-    this.#queue.push(id, () => this.#transcode(id));
+    this.#queue.push(id, () => {
+      const row = this.repo.row(id);
+      return row && playsOriginal(row) ? this.#analyze(id) : this.#transcode(id);
+    });
+  }
+
+  /** A Foundry sound played as it is: how loud it is (the correction to play it with) and its waveform. */
+  async #analyze(id: string) {
+    const row = this.repo.row(id);
+    if (!row) return;
+    this.db.update(tracks).set({ cacheStatus: 'processing', cacheError: null }).where(eq(tracks.id, id)).run();
+    this.#emitTrack(id);
+    try {
+      const { lufs, gainDb } = await measureGain(row.sourcePath, this.cfg.transcode);
+      const peaksPath = row.durationSec ? await this.#peaks(id, row.sourcePath, row.durationSec) : null;
+      this.db.update(tracks).set({
+        cacheStatus: 'ready',
+        cachePath: null,
+        remoteSrc: null,
+        peaksPath,
+        loudnessLufs: lufs,
+        normGainDb: gainDb,
+        cachedFromSize: row.fileSize,
+        cachedFromMtimeMs: row.mtimeMs,
+        updatedAt: new Date().toISOString(),
+      }).where(eq(tracks.id, id)).run();
+    } catch (err) {
+      this.db.update(tracks).set({
+        cacheStatus: 'error',
+        cacheError: String((err as Error).message ?? err).slice(0, 500),
+        cachedFromSize: row.fileSize,
+        cachedFromMtimeMs: row.mtimeMs,
+      }).where(eq(tracks.id, id)).run();
+      throw err;
+    } finally {
+      this.#emitTrack(id);
+    }
+  }
+
+  /** The waveform of the file a track sounds from; a detailed one made earlier from another file is dropped. */
+  async #peaks(id: string, audio: string, durationSec: number): Promise<string> {
+    const peaksPath = `peaks/${id}.json`;
+    await computePeaks(audio, durationSec, path.join(this.cfg.dataDirAbs, peaksPath));
+    await rm(path.join(this.cfg.dataDirAbs, 'peaks', `${id}.hi.json`), { force: true });
+    return peaksPath;
   }
 
   async #transcode(id: string) {
@@ -302,11 +396,7 @@ export class Scanner {
     this.#emitTrack(id);
     try {
       const lufs = await transcodeNormalized(row.sourcePath, out, this.cfg.transcode);
-      let peaksPath: string | null = null;
-      if (row.durationSec) {
-        peaksPath = `peaks/${id}.json`;
-        await computePeaks(out, row.durationSec, path.join(this.cfg.dataDirAbs, peaksPath));
-      }
+      const peaksPath = row.durationSec ? await this.#peaks(id, out, row.durationSec) : null;
       this.db.update(tracks).set({
         cacheStatus: 'ready',
         cachePath: out,
@@ -314,6 +404,7 @@ export class Scanner {
         remoteSrc: null,
         peaksPath,
         loudnessLufs: lufs,
+        normGainDb: 0,
         cachedFromSize: row.fileSize,
         cachedFromMtimeMs: row.mtimeMs,
         updatedAt: new Date().toISOString(),

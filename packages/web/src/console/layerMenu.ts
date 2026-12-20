@@ -1,6 +1,6 @@
 // What the right-click menu of a playing layer or sound offers: stop it, set its volume, make a pad of it,
 // or keep every ambience layer playing now as one scene pad.
-import { dbToGain, type PlayingView } from '@skald/shared';
+import { dbToGain, playGainDb, type PlayingView } from '@skald/shared';
 import { api } from '../api.ts';
 import type { MenuEntry } from '../ContextMenu.tsx';
 import { tr } from '../i18n.ts';
@@ -22,7 +22,7 @@ async function sceneFromLayers(layers: PlayingView[]) {
   try {
     const pad = await api.addPad(page.id, {
       type: 'ambience_scene', label, color: null,
-      config: { layers: chosen.map((p) => ({ trackId: p.trackId, volume: Math.round((p.volume / dbToGain(byId.get(p.trackId)?.gainOffsetDb ?? 0)) * 100) / 100 })) },
+      config: { layers: chosen.map((p) => ({ trackId: p.trackId, volume: Math.round((p.volume / dbToGain(byId.get(p.trackId) ? playGainDb(byId.get(p.trackId)!) : 0)) * 100) / 100 })) },
     });
     useStore.setState({ notice: tr`«${label}» на странице «${page.name}», ячейка ${pad.slot + 1}` });
   } catch (e) { fail(e); }

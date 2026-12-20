@@ -2,9 +2,10 @@
 // buttons. Without the deck app it still shows what this client plays and can silence everyone, so music
 // left over from an earlier session never plays on with no way to stop it.
 import { DECKS, deckPosition, liveDeck, otherDeck, xfadeNow, type ConsoleCommand, type DeckId, type DeckStatus, type PlaybackView } from '@skald/shared';
+import { flagsPage } from './access.ts';
 import type { Bridge } from './bridge.ts';
 import type { AudioEngine } from './engine.ts';
-import { openGuide } from './guide.ts';
+import { guideSection, openGuide } from './guide.ts';
 import { tr } from './i18n.ts';
 
 const COLOR: Record<DeckId, string> = { A: '#6e9bd8', B: '#d49a5e' };
@@ -138,8 +139,36 @@ export class DeckPanel {
       <p class="ad-note">${sounds.length
         ? tr('Пульт не подключён, а звук ещё играет. Остановить его можно здесь — у вас и у всех игроков.')
         : tr('Пульт не подключён. Запустите приложение «Skald» на этом компьютере — модуль подключится сам.')}</p>
+      ${this.#problem()}
       ${list}
       <button type="button" class="ad-danger ad-wide" data-ad-action="silence" data-tooltip="${tr('Остановить всё, что играет из Skald, у всех в мире')}"><i class="fa-solid fa-volume-xmark"></i>${tr('Остановить звук у всех')}</button>`;
+  }
+
+  /** The browser keeps this page from the app: how to let it through. */
+  #problem(): string {
+    const p = this.bridge.problem;
+    if (!p) return '';
+    const copy = (text: string) => `<code class="ad-copy" data-ad-action="copy" data-text="${esc(text)}" data-tooltip="${tr('Нажмите, чтобы скопировать')}">${esc(text)}</code>`;
+    const more = `<button type="button" class="ad-wide" data-ad-action="guide-http"><i class="fa-solid fa-book"></i> ${tr('Подробная инструкция')}</button>`;
+    if (p.kind === 'denied') {
+      return `<div class="ad-hint">
+        <p><strong>${tr('Браузер запретил этому сайту подключаться к программам на компьютере.')}</strong></p>
+        <p>${tr('Нажмите на значок слева от адреса сайта, откройте настройки сайта и разрешите доступ к локальной сети (к приложениям на этом устройстве). Потом обновите страницу.')}</p>
+        ${more}
+      </div>`;
+    }
+    return `<div class="ad-hint">
+      <p><strong>${tr('Похоже, браузер не пускает Foundry к программе.')}</strong> ${tr('Foundry открыт по http://, а Chrome, Edge и другие браузеры на Chromium разрешают связь с программами на компьютере только сайтам на https://.')}</p>
+      <p>${tr('Это можно разрешить один раз, только в этом браузере:')}</p>
+      <ol>
+        <li>${tr`Скопируйте ${copy(flagsPage())} и вставьте в адресную строку новой вкладки.`}</li>
+        <li>${tr`В настройке Insecure origins treated as secure вставьте в поле ${copy(p.origin)}`}</li>
+        <li>${tr('Выберите Enabled и нажмите Relaunch внизу страницы (в Edge — Restart).')}</li>
+        <li>${tr('Когда браузер спросит про доступ к локальной сети, — разрешите.')}</li>
+      </ol>
+      <p>${tr('Надёжнее — открывать Foundry по https://. Игрокам ничего делать не нужно.')}</p>
+      ${more}
+    </div>`;
   }
 
   /** Positions and progress bars move every second without rebuilding the panel. */
@@ -177,6 +206,9 @@ export class DeckPanel {
       case 'guide':
         openGuide();
         return;
+      case 'guide-http':
+        openGuide(guideSection('http://'));
+        return;
       case 'console':
         window.open(this.consoleUrl(), '_blank', 'noopener');
         return;
@@ -191,6 +223,9 @@ export class DeckPanel {
       case 'stop': if (el.dataset.id) send({ type: 'cmd.stop', id: el.dataset.id }); return;
       case 'fade': send({ type: 'cmd.fadeOutAll', fadeMs: 2500 }); return;
       case 'hard': send({ type: 'cmd.hardStop' }); return;
+      case 'copy':
+        if (el.dataset.text) copyText(el.dataset.text);
+        return;
       case 'silence':
         this.bridge.dispatch({ op: 'stopAll', fadeMs: 1500 });
         ui.notifications.info(tr('Skald: звук остановлен у всех.'));
@@ -198,6 +233,18 @@ export class DeckPanel {
         return;
     }
   }
+}
+
+/** Copy text even on an http page, where the clipboard API is off. */
+function copyText(text: string) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  if (ok) ui.notifications.info(tr`Скопировано: ${text}`);
 }
 
 function injectStyle() {
@@ -229,6 +276,11 @@ function injectStyle() {
 .skald-panel .ad-actions button, .skald-panel .ad-wide { height: 28px; min-height: 0; padding: 0 6px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden; }
 .skald-panel .ad-danger { color: #f4b0a8; border-color: rgba(208,87,77,.65); background: rgba(208,87,77,.16); }
 .skald-panel .ad-note, .skald-panel .ad-queue { margin: 0; font-size: 12px; opacity: .85; }
+.skald-panel .ad-hint { margin: 6px 0; padding: 6px 8px; border: 1px solid rgba(214,168,74,.55); border-radius: 5px; background: rgba(214,168,74,.12); font-size: 12px; line-height: 1.4; user-select: text; }
+.skald-panel .ad-hint p { margin: 0 0 4px; }
+.skald-panel .ad-hint ol { margin: 0 0 4px; padding-left: 18px; }
+.skald-panel .ad-hint li { margin-bottom: 3px; }
+.skald-panel .ad-copy { cursor: copy; user-select: all; word-break: break-all; padding: 0 3px; border-radius: 3px; background: rgba(0,0,0,.35); }
 .skald-panel .ad-queue { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .skald-panel .ad-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .skald-panel .ad-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; font-size: 11px; padding: 1px 2px 1px 7px; border-radius: 999px; border: 1px solid rgba(75,122,90,.65); background: rgba(75,122,90,.22); }

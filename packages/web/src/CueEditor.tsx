@@ -2,7 +2,7 @@
 // nudge buttons, "here" (the current place) and "listen from here". Made for long tracks where a tap on the
 // small deck waveform is too coarse.
 import { useEffect, useMemo, useState } from 'react';
-import type { DeckId, Track } from '@skald/shared';
+import { CUE_NAME_MAX, type DeckId, type Track } from '@skald/shared';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
@@ -60,6 +60,8 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
   }, [v, live, now, skew, dur]);
 
   const [cues, setCues] = useState<(number | null)[]>(() => [0, 1, 2, 3].map((i) => track.hotCues[i] ?? null));
+  const savedNames = [0, 1, 2, 3].map((i) => track.cueNames?.[i] ?? '');
+  const [names, setNames] = useState<string[]>(savedNames);
   const [loop, setLoop] = useState<{ start: number; end: number } | null>(() => (live ? v?.loopRegion ?? null : null));
   const [sel, setSel] = useState('c0');
   const [view, setView] = useState(() => {
@@ -69,7 +71,8 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
   });
   const [saving, setSaving] = useState(false);
   /** Marks are saved with a button: closing with unsaved marks asks first. */
-  const dirty = JSON.stringify(cues) !== JSON.stringify([0, 1, 2, 3].map((i) => track.hotCues[i] ?? null));
+  const dirty = JSON.stringify(cues) !== JSON.stringify([0, 1, 2, 3].map((i) => track.hotCues[i] ?? null))
+    || names.some((n, i) => n.trim() !== savedNames[i]);
   const loopOn = !!live && !!v?.loopRegion;
   const long = dur > 600;
 
@@ -100,17 +103,28 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
   const listen = (t: number | null) => { if (t !== null && live) send({ type: 'cmd.deck.seek', deck, sec: t }); };
   const saveCues = async () => {
     setSaving(true);
-    try { await api.patchTrack(track.id, { hotCues: cues }); useStore.setState({ notice: tr('Метки сохранены') }); } catch (e) { useStore.setState({ lastError: (e as Error).message }); } finally { setSaving(false); }
+    try { await api.patchTrack(track.id, { hotCues: cues, cueNames: names }); useStore.setState({ notice: tr('Метки сохранены') }); } catch (e) { useStore.setState({ lastError: (e as Error).message }); } finally { setSaving(false); }
   };
   const applyLoop = () => { if (loop && live) send({ type: 'cmd.deck.loopRegion', deck, start: loop.start, end: loop.end }); };
 
   const row = (key: string, label: string, color: string) => {
     const val = valueOf(key);
     const nudgeBtn = 'h-7 rounded-md border border-line px-1.5 text-xs tabular-nums text-ink-3 hover:text-ink disabled:opacity-30';
+    // A mark gets the game master's own name ("Chorus", "Fight starts"); the loop's ends are just what they are.
+    const slot = key.startsWith('c') ? Number(key[1]) : null;
     return (
       <div key={key} onClick={() => { setSel(key); if (val !== null) show(val); }}
         className={`flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 ${sel === key ? 'border-ink-3 bg-panel-2' : 'border-transparent'}`}>
-        <span className="flex w-28 items-center gap-2 text-sm"><span className="size-3 rounded-sm" style={{ background: color }} />{label}</span>
+        {slot === null
+          ? <span className="flex w-40 items-center gap-2 text-sm"><span className="size-3 rounded-sm" style={{ background: color }} />{label}</span>
+          : (
+            <span className="flex w-40 items-center gap-2 text-sm">
+              <span className="size-3 shrink-0 rounded-sm" style={{ background: color }} />
+              <input value={names[slot]} placeholder={label} maxLength={CUE_NAME_MAX} aria-label={tr`Название: ${label}`} title={tr('Название метки: его видно на волне и в подсказке кнопки на деке')}
+                onFocus={() => setSel(key)} onChange={(e) => setNames(names.map((n, i) => (i === slot ? e.target.value : n)))}
+                className="h-7 min-w-0 flex-1 rounded-md border border-line/70 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-ink-2 hover:border-ink-3 focus:border-ink-3 focus:bg-bg" />
+            </span>
+          )}
         <TimeField value={val} onChange={(t) => setValue(key, t)} />
         {NUDGES.map((d) => (
           <button key={d} type="button" className={nudgeBtn} disabled={val === null} onClick={(e) => { e.stopPropagation(); setSel(key); setValue(key, (val ?? 0) + d); }}>
@@ -131,7 +145,7 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
           <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}><Icon name="close" /></button>
         </div>
         <div className="min-h-0 space-y-3 overflow-y-auto px-4 py-4">
-          <Waveform trackId={track.id} duration={dur} position={position} cue={track.cueStartSec} hotCues={cues} region={loop} accent={DECK_COLOR[deck]}
+          <Waveform trackId={track.id} duration={dur} position={position} cue={track.cueStartSec} hotCues={cues} cueNames={names} region={loop} accent={DECK_COLOR[deck]}
             view={view} hi selected={sel} height={120}
             onSeek={(t) => setValue(sel, t)} onLoop={(a, b) => { setLoop({ start: a, end: Math.max(b, a + MIN_LOOP) }); setSel('ls'); }}
             onZoom={(delta, at) => zoom(delta > 0 ? 1.25 : 0.8, at)} />
@@ -144,7 +158,7 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
               onChange={(e) => { const s = Number(e.target.value); setView({ start: s, end: s + (view.end - view.start) }); }} className="min-w-32 flex-1 accent-[#a9b3be]" />
             <span className="tabular-nums">{fmtFine(view.start)} – {fmtFine(view.end)}</span>
           </div>
-          <p className="text-xs text-ink-3">{tr('Выберите строку ниже, затем нажмите по волне — точка встанет туда. Протяжка по волне задаёт петлю. Колесо мыши над волной меняет масштаб.')}</p>
+          <p className="text-xs text-ink-3">{tr('Выберите строку ниже, затем нажмите по волне — точка встанет туда. Протяжка по волне задаёт петлю. Колесо мыши над волной меняет масштаб. Метке можно дать название: нажмите на «Метка 1» и впишите своё.')}</p>
 
           <section className="space-y-1">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">{tr('Метки')}</h3>

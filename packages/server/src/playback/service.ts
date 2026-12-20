@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
-  BUSES, DECKS, FILTER_OPEN_HZ, PARAM_DEFAULTS, PARAMS, dbToGain, otherDeck, rampValue, xfadeGain,
+  BUSES, DECKS, FILTER_OPEN_HZ, PARAM_DEFAULTS, PARAMS, dbToGain, otherDeck, playGainDb, rampValue, xfadeGain,
   type AudioCommand, type BusId, type DeckId, type DeckStatus, type DeckView, type MixSettings, type ParamId,
   type PlaybackSnapshot, type PlaybackView, type QueueView, type Ramp, type SceneLayer, type SoundState, type Track, type TrackKind, type TransitionPreset,
 } from '@skald/shared';
@@ -151,7 +151,7 @@ export class PlaybackService {
       this.#sounds.set(s.id, s);
       this.#setEndTimer(s);
       if (st.deck) {
-        const gainDb = t?.gainOffsetDb ?? 0;
+        const gainDb = t ? playGainDb(t) : 0;
         Object.assign(this.#decks[st.deck], {
           status: 'playing', trackId, title: s.title, src: st.src, loop: st.loop, volume: clamp(st.volume / dbToGain(gainDb), 0, 1), gainDb,
           duration: st.duration, cueStartSec: t?.cueStartSec ?? 0, soundId: s.id, position: st.offset,
@@ -336,7 +336,7 @@ export class PlaybackService {
     if (slot.status === 'cued' && slot.trackId) {
       // The start point or gain may have been changed since the track was loaded.
       const t = this.repo.get(slot.trackId);
-      if (t) { slot.cueStartSec = t.cueStartSec; slot.gainDb = t.gainOffsetDb; slot.position = t.cueStartSec; }
+      if (t) { slot.cueStartSec = t.cueStartSec; slot.gainDb = playGainDb(t); slot.position = t.cueStartSec; }
     }
     const s: ActiveSound = {
       id: newId(), bus: 'music', deck: d, src: slot.src!, loop: slot.loop, volume: clamp(slot.volume * dbToGain(slot.gainDb), 0, 2),
@@ -381,7 +381,7 @@ export class PlaybackService {
       cmds.push(this.#haltDeck(d, 300));
     }
     Object.assign(slot, {
-      status: 'cued', trackId: t.id, title: t.title, src: t.foundryPath, loop: t.playback === 'loop', gainDb: t.gainOffsetDb,
+      status: 'cued', trackId: t.id, title: t.title, src: t.foundryPath, loop: t.playback === 'loop', gainDb: playGainDb(t),
       duration: t.durationSec, cueStartSec: t.cueStartSec, soundId: null, position: t.cueStartSec, loopRegion: null, loopClip: null,
     } satisfies Partial<DeckSlot>);
     cmds.push({ op: 'preload', src: t.foundryPath, bus: 'music' });
@@ -598,7 +598,7 @@ export class PlaybackService {
       if (stinger?.foundryPath && !stinger.missing) {
         // The stinger sits on the music bus, outside both decks: the crossfader does not touch it.
         cmds.push(this.#add({
-          id: newId(), bus: 'music', src: stinger.foundryPath, loop: false, volume: clamp(dbToGain(stinger.gainOffsetDb), 0, 2),
+          id: newId(), bus: 'music', src: stinger.foundryPath, loop: false, volume: clamp(dbToGain(playGainDb(stinger)), 0, 2),
           duration: stinger.durationSec, offset: 0, since: Date.now(), trackId: stinger.id, title: stinger.title, kind: stinger.kind,
         }, 0));
       }
@@ -700,7 +700,7 @@ export class PlaybackService {
   #soundFor(t: Track & { foundryPath: string }, volume: number, duck: boolean | null): ActiveSound {
     const ducks = (duck ?? t.duck) && t.kind === 'sfx';
     return {
-      id: newId(), bus: BUS_FOR_KIND[t.kind], src: t.foundryPath, loop: t.playback === 'loop', volume: clamp(volume * dbToGain(t.gainOffsetDb), 0, 2),
+      id: newId(), bus: BUS_FOR_KIND[t.kind], src: t.foundryPath, loop: t.playback === 'loop', volume: clamp(volume * dbToGain(playGainDb(t)), 0, 2),
       duration: t.durationSec, offset: t.cueStartSec, since: Date.now(), trackId: t.id, title: t.title, kind: t.kind,
       duck: ducks ? this.settings.duckDepth : undefined,
     };
@@ -729,7 +729,7 @@ export class PlaybackService {
       if (v === undefined || kept.has(s.trackId)) { cmds.push(this.#drop(s.id, 2000)); continue; }
       kept.add(s.trackId);
       const t = this.repo.get(s.trackId);
-      s.volume = clamp(v * dbToGain(t?.gainOffsetDb ?? 0), 0, 2);
+      s.volume = clamp(v * dbToGain(t ? playGainDb(t) : 0), 0, 2);
       cmds.push({ op: 'volume', id: s.id, volume: s.volume, rampMs: 1500 });
     }
     let missing = 0;

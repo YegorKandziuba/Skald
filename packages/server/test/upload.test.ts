@@ -5,6 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import Fastify from 'fastify';
 import type { UploadItem } from '@skald/shared';
+import { eq } from 'drizzle-orm';
+import { tracks } from '../src/db/schema.ts';
 import { registerGuard } from '../src/http/guard.ts';
 import { LibraryRepo } from '../src/library/repo.ts';
 import { UploadService } from '../src/upload/service.ts';
@@ -44,6 +46,20 @@ describe('upload mode', () => {
     const tr = repo.get(id)!;
     assert.equal(tr.cacheStatus, 'uploading');
     assert.equal(tr.foundryPath, null);
+  });
+
+  it('a Foundry file played as it is is not uploaded: Foundry plays its own file at once', () => {
+    const env = setup();
+    const id = addTrack(t.db, { title: 'Лес' });
+    t.db.update(tracks).set({ foundrySrc: 'https://assets.forge-vtt.com/abc/forest.ogg', playOriginal: true, cachePath: null }).where(eq(tracks.id, id)).run();
+    const own = env.track('Своя');
+    assert.deepEqual([env.repo.get(id)!.cacheStatus, env.repo.get(id)!.foundryPath], ['ready', 'https://assets.forge-vtt.com/abc/forest.ogg']);
+    env.svc.hello(env.client);
+    // Even a file of its id in Foundry's folder does not make it play from there.
+    env.svc.storage(env.client, { [`${id}.ogg`]: `skald-cache/${id}.ogg` });
+    assert.deepEqual(env.hub.requested().map((i) => i.key), [`t:${own}`]);
+    assert.equal(env.repo.get(id)!.foundryPath, 'https://assets.forge-vtt.com/abc/forest.ogg');
+    assert.equal(env.svc.status.pending, 1);
   });
 
   it('asks Foundry what it holds, then uploads only what is missing, playlist tracks first', () => {

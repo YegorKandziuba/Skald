@@ -1,5 +1,25 @@
 // English for the panel in Foundry and the module's messages; the key is the Russian text in the code.
 export const EN: Record<string, string> = {
+  // panel.ts, bridge.ts: the browser keeps the page from the app
+  'Skald: нет связи с программой. Похоже, её не пускает браузер: Foundry открыт по http://. Как это исправить — в панели Skald во вкладке «Плейлисты».':
+    'Skald: no link to the app. The browser seems to keep it out: Foundry is opened over http://. How to fix it: see the Skald panel in the Playlists tab.',
+  'Skald: нет связи с программой: браузеру запрещено подключаться к программам на этом компьютере. Как это разрешить — в панели Skald во вкладке «Плейлисты».':
+    'Skald: no link to the app: the browser is not allowed to connect to apps on this computer. How to allow it: see the Skald panel in the Playlists tab.',
+  'Нажмите, чтобы скопировать': 'Click to copy',
+  'Скопировано: {0}': 'Copied: {0}',
+  'Браузер запретил этому сайту подключаться к программам на компьютере.': 'The browser has blocked this site from connecting to apps on the computer.',
+  'Нажмите на значок слева от адреса сайта, откройте настройки сайта и разрешите доступ к локальной сети (к приложениям на этом устройстве). Потом обновите страницу.':
+    'Click the icon left of the site address, open the site settings and allow local network access (apps on this device). Then reload the page.',
+  'Похоже, браузер не пускает Foundry к программе.': 'The browser seems to keep Foundry away from the app.',
+  'Foundry открыт по http://, а Chrome, Edge и другие браузеры на Chromium разрешают связь с программами на компьютере только сайтам на https://.':
+    'Foundry is opened over http://, and Chrome, Edge and other Chromium browsers let only https:// sites talk to apps on the computer.',
+  'Это можно разрешить один раз, только в этом браузере:': 'You can allow it once, in this browser only:',
+  'Скопируйте {0} и вставьте в адресную строку новой вкладки.': 'Copy {0} and paste it into the address bar of a new tab.',
+  'В настройке Insecure origins treated as secure вставьте в поле {0}': 'In the setting Insecure origins treated as secure, paste into the box {0}',
+  'Выберите Enabled и нажмите Relaunch внизу страницы (в Edge — Restart).': 'Choose Enabled and click Relaunch at the bottom of the page (in Edge, Restart).',
+  'Когда браузер спросит про доступ к локальной сети, — разрешите.': 'When the browser asks about local network access, allow it.',
+  'Подробная инструкция': 'Full instructions',
+  'Надёжнее — открывать Foundry по https://. Игрокам ничего делать не нужно.': 'The lasting fix is to open Foundry over https://. Players need to do nothing.',
   // panel.ts
   'пусто': 'empty',
   'готова': 'ready',

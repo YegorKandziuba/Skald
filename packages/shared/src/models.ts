@@ -32,6 +32,8 @@ export interface Track {
   userFields: string[];
   /** Up to four marks inside the track (seconds) to jump to from a deck; null for an empty slot. */
   hotCues: (number | null)[];
+  /** The game master's names for those marks, slot by slot (null or missing: "Mark N"). */
+  cueNames: (string | null)[];
   durationSec: number | null;
   kind: TrackKind;
   playback: PlaybackMode;
@@ -46,11 +48,20 @@ export interface Track {
   cacheError: string | null;
   /** Path of the web-ready file relative to the Foundry Data folder, e.g. "skald-cache/ab12.ogg". */
   foundryPath: string | null;
+  /** A sound taken in from Foundry's playlists: its path (or address) in Foundry; null for a file of the library. */
+  foundrySrc: string | null;
+  /** Foundry plays its own file as it is (no Skald copy); `normGainDb` evens out its loudness while it plays. */
+  playOriginal: boolean;
+  /** Loudness correction applied while a track played as it is sounds (dB; 0 for Skald's copies, already even). */
+  normGainDb: number;
   missing: boolean;
   tags: string[];
   createdAt: string;
   updatedAt: string;
 }
+
+/** How loud a track is played: the user's own gain plus the correction of a Foundry file played as it is. */
+export const playGainDb = (t: Pick<Track, 'gainOffsetDb' | 'normGainDb'>) => t.gainOffsetDb + t.normGainDb;
 
 export interface Tag {
   id: number;
@@ -76,14 +87,28 @@ export interface TrackPatch {
   genre?: string | null;
   comment?: string | null;
   hotCues?: (number | null)[];
+  cueNames?: (string | null)[];
   kind?: TrackKind;
   playback?: PlaybackMode;
   cueStartSec?: number;
   gainOffsetDb?: number;
   duck?: boolean;
+  /** A sound from Foundry: play Foundry's own file as it is (true) or a Skald copy (false). */
+  playOriginal?: boolean;
 }
 
-export interface BatchPatch extends Pick<TrackPatch, 'kind' | 'playback' | 'gainOffsetDb' | 'duck' | 'artist' | 'album' | 'genre' | 'year'> {
+/** Longest name of a mark, in characters. */
+export const CUE_NAME_MAX = 40;
+
+/** Names of the four marks as kept: trimmed, an empty one is no name, the rest of the slots dropped. */
+export const cleanCueNames = (names: readonly (string | null | undefined)[]): (string | null)[] => {
+  const out = [0, 1, 2, 3].map((i) => names[i]?.trim().slice(0, CUE_NAME_MAX) || null);
+  while (out.length && out[out.length - 1] === null) out.pop();
+  return out;
+};
+
+/** `playOriginal` touches only the tracks taken from Foundry; the rest stay as they are. */
+export interface BatchPatch extends Pick<TrackPatch, 'kind' | 'playback' | 'gainOffsetDb' | 'duck' | 'artist' | 'album' | 'genre' | 'year' | 'playOriginal'> {
   ids: string[];
   addTags?: string[];
   removeTags?: string[];

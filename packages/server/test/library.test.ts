@@ -24,6 +24,18 @@ describe('library', () => {
   });
 });
 
+describe('marks', () => {
+  it('keeps the names of the marks trimmed and short; an empty name is no name; setting the marks again keeps the names', () => {
+    const repo = new LibraryRepo(t.db, 'skald-cache');
+    const id = addTrack(t.db);
+    assert.deepEqual(repo.get(id)?.cueNames, []);
+    repo.patch(id, { hotCues: [10, null, 30], cueNames: ['  Бой  ', '', 'Б'.repeat(60), '   '] });
+    assert.deepEqual(repo.get(id)?.cueNames, ['Бой', null, 'Б'.repeat(40)]);
+    repo.patch(id, { hotCues: [12, 20, null, null] });
+    assert.deepEqual([repo.get(id)?.hotCues, repo.get(id)?.cueNames], [[12, 20, null, null], ['Бой', null, 'Б'.repeat(40)]]);
+  });
+});
+
 describe('a library bigger than one SQLite statement takes (32 766 values)', () => {
   it('lists, tags and puts in a playlist 33 000 tracks', () => {
     const repo = new LibraryRepo(t.db, 'skald-cache');

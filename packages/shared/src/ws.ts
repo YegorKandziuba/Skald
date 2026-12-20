@@ -1,6 +1,6 @@
 // WebSocket protocol between the Companion server and its clients: web consoles and the Foundry module.
 import type { AudioCommand, BusId, DeckId, PlaybackSnapshot, PlayerAudioStatus } from './audio.ts';
-import type { FoundryPlaylist } from './foundry.ts';
+import type { FoundryImportProgress, FoundryPlaylist, SoundFetchItem } from './foundry.ts';
 import type { PlaylistMode, ScanStatus, Tag, Track, TrackKind, UploadStatus } from './models.ts';
 
 export type ClientRole = 'console' | 'foundry';
@@ -166,7 +166,11 @@ export type FoundryReport =
   | { type: 'foundry.uploaded'; key: string; path: string }
   | { type: 'foundry.uploadFailed'; key: string; error: string }
   /** The world's playlists, the answer to foundry.playlists.request. */
-  | { type: 'foundry.playlists'; requestId: string; playlists: FoundryPlaylist[] };
+  | { type: 'foundry.playlists'; requestId: string; playlists: FoundryPlaylist[] }
+  /** The module took the sounds of foundry.sounds.fetch on (an older module stays silent). */
+  | { type: 'foundry.sounds.ack'; token: string }
+  /** A sound of foundry.sounds.fetch could not be downloaded or sent. */
+  | { type: 'foundry.sounds.failed'; token: string; key: string; error: string };
 
 export type ClientMessage = HelloMessage | { type: 'ping'; t: number } | ConsoleCommand | FoundryReport;
 
@@ -195,8 +199,12 @@ export type ServerMessage =
   | { type: 'upload.request'; items: UploadItem[] }
   /** Read the world's playlists for the import (answer: foundry.playlists). */
   | { type: 'foundry.playlists.request'; requestId: string }
+  /** Download these sounds from Foundry and send each to the deck (answer: foundry.sounds.ack, then the files). */
+  | { type: 'foundry.sounds.fetch'; token: string; items: SoundFetchItem[] }
   /** To the consoles. */
-  | { type: 'upload.status'; status: UploadStatus };
+  | { type: 'upload.status'; status: UploadStatus }
+  /** An import is taking sounds in from Foundry (null: it is over). */
+  | { type: 'foundry.import.progress'; progress: FoundryImportProgress | null };
 
 /** One file for the module to upload: `key` comes back in the report. */
 export interface UploadItem {

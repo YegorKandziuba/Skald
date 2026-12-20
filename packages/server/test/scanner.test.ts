@@ -98,6 +98,23 @@ describe('scanner', () => {
   });
 });
 
+describe('scanner, one file twice at once', () => {
+  it('reads a file seen twice at the same moment once after the other, so the second finds the track the first made', async () => {
+    // On Windows reading a file is itself reported as a change: the watcher asks for it again while it is being read.
+    const errors: unknown[] = [];
+    const log = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args); };
+    try {
+      const scanner = new Scanner(cfg, t.db, new LibraryRepo(t.db, CACHE), new FakeHub() as unknown as Hub);
+      await Promise.all([scanner.upsert(file), scanner.upsert(file), scanner.upsert(file)]);
+      assert.deepEqual(errors, []);
+      assert.equal(t.db.select().from(tracks).all().length, 1);
+    } finally {
+      console.error = log;
+    }
+  });
+});
+
 describe('limiter', () => {
   it('runs at most the limit at once, in order, and says when all are done', async () => {
     const limit = new Limiter(3);

@@ -3,7 +3,7 @@
 // must become two tracks; on Windows and macOS they would be one file, so there the second track has another name.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -218,6 +218,107 @@ describe('the server on this system', () => {
       const now = await get<PlaylistFolder[]>('/api/playlist-folders');
       const backIn = now.find((f) => f.id === back.folderId);
       assert.deepEqual([backIn?.name, now.find((f) => f.id === backIn?.parentId)?.name, back.trackIds, back.mode], ['Ваншоты', 'Бордо', [night.id], 'manual']);
+    } finally {
+      ws.close();
+    }
+  });
+
+  it('takes in the sounds the library lacks: from the Data folder in place, the rest sent by the module; plays them as they are', async () => {
+    // A quiet sound in Foundry's Data folder, and a loud one only Foundry's server has (the module sends it).
+    const forestFile = path.join(dir, 'Foundry', 'worlds', 'bordo', 'music', 'Лес.wav');
+    mkdirSync(path.dirname(forestFile), { recursive: true });
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-af', 'volume=0.05', '-ac', '2', forestFile]);
+    const remote = path.join(dir, 'remote-storm.wav');
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=550:duration=3', '-af', 'volume=6', '-ac', '2', remote]);
+    const forestSrc = `worlds/bordo/music/${encodeURIComponent('Лес.wav')}`;
+    const stormSrc = 'https://assets.example.com/abc/storm.wav';
+    const posted: number[] = [];
+    const ws = new WebSocket(base.replace('http', 'ws') + '/ws');
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    ws.onmessage = async (ev) => {
+      const msg = JSON.parse(String(ev.data)) as ServerMessage;
+      if (msg.type === 'foundry.playlists.request') {
+        ws.send(JSON.stringify({ type: 'foundry.playlists', requestId: msg.requestId, playlists: [
+          { id: 'pl2', name: 'Буря над Бордо', folder: [], sort: 1, mode: 0, channel: 'environment', fade: null, sounds: [
+            { name: 'Лес', path: forestSrc, repeat: true, volume: 0.5 },
+            { name: 'Буря', path: stormSrc, repeat: true, volume: 0.5 },
+            { name: 'Сломан', path: 'worlds/bordo/music/broken.ogg', repeat: true, volume: 0.5 },
+          ] },
+        ] }));
+      }
+      // The module: downloads each sound from Foundry and sends it to the deck as it is.
+      if (msg.type === 'foundry.sounds.fetch') {
+        ws.send(JSON.stringify({ type: 'foundry.sounds.ack', token: msg.token }));
+        for (const it of msg.items) {
+          if (it.src.includes('broken')) { ws.send(JSON.stringify({ type: 'foundry.sounds.failed', token: msg.token, key: it.key, error: 'HTTP 404' })); continue; }
+          const res = await fetch(`${base}/api/foundry/sounds/${msg.token}/${it.key}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: readFileSync(remote) });
+          posted.push(res.status);
+        }
+      }
+    };
+    ws.send(JSON.stringify({ type: 'hello', role: 'foundry', clientName: 'Foundry: GM' }));
+    ws.send(JSON.stringify({ type: 'foundry.status', world: 'Бордо', user: 'GM', version: '14' }));
+    const post = (url: string, body: unknown, method = 'POST') => fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const until = async <T>(read: () => Promise<T | undefined>): Promise<T> => {
+      for (let i = 0; i < 300; i++) { const v = await read(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); }
+      throw new Error('timed out');
+    };
+    try {
+      const preview = await until(async () => { const r = await fetch(base + '/api/foundry/playlists'); return r.status === 200 ? (await r.json()) as FoundryImportPreview : undefined; });
+      assert.deepEqual(preview.playlists.find((p) => p.id === 'pl2')!.sounds.map((s) => s.from), ['data', 'module', 'module']);
+      // Nobody waits for a sound under a made-up token.
+      assert.equal((await fetch(`${base}/api/foundry/sounds/nope/0`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: 'x' })).status, 404);
+
+      const result = (await (await post('/api/foundry/playlists/import', { ids: ['pl2'], method: 'original' })).json()) as FoundryImportResult;
+      assert.equal(result.added, 2);
+      assert.deepEqual(result.failed, [{ name: 'Сломан', path: 'worlds/bordo/music/broken.ogg', error: 'HTTP 404' }]);
+      assert.deepEqual(result.created.map((c) => [c.name, c.tracks, c.missing]), [['Буря над Бордо', 2, 1]]);
+      assert.deepEqual(posted, [200]);
+
+      // Measured, not converted: Foundry plays its own files, louder or quieter to sound even.
+      const ready = await until(async () => {
+        const all = await get<Track[]>('/api/tracks');
+        const two = [all.find((t) => t.foundrySrc === forestSrc), all.find((t) => t.foundrySrc === stormSrc)];
+        return two.every((t) => t?.cacheStatus === 'ready') ? two as Track[] : undefined;
+      });
+      const [forest, storm] = ready as [Track, Track];
+      assert.deepEqual([forest.sourcePath, forest.relDir, forest.playOriginal, forest.foundryPath, forest.kind, forest.playback], [forestFile, 'Foundry/worlds/bordo/music', true, forestSrc, 'ambience', 'loop']);
+      assert.equal(forest.normGainDb, 6, 'a quiet sound is raised, at most by 6 dB');
+      assert.ok(storm.normGainDb < 0, 'a loud one is lowered');
+      assert.deepEqual([storm.sourcePath, storm.foundryPath, storm.relDir], [path.join(dir, 'data', 'foundry-files', 'abc', 'storm.wav'), stormSrc, 'Foundry/abc']);
+      assert.ok(forest.hasPeaks);
+      assert.ok(!existsSync(path.join(dir, 'Foundry', 'skald-cache', `${forest.id}.ogg`)), 'no copy is made');
+      // Headphones play the source file, in parts.
+      const part = await fetch(`${base}/api/tracks/${storm.id}/source`, { headers: { range: 'bytes=0-99' } });
+      assert.equal(part.status, 206);
+      assert.equal(part.headers.get('content-range'), `bytes 0-99/${statSync(storm.sourcePath).size}`);
+      assert.equal((await part.arrayBuffer()).byteLength, 100);
+
+      // Imported again: found by their Foundry paths, nothing is taken in twice.
+      const again = (await (await post('/api/foundry/playlists/import', { ids: ['pl2'], method: 'original' })).json()) as FoundryImportResult;
+      assert.deepEqual([again.added, again.created[0]?.tracks], [0, 2]);
+      assert.deepEqual(posted, [200]);
+
+      // Switched to a Skald copy: converted once, played at even loudness from the copy.
+      assert.equal((await post(`/api/tracks/${forest.id}`, { playOriginal: false }, 'PATCH')).status, 200);
+      const copied = await until(async () => {
+        const t = (await get<Track[]>('/api/tracks')).find((x) => x.id === forest.id);
+        return t?.cacheStatus === 'ready' && !t.playOriginal ? t : undefined;
+      });
+      assert.equal(copied.normGainDb, 0);
+      assert.match(copied.foundryPath ?? '', new RegExp(`/${forest.id}\\.ogg$`));
+      assert.ok(existsSync(path.join(dir, 'Foundry', copied.foundryPath!)));
+
+      // A whole selection switched back at once: only the Foundry sounds that play otherwise change.
+      const plain = (await get<Track[]>('/api/tracks')).find((t) => !t.foundrySrc)!;
+      const batch = (await (await post('/api/tracks/batch', { ids: [forest.id, storm.id, plain.id], playOriginal: true })).json()) as Track[];
+      const byId = new Map(batch.map((t) => [t.id, t]));
+      assert.deepEqual([byId.get(forest.id)?.cacheStatus, byId.get(storm.id)?.cacheStatus, byId.get(plain.id)?.playOriginal], ['pending', 'ready', false]);
+      const back = await until(async () => {
+        const t = (await get<Track[]>('/api/tracks')).find((x) => x.id === forest.id);
+        return t?.cacheStatus === 'ready' ? t : undefined;
+      });
+      assert.deepEqual([back.playOriginal, back.foundryPath, back.normGainDb], [true, forestSrc, 6]);
     } finally {
       ws.close();
     }

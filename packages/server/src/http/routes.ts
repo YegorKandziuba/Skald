@@ -10,7 +10,7 @@ import type { ServerInfo, Settings } from '@skald/shared';
 import { cacheDirFor, readStoredConfig, saveSettings, type AppConfig } from '../config.ts';
 import { originOf } from './guard.ts';
 import { pathKey } from '../library/paths.ts';
-import type { LibraryRepo } from '../library/repo.ts';
+import { audioFileOf, playsOriginal, type LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
 import type { Hub } from '../ws/hub.ts';
 import { computePeaks, makeThumbnail } from '../media/ffmpeg.ts';
@@ -40,6 +40,11 @@ async function coverKey(file: string): Promise<string> {
   return key;
 }
 const THUMB_SIZES = [96, 192, 320, 480];
+/** What a browser is told it gets for each kind of audio file. */
+const AUDIO_TYPES: Record<string, string> = {
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.webm': 'audio/webm',
+};
 
 /**
  * The Foundry Data folder changed: carry the ready copies over instead of converting the whole library again.
@@ -72,11 +77,13 @@ const TrackPatchBody = z.object({
   trackNo: z.number().int().min(0).max(9999).nullable().optional(),
   year: z.number().int().min(0).max(9999).nullable().optional(),
   hotCues: z.array(z.number().min(0).max(36000).nullable()).max(4).optional(),
+  cueNames: z.array(z.string().max(200).nullable()).max(4).optional(),
   kind: Kind.optional(),
   playback: Playback.optional(),
   cueStartSec: z.number().min(0).max(36000).optional(),
   gainOffsetDb: z.number().min(-24).max(24).optional(),
   duck: z.boolean().optional(),
+  playOriginal: z.boolean().optional(),
 });
 
 const BatchBody = z.object({
@@ -85,6 +92,7 @@ const BatchBody = z.object({
   playback: Playback.optional(),
   gainOffsetDb: z.number().min(-24).max(24).optional(),
   duck: z.boolean().optional(),
+  playOriginal: z.boolean().optional(),
   artist: Text(300),
   album: Text(300),
   genre: Text(100),
@@ -175,8 +183,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
   app.patch<{ Params: { id: string } }>('/api/tracks/:id', async (req, reply) => {
     const body = TrackPatchBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Неверные данные трека: проверьте год и номер' });
+    const before = repo.row(req.params.id);
     const t = repo.patch(req.params.id, body.data);
     if (!t) return reply.code(404).send({ error: 'Трек не найден' });
+    // A Foundry sound now plays another way: make its copy, or measure its loudness, anew.
+    if (before && t.playOriginal !== playsOriginal(before)) scanner.queueTranscode(t.id);
     hub.broadcast({ type: 'library.track', track: t }, 'console');
     return t;
   });
@@ -184,7 +195,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
   app.post('/api/tracks/batch', async (req, reply) => {
     const body = BatchBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: body.error.issues });
+    const switching = repo.switching(body.data);
     const updated = repo.batch(body.data);
+    // Foundry sounds now played another way: make their copies, or measure their loudness, anew.
+    for (const id of switching) scanner.queueTranscode(id);
     // Only what changed goes out: consoles patch their list instead of downloading the whole library.
     hub.broadcast({ type: 'library.tracks', tracks: updated }, 'console');
     hub.broadcast({ type: 'library.tags', tags: repo.listTags() }, 'console');
@@ -232,13 +246,36 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     return reply.send(createReadStream(file));
   });
 
+  /**
+   * The source file of a Foundry sound played as it is, for listening in headphones (it has no Skald copy).
+   * In parts on request (Range), so the player can jump around a long track.
+   */
+  app.get<{ Params: { id: string } }>('/api/tracks/:id/source', async (req, reply) => {
+    const row = repo.row(req.params.id);
+    if (!row || !playsOriginal(row) || !existsSync(row.sourcePath)) return reply.code(404).send({ error: 'Файл трека не найден' });
+    const size = (await stat(row.sourcePath)).size;
+    reply.header('Accept-Ranges', 'bytes').header('Cache-Control', 'no-cache').type(AUDIO_TYPES[path.extname(row.sourcePath).toLowerCase()] ?? 'application/octet-stream');
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (range && (range[1] || range[2])) {
+      // "bytes=100-" from 100 on, "bytes=-500" the last 500 bytes.
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+      if (start >= size || start > end) return reply.code(416).header('Content-Range', `bytes */${size}`).send();
+      reply.code(206).header('Content-Range', `bytes ${start}-${end}/${size}`).header('Content-Length', end - start + 1);
+      return reply.send(createReadStream(row.sourcePath, { start, end }));
+    }
+    reply.header('Content-Length', size);
+    return reply.send(createReadStream(row.sourcePath));
+  });
+
   app.get<{ Params: { id: string } }>('/api/tracks/:id/peaks', async (req, reply) => {
     const row = repo.row(req.params.id);
-    if ((req.query as { hi?: string }).hi && row?.cachePath && existsSync(row.cachePath) && row.durationSec) {
+    const audio = row ? audioFileOf(row) : null;
+    if ((req.query as { hi?: string }).hi && row && audio && existsSync(audio) && row.durationSec) {
       const hiFile = scanner.dataFile(`peaks/${row.id}.hi.json`)!;
       if (!existsSync(hiFile)) {
         let job = hiPeaks.get(row.id);
-        if (!job) { job = computePeaks(row.cachePath, row.durationSec, hiFile, 100, 400000).finally(() => hiPeaks.delete(row.id)); hiPeaks.set(row.id, job); }
+        if (!job) { job = computePeaks(audio, row.durationSec, hiFile, 100, 400000).finally(() => hiPeaks.delete(row.id)); hiPeaks.set(row.id, job); }
         await job;
       }
       reply.type('application/json');

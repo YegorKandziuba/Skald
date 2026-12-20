@@ -23,6 +23,8 @@ export const tracks = sqliteTable(
     userFields: text('user_fields', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     /** Up to four jump marks inside the track, in seconds (null: empty slot). */
     hotCues: text('hot_cues', { mode: 'json' }).$type<(number | null)[]>().notNull().default(sql`'[]'`),
+    /** The game master's names for those marks, slot by slot (null: just "Mark N"). */
+    cueNames: text('cue_names', { mode: 'json' }).$type<(string | null)[]>().notNull().default(sql`'[]'`),
     durationSec: real('duration_sec'),
     kind: text('kind', { enum: ['music', 'ambience', 'sfx'] }).notNull().default('music'),
     playback: text('playback', { enum: ['loop', 'shot'] }).notNull().default('loop'),
@@ -41,6 +43,12 @@ export const tracks = sqliteTable(
     cachedFromMtimeMs: integer('cached_from_mtime_ms'),
     /** Upload mode: the path Foundry plays this track by, once the module has uploaded it (null: not there yet). */
     remoteSrc: text('remote_src'),
+    /** A sound taken in from Foundry's playlists: its path (or address) in Foundry. */
+    foundrySrc: text('foundry_src'),
+    /** Foundry plays its own file as it is: no copy is made, only its loudness is measured (see normGainDb). */
+    playOriginal: integer('play_original', { mode: 'boolean' }).notNull().default(false),
+    /** Loudness correction of a track played as it is, applied at playback (dB). */
+    normGainDb: real('norm_gain_db').notNull().default(0),
     missing: integer('missing', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),

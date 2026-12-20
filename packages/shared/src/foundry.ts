@@ -24,11 +24,24 @@ export interface FoundryPlaylist {
  */
 export type ImportMatch = 'path' | 'file' | 'name' | 'title';
 
+/**
+ * What to do with the sounds the library lacks: `convert` take them in as Skald tracks (one conversion each,
+ * even loudness, a copy for Foundry), `original` let Foundry play its own files as they are (only their loudness
+ * is measured), `skip` leave them out (only what the library has goes into the playlists).
+ */
+export type ImportMethod = 'convert' | 'original' | 'skip';
+export const IMPORT_METHODS: readonly ImportMethod[] = ['convert', 'original', 'skip'];
+
 export interface FoundryImportSound {
   name: string;
   path: string;
   trackId: string | null;
   how: ImportMatch | null;
+  /**
+   * A sound the library lacks: where Skald can take it from — `data` Foundry's Data folder on this computer
+   * (read in place), `module` downloaded through the module; null when found, or when Foundry has no file for it.
+   */
+  from: 'data' | 'module' | null;
 }
 
 export interface FoundryImportPlaylist {
@@ -47,13 +60,29 @@ export interface FoundryImportPlaylist {
 export interface FoundryImportPreview {
   world: string;
   playlists: FoundryImportPlaylist[];
-  /**
-   * Foundry on this computer: folders inside its Data folder that hold sounds the library lacks
-   * (full paths). Adding them to the library lets the next import find those sounds.
-   */
-  suggestDirs: string[];
 }
 
 export interface FoundryImportResult {
   created: { id: number; name: string; tracks: number; missing: number }[];
+  /** Sounds taken into the library from Foundry by this import. */
+  added: number;
+  /** Sounds that could not be taken in, and why. */
+  failed: { name: string; path: string; error: string }[];
+}
+
+/** An import taking sounds in from Foundry: how far it got. */
+export interface FoundryImportProgress {
+  total: number;
+  /** Taken in or failed. */
+  done: number;
+  failed: number;
+  /** The sound being read or downloaded now. */
+  current: string | null;
+}
+
+/** A sound for the module to download from Foundry and send to the deck (POST /api/foundry/sounds/<token>/<key>). */
+export interface SoundFetchItem {
+  key: string;
+  /** Its path in Foundry (relative to Foundry's address) or a full address. */
+  src: string;
 }

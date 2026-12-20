@@ -8,6 +8,8 @@ import { lang, tr } from './i18n.ts';
 const SECTIONS = parseGuide(lang === 'ru' ? (await import('../../shared/guide/ru.md?raw')).default : (await import('../../shared/guide/en.md?raw')).default);
 /** The hotkeys section: the "?" key opens the guide right there. */
 export const KEYS_SECTION = SECTIONS.find((s) => /клавиш|shortcut/i.test(s.title))?.id ?? SECTIONS[0]?.id ?? '';
+/** Foundry opened by http:// from a server: what the browser blocks and how to let it through. */
+export const HTTP_SECTION = SECTIONS.find((s) => s.title.includes('http://'))?.id;
 
 export function Guide({ onClose, start }: { onClose: () => void; start?: string }) {
   const [id, setId] = useState(start && SECTIONS.some((s) => s.id === start) ? start : SECTIONS[0]?.id);

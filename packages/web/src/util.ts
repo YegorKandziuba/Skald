@@ -116,3 +116,6 @@ export function setPref(key: string, value: string) {
   window.dispatchEvent(new CustomEvent(PREF_EVENT, { detail: { key, value } }));
 }
 
+
+/** A Foundry path as people read it: %20 and the like decoded (left as it is if it isn't valid). */
+export const decodeSafe = (p: string) => { try { return decodeURIComponent(p); } catch { return p; } };

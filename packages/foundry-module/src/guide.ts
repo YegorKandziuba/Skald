@@ -52,10 +52,14 @@ export function guideApp(): any {
   return GuideClass;
 }
 
-/** Open the guide (one window: a second call brings it to the front). */
-export function openGuide() {
+/** The id of the first section whose title has this text (for opening the guide right there). */
+export const guideSection = (titlePart: string) => sections().find((s) => s.title.includes(titlePart))?.id;
+
+/** Open the guide, at a section if given (one window: a second call brings it to the front). */
+export function openGuide(section?: string) {
   const App = guideApp();
   if (!open || !open.rendered) open = new App();
+  if (section) open.section = section;
   void open.render({ force: true });
   open.bringToFront?.();
 }

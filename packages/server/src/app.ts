@@ -24,14 +24,14 @@ import { FoundryImport } from './foundry/import.ts';
 import { QueueService } from './playlists/queue.ts';
 import { PlaylistRepo } from './playlists/repo.ts';
 import { registerRoutes } from './http/routes.ts';
-import { LibraryRepo } from './library/repo.ts';
+import { audioFileOf, LibraryRepo, playsOriginal } from './library/repo.ts';
 import { Scanner } from './library/scanner.ts';
 import { PlaybackService } from './playback/service.ts';
 import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.15.2';
+export const VERSION = '0.15.3';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -87,15 +87,18 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   // Loops of long (streamed) tracks play from a short clip of that part, cut into the Foundry cache.
   playback.loopClipper = async (trackId, start, end, smoothMs) => {
     const row = repo.row(trackId);
-    if (!row?.cachePath || !existsSync(row.cachePath)) throw new Error('копия трека для Foundry не найдена');
+    // A Foundry sound played as it is: the clip is cut from its source file (Skald keeps no copy of it).
+    const audio = row ? audioFileOf(row) : null;
+    if (!row || !audio || !existsSync(audio)) throw new Error('копия трека для Foundry не найдена');
     const pad = smoothMs / 1000 + 0.25;
     const from = Math.max(0, start - pad);
     const to = Math.min(row.durationSec ?? end + pad, end + pad);
     const dir = path.join(cfg.cacheDir, 'loops');
     mkdirSync(dir, { recursive: true });
-    const name = `${trackId}-${Math.round(from * 1000)}-${Math.round(to * 1000)}.ogg`;
+    // Named by the file it is cut from too: switching how a Foundry sound plays must not reuse the other one's clip.
+    const name = `${trackId}${playsOriginal(row) ? '-src' : ''}-${Math.round(from * 1000)}-${Math.round(to * 1000)}.ogg`;
     const out = path.join(dir, name);
-    if (!existsSync(out)) await cutClip(row.cachePath, out, from, to - from);
+    if (!existsSync(out)) await cutClip(audio, out, from, to - from);
     // Upload mode: the clip has to reach Foundry first (about a second more).
     const src = uploads ? await uploads.ensureFile(`loops/${name}`) : `${cfg.cacheFolder}/loops/${name}`;
     return { src, offset: from };
@@ -104,8 +107,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const queue = new QueueService(playlists, playback, repo);
   const board = new BoardRepo(db);
   const foundryImport = new FoundryImport({
-    db, hub, playlists, cacheFolder: cfg.cacheFolder, sourceDirs: cfg.sourceDirs,
+    db, hub, playlists, cacheFolder: cfg.cacheFolder,
     foundryData: cfg.delivery === 'local' ? cfg.foundryDataPath : '',
+    downloadDir: path.join(cfg.dataDirAbs, 'foundry-files'),
+    adopt: (file, origin) => scanner.adopt(file, origin),
   });
   board.ensureDefault();
   // Upload mode: the module in the game master's Foundry uploads the copies; playlist and pad tracks go first.
@@ -147,13 +152,15 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       awaitingState.set(client, setTimeout(() => { awaitingState.delete(client); sendState(client); }, 1500));
       uploads?.hello(client);
     },
-    onFoundryGone: (client) => uploads?.gone(client),
+    onFoundryGone: (client) => { uploads?.gone(client); foundryImport.gone(client); },
     onFoundryReport: (report, client) => {
       if (report.type === 'foundry.ended') return playback.ended(report.id);
       if (report.type === 'foundry.storage') return uploads?.storage(client, report.files);
       if (report.type === 'foundry.uploaded') return uploads?.uploaded(report.key, report.path);
       if (report.type === 'foundry.uploadFailed') return uploads?.failed(report.key, report.error);
       if (report.type === 'foundry.playlists') return foundryImport.receive(report.requestId, report.playlists);
+      if (report.type === 'foundry.sounds.ack') return foundryImport.ack(report.token);
+      if (report.type === 'foundry.sounds.failed') return foundryImport.failed(report.token, report.key, report.error);
       if (report.type === 'foundry.state') {
         clearTimeout(awaitingState.get(client));
         awaitingState.delete(client);
@@ -240,7 +247,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   registerRoutes(app, { repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged });
   registerBoardRoutes(app, board, hub);
   registerPlaylistRoutes(app, playlists, queue, hub);
-  registerFoundryRoutes(app, foundryImport, hub);
+  await registerFoundryRoutes(app, foundryImport, hub);
   registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner });
   registerSetupRoutes(app, { cfg });
 

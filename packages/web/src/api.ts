@@ -1,6 +1,6 @@
 // Thin client for the Companion server REST API (same origin; Vite proxies it in development).
 import { lang, translate } from './i18n.ts';
-import type { BatchPatch, Board, BoardExport, FoundryImportPreview, FoundryImportResult, ImportResult, Pad, PadInput, Playlist, PlaylistFolder, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
+import type { BatchPatch, Board, BoardExport, FoundryImportPreview, FoundryImportResult, ImportMethod, ImportResult, Pad, PadInput, Playlist, PlaylistFolder, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
 
 export interface SetupDetect { foundryData: string | null; foundryDataFrom: string | null; moduleVersion: string | null; musicGuess: string | null }
 
@@ -42,7 +42,8 @@ export const api = {
   deletePlaylist: (id: number) => fetch(`/api/playlists/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
   /** The Foundry world's playlists and which of their sounds the library has. */
   foundryPlaylists: () => fetch('/api/foundry/playlists').then((r) => json<FoundryImportPreview>(r)),
-  importFoundryPlaylists: (ids: string[]) => fetch('/api/foundry/playlists/import', send('POST', { ids })).then((r) => json<FoundryImportResult>(r)),
+  /** Make the chosen ones into playlists; the sounds the library lacks are taken in as `method` says. */
+  importFoundryPlaylists: (ids: string[], method: ImportMethod) => fetch('/api/foundry/playlists/import', send('POST', { ids, method })).then((r) => json<FoundryImportResult>(r)),
   retranscode: (id: string) => fetch(`/api/tracks/${id}/retranscode`, send('POST')).then((r) => json<{ queued: boolean }>(r)),
   createTag: (name: string, color?: string | null) => fetch('/api/tags', send('POST', { name, color })).then((r) => json<Tag[]>(r)),
   updateTag: (id: number, p: { name?: string; color?: string | null }) => fetch(`/api/tags/${id}`, send('PATCH', p)).then((r) => json<Tag[]>(r)),
@@ -79,5 +80,6 @@ export const api = {
     const s = q.toString();
     return `/api/tracks/${id}/cover${s ? `?${s}` : ''}`;
   },
-  mediaUrl: (id: string) => `/media/${id}.ogg`,
+  /** What headphones play: Skald's copy, or the source file of a Foundry sound played as it is (it has no copy). */
+  mediaUrl: (t: Pick<Track, 'id' | 'playOriginal'>) => (t.playOriginal ? `/api/tracks/${t.id}/source` : `/media/${t.id}.ogg`),
 };

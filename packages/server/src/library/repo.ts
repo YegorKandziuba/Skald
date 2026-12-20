@@ -1,12 +1,22 @@
 // Library queries: tracks, tags and their links, returned as shared DTOs.
 import path from 'node:path';
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { BatchPatch, LibraryQuery, Tag, Track, TrackPatch } from '@skald/shared';
+import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { cleanCueNames, type BatchPatch, type LibraryQuery, type Tag, type Track, type TrackPatch } from '@skald/shared';
 import { chunked, SQL_CHUNK, type Db } from '../db/index.ts';
 import { tags, tracks, trackTags } from '../db/schema.ts';
 import { caseInsensitiveFs } from './paths.ts';
 
 type TrackRow = typeof tracks.$inferSelect;
+
+/** A Foundry sound played as it is: Foundry plays its own file, Skald keeps no copy of it. */
+export const playsOriginal = (row: Pick<TrackRow, 'playOriginal' | 'foundrySrc'>) => row.playOriginal && !!row.foundrySrc;
+
+/** The file the deck's ears work from (waveforms, loop clips): Skald's copy, or the source of a track played as it is. */
+export const audioFileOf = (row: TrackRow): string | null => (playsOriginal(row) ? row.sourcePath : row.cachePath);
+
+/** A Foundry sound switched to the other way of playing: its copy is made, or its loudness measured, anew. */
+const methodReset = (playOriginal: boolean) =>
+  ({ playOriginal, cacheStatus: 'pending', cacheError: null, cachedFromSize: null, cachedFromMtimeMs: null, remoteSrc: null, normGainDb: 0 }) satisfies Partial<TrackRow>;
 
 /** Track details that can be edited in the console (the file is never written). */
 const META_FIELDS = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
@@ -29,6 +39,7 @@ export class LibraryRepo {
       comment: row.comment,
       userFields: row.userFields ?? [],
       hotCues: row.hotCues ?? [],
+      cueNames: row.cueNames ?? [],
       durationSec: row.durationSec,
       kind: row.kind,
       playback: row.playback,
@@ -38,9 +49,12 @@ export class LibraryRepo {
       loudnessLufs: row.loudnessLufs,
       hasCover: !!row.coverPath,
       hasPeaks: !!row.peaksPath,
-      cacheStatus: this.upload && row.cacheStatus === 'ready' && !row.remoteSrc ? 'uploading' : row.cacheStatus,
+      cacheStatus: this.upload && row.cacheStatus === 'ready' && !row.remoteSrc && !playsOriginal(row) ? 'uploading' : row.cacheStatus,
       cacheError: row.cacheError,
-      foundryPath: row.cacheStatus !== 'ready' ? null : this.upload ? row.remoteSrc : `${this.cacheFolder}/${row.id}.ogg`,
+      foundryPath: row.cacheStatus !== 'ready' ? null : playsOriginal(row) ? row.foundrySrc : this.upload ? row.remoteSrc : `${this.cacheFolder}/${row.id}.ogg`,
+      foundrySrc: row.foundrySrc,
+      playOriginal: playsOriginal(row),
+      normGainDb: playsOriginal(row) ? row.normGainDb : 0,
       missing: row.missing,
       tags: tagNames,
       createdAt: row.createdAt,
@@ -118,11 +132,14 @@ export class LibraryRepo {
     }
     if (edited.size !== (row.userFields ?? []).length) set.userFields = [...edited];
     if (p.hotCues !== undefined) set.hotCues = p.hotCues;
+    if (p.cueNames !== undefined) set.cueNames = cleanCueNames(p.cueNames);
     if (p.kind !== undefined) set.kind = p.kind;
     if (p.playback !== undefined) set.playback = p.playback;
     if (p.cueStartSec !== undefined) set.cueStartSec = p.cueStartSec;
     if (p.gainOffsetDb !== undefined) set.gainOffsetDb = p.gainOffsetDb;
     if (p.duck !== undefined) set.duck = p.duck;
+    // A Foundry sound changes how it plays: its copy is made, or its loudness measured, anew (the caller queues it).
+    if (p.playOriginal !== undefined && row.foundrySrc && p.playOriginal !== row.playOriginal) Object.assign(set, methodReset(p.playOriginal));
     if (Object.keys(set).length) this.db.update(tracks).set({ ...set, updatedAt: new Date().toISOString() }).where(eq(tracks.id, id)).run();
     return this.get(id);
   }
@@ -152,8 +169,20 @@ export class LibraryRepo {
     return this.db.select({ id: tags.id }).from(tags).where(inArray(tags.name, clean)).all().map((r) => r.id);
   }
 
+  /** The tracks a batch switches to the other way of playing (the caller queues them anew). */
+  switching(p: BatchPatch): string[] {
+    if (p.playOriginal === undefined) return [];
+    return chunked(p.ids).flatMap((ids) => this.db.select({ id: tracks.id }).from(tracks)
+      .where(and(inArray(tracks.id, ids), isNotNull(tracks.foundrySrc), ne(tracks.playOriginal, p.playOriginal!))).all().map((r) => r.id));
+  }
+
   batch(p: BatchPatch): Track[] {
+    const switching = this.switching(p);
     this.db.transaction((tx) => {
+      if (p.playOriginal !== undefined && switching.length) {
+        const at = new Date().toISOString();
+        for (const ids of chunked(switching)) tx.update(tracks).set({ ...methodReset(p.playOriginal), updatedAt: at }).where(inArray(tracks.id, ids)).run();
+      }
       const set: Partial<TrackRow> = {};
       if (p.kind) set.kind = p.kind;
       if (p.playback) set.playback = p.playback;

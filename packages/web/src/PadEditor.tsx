@@ -3,7 +3,7 @@
 // the pad, or adds it to a scene as a layer). For a pool or a playlist the right side shows what will play.
 import { useMemo, useState } from 'react';
 import {
-  dbToGain, PAD_TYPES,
+  dbToGain, PAD_TYPES, playGainDb,
   type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PoolPadConfig, type ScenePadConfig,
   type SfxPadConfig, type Track, type TrackKind, type TrackPadConfig, type TransitionPreset,
 } from '@skald/shared';
@@ -167,7 +167,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   const fromCurrent = () => {
     const layers = (playback?.playing ?? []).filter((p) => p.bus === 'environment' && !p.deck).map((p) => {
       const t = byId.get(p.trackId);
-      return { trackId: p.trackId, volume: Math.round((p.volume / dbToGain(t?.gainOffsetDb ?? 0)) * 100) / 100 };
+      return { trackId: p.trackId, volume: Math.round((p.volume / dbToGain(t ? playGainDb(t) : 0)) * 100) / 100 };
     });
     if (!layers.length) return setError(tr('Сейчас эмбиент не играет: включите слои и нажмите ещё раз'));
     set('ambience_scene', { layers: layers.slice(0, 6) });

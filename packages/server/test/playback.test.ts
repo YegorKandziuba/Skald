@@ -1,6 +1,8 @@
 // The playback service: decks, transitions, loops (also on long tracks), and handing state over after a restart.
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { eq } from 'drizzle-orm';
+import { tracks } from '../src/db/schema.ts';
 import { addTrack, playbackFor, tempDb, type TestDb } from './helpers.ts';
 
 let t: TestDb;
@@ -31,6 +33,21 @@ describe('decks', () => {
   it('refuses a track that is not converted yet', () => {
     const id = addTrack(t.db, { ready: false });
     assert.throws(() => env.playback.load(id), /не готов/);
+  });
+
+  it('plays a Foundry file as it is by its Foundry path, its loudness correction added to the gain', () => {
+    const id = addTrack(t.db, { kind: 'ambience' });
+    t.db.update(tracks).set({ foundrySrc: 'worlds/bordo/%D0%9B%D0%B5%D1%81.mp3', playOriginal: true, normGainDb: 4, gainOffsetDb: 2, cachePath: null }).where(eq(tracks.id, id)).run();
+    const played = () => env.hub.audio().flatMap((c) => (c.op === 'play' ? [c] : [])).at(-1)!;
+    env.playback.play({ trackId: id, volume: 0.5 });
+    assert.equal(played().src, 'worlds/bordo/%D0%9B%D0%B5%D1%81.mp3');
+    // 0.5 at +6 dB (4 to even it out, 2 of the user's own).
+    assert.ok(Math.abs(played().volume - 0.5 * 10 ** (6 / 20)) < 1e-9);
+    // No louder than twice the volume, whatever the lift.
+    env.playback.hardStop();
+    t.db.update(tracks).set({ normGainDb: 6, gainOffsetDb: 6 }).where(eq(tracks.id, id)).run();
+    env.playback.play({ trackId: id, volume: 1 });
+    assert.equal(played().volume, 2);
   });
 
   it('plays a deck on its own and moves the crossfader to it', () => {

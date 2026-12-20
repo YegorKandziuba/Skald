@@ -1,6 +1,6 @@
 // Client state: library, tags, scan status, playback and the WebSocket link to the Companion server.
 import { create } from 'zustand';
-import type { Board, ConsoleCommand, Playlist, PlaylistFolder, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
+import type { Board, ConsoleCommand, Playlist, PlaylistFolder, FoundryImportProgress, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
 import { api } from './api.ts';
 import { tr, translate } from './i18n.ts';
 
@@ -15,6 +15,8 @@ interface State {
   scan: ScanStatus | null;
   /** Upload mode: tracks still on their way to Foundry. */
   upload: UploadStatus | null;
+  /** An import of Foundry playlists is taking sounds in (null: none is). */
+  foundryImport: FoundryImportProgress | null;
   playback: PlaybackView | null;
   /** serverTime − Date.now(), to show progress on the server clock. */
   clockSkew: number;
@@ -78,6 +80,7 @@ export const useStore = create<State>((set) => ({
   tags: [],
   scan: null,
   upload: null,
+  foundryImport: null,
   playback: null,
   clockSkew: 0,
   previewId: null,
@@ -139,6 +142,7 @@ export function connect() {
         case 'library.changed': void s.reload(); break;
         case 'scan.status': gather([], msg.status); break;
         case 'upload.status': useStore.setState({ upload: msg.status }); break;
+        case 'foundry.import.progress': useStore.setState({ foundryImport: msg.progress }); break;
         case 'playback.state': useStore.setState({ playback: msg.state, clockSkew: msg.serverTime - Date.now() }); break;
         case 'foundry.link': useStore.setState({ foundry: msg.link }); break;
         case 'board.changed': void s.reloadBoard(); break;

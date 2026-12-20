@@ -10,7 +10,7 @@ import type { BoardRepo } from '../board/repo.ts';
 import type { AppConfig } from '../config.ts';
 import { chunked, type Db } from '../db/index.ts';
 import { tags, tracks } from '../db/schema.ts';
-import type { LibraryRepo } from '../library/repo.ts';
+import { playsOriginal, type LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
 import type { PlaylistRepo } from '../playlists/repo.ts';
 import type { Hub } from '../ws/hub.ts';
@@ -29,6 +29,8 @@ interface BackupTrack {
   gainOffsetDb: number;
   duck: boolean;
   hotCues: (number | null)[];
+  /** Names of the marks (absent in backups made before they could be named). */
+  cueNames?: (string | null)[];
   tags: string[];
   /** Only the details the user edited, with their values. */
   edits: Record<string, unknown>;
@@ -61,8 +63,9 @@ interface Deps {
 const OLD_THUMB_DIR = 'covers/thumbs';
 
 function cacheInventory(cfg: AppConfig, db: Db) {
-  const rows = db.select({ id: tracks.id, missing: tracks.missing }).from(tracks).all();
-  const known = new Map(rows.map((r) => [r.id, r.missing]));
+  const rows = db.select({ id: tracks.id, missing: tracks.missing, playOriginal: tracks.playOriginal, foundrySrc: tracks.foundrySrc }).from(tracks).all();
+  // A Foundry sound now played as it is needs no copy: an old one is not needed any more.
+  const known = new Map(rows.filter((r) => !playsOriginal(r)).map((r) => [r.id, r.missing]));
   const out = { files: 0, bytes: 0, orphans: [] as string[], orphanBytes: 0, missing: [] as string[], missingBytes: 0, clips: 0, clipBytes: 0, oldThumbs: 0, oldThumbBytes: 0 };
   // Cover thumbnails of earlier versions, one per track (now one per picture, in another folder).
   const old = path.join(cfg.dataDirAbs, OLD_THUMB_DIR);
@@ -121,7 +124,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
       exportedAt: new Date().toISOString(),
       tracks: all.map((t) => ({
         id: t.id, file: t.sourcePath, relDir: t.relDir, title: t.title, kind: t.kind, playback: t.playback, cueStartSec: t.cueStartSec,
-        gainOffsetDb: t.gainOffsetDb, duck: t.duck, hotCues: t.hotCues, tags: t.tags,
+        gainOffsetDb: t.gainOffsetDb, duck: t.duck, hotCues: t.hotCues, cueNames: t.cueNames, tags: t.tags,
         edits: Object.fromEntries(t.userFields.filter((f) => (EDITABLE as readonly string[]).includes(f)).map((f) => [f, t[f as (typeof EDITABLE)[number]]])),
       })),
       tags: d.repo.listTags().map((t) => ({ name: t.name, color: t.color })),
@@ -153,7 +156,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
 
     const TrackBody = z.object({
       kind: z.enum(['music', 'ambience', 'sfx']), playback: z.enum(['loop', 'shot']), cueStartSec: z.number().min(0), gainOffsetDb: z.number().min(-24).max(24),
-      duck: z.boolean(), hotCues: z.array(z.number().nullable()).max(4), tags: z.array(z.string().min(1).max(60)),
+      duck: z.boolean(), hotCues: z.array(z.number().nullable()).max(4), cueNames: z.array(z.string().max(200).nullable()).max(4), tags: z.array(z.string().min(1).max(60)),
     }).partial();
     let restored = 0;
     let notFound = 0;
@@ -168,7 +171,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
         if (!ok.success) continue;
         const v = ok.data;
         const edits = Object.fromEntries(Object.entries(bt.edits ?? {}).filter(([k]) => (EDITABLE as readonly string[]).includes(k)));
-        d.repo.patch(id, { kind: v.kind, playback: v.playback, cueStartSec: v.cueStartSec, gainOffsetDb: v.gainOffsetDb, duck: v.duck, hotCues: v.hotCues, ...edits });
+        d.repo.patch(id, { kind: v.kind, playback: v.playback, cueStartSec: v.cueStartSec, gainOffsetDb: v.gainOffsetDb, duck: v.duck, hotCues: v.hotCues, cueNames: v.cueNames, ...edits });
         if (v.tags?.length) d.repo.batch({ ids: [id], addTags: v.tags });
         restored++;
       }

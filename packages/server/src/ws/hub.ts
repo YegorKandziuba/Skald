@@ -73,6 +73,8 @@ export class Hub {
       case 'foundry.uploaded':
       case 'foundry.uploadFailed':
       case 'foundry.playlists':
+      case 'foundry.sounds.ack':
+      case 'foundry.sounds.failed':
         if (client.role === 'foundry') this.handlers.onFoundryReport?.(msg, client);
         return;
       case 'foundry.clients':

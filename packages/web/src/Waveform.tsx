@@ -48,6 +48,8 @@ export interface WaveformProps {
   position: number;
   cue: number;
   hotCues: (number | null)[];
+  /** The marks' own names, drawn beside their flags where there is room. */
+  cueNames?: readonly (string | null | undefined)[];
   region: { start: number; end: number } | null;
   accent: string;
   /** Colour of the part not played yet (a neutral grey by default). */
@@ -70,7 +72,7 @@ export interface WaveformProps {
 
 const DRAG_PX = 6;
 
-export function Waveform({ trackId, duration, position, cue, hotCues, region, accent, rest = '#4a5663', bare, disabled, view, hi, selected, height = 44, onSeek, onLoop, onZoom }: WaveformProps) {
+export function Waveform({ trackId, duration, position, cue, hotCues, cueNames, region, accent, rest = '#4a5663', bare, disabled, view, hi, selected, height = 44, onSeek, onLoop, onZoom }: WaveformProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [peaks, setPeaks] = useState<Peaks | null>(null);
   const [width, setWidth] = useState(0);
@@ -157,11 +159,30 @@ export function Waveform({ trackId, duration, position, cue, hotCues, region, ac
       g.fillStyle = '#0f141a';
       g.fillText(String(i + 1), cx + (big ? 5 : 3.5), (flag + (big ? 3 : 0)) / 2 + 0.5);
     });
+    // Names beside the flags, each cut short before the next mark so that none covers another.
+    const shown = hotCues.map((c, i) => ({ c, i })).filter(({ c }) => c !== null && c !== undefined && c >= v0 && c <= v1)
+      .map(({ c, i }) => ({ i, cx: Math.round(x(c!)) })).sort((a, b) => a.cx - b.cx);
+    g.font = `600 ${flag - 3}px Inter, Segoe UI, sans-serif`;
+    shown.forEach(({ i, cx }, k) => {
+      const name = cueNames?.[i]?.trim();
+      if (!name) return;
+      const left = cx + flag + 6;
+      const room = Math.min(180, (shown[k + 1]?.cx ?? width) - left - 6);
+      if (room < 24) return;
+      let text = name;
+      while (text.length > 1 && g.measureText(text).width > room - 6) text = text.slice(0, -1);
+      if (text !== name) text = `${text.slice(0, -1)}…`;
+      const w = g.measureText(text).width + 6;
+      g.fillStyle = 'rgba(15,20,26,.82)';
+      g.fillRect(left - 3, 0, w, flag);
+      g.fillStyle = CUE_COLORS[i]!;
+      g.fillText(text, left, flag / 2 + 0.5);
+    });
     if (position >= v0 && position <= v1) {
       g.fillStyle = '#ffffff';
       g.fillRect(Math.min(width - 2, playedX), 0, 2, h);
     }
-  }, [width, height, peaks, duration, position, cue, hotCues, region, accent, rest, drag, v0, v1, selected]);
+  }, [width, height, peaks, duration, position, cue, hotCues, cueNames, region, accent, rest, drag, v0, v1, selected]);
 
   const secAtX = (px: number) => {
     const r = canvas.current!.getBoundingClientRect();
