@@ -39,6 +39,15 @@ export function peakAt(p: Peaks | null, sec: number) {
   return m / 255;
 }
 
+/** Like `peakAt`, but gliding from slice to slice instead of stepping: for a meter that moves smoothly. */
+export function peakGlide(p: Peaks | null, sec: number) {
+  if (!p?.rate) return 0;
+  const x = sec * p.rate - 0.5;
+  const i = Math.floor(x), f = x - i;
+  const near = (k: number) => Math.max(p.peaks[k - 1] ?? 0, p.peaks[k] ?? 0, p.peaks[k + 1] ?? 0);
+  return (near(i) * (1 - f) + near(i + 1) * f) / 255;
+}
+
 /** Jump mark colours, the same on the waveform and on the buttons. */
 export const CUE_COLORS = ['#e25d55', '#e0a23b', '#4fb37a', '#5b9be0'];
 

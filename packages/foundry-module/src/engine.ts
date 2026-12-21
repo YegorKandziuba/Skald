@@ -6,9 +6,13 @@
 //   sound → deck.input → deck.filter (filter transition) → deck.gain (crossfader) → music bus.input
 // The engine keeps the *desired* state even before the browser lets audio play (no click yet),
 // and starts everything at the right position as soon as audio is unlocked.
+//
+// Rooms and whispers: every client keeps every sound, but plays only those it hears (`hears` in the shared package).
+// A player moved to another room fades out what they no longer hear and fades in, at the right place in the track,
+// what they hear now. The game master's client keeps the full picture too: it answers players who join late.
 import {
-  BUSES, DECKS, FILTER_OPEN_HZ, PARAM_DEFAULTS, PARAMS, rampValue, xfadeGain,
-  type AudioCommand, type BusId, type DeckId, type ParamId, type PlaybackSnapshot, type Ramp, type SoundState,
+  BUSES, DECKS, FILTER_OPEN_HZ, NO_AUDIENCE, PARAM_DEFAULTS, PARAMS, hears, rampValue, xfadeGain,
+  type Audience, type AudioCommand, type BusId, type DeckId, type ParamId, type PlaybackSnapshot, type Ramp, type SoundState,
 } from '@skald/shared';
 import { LoopPlayer } from './loop.ts';
 
@@ -39,6 +43,10 @@ interface Entry {
   buffer?: AudioBuffer | null;
   /** The loaded Foundry sound, idle while a loop plays: it takes over again when the loop is released. */
   idle?: FoundrySound;
+  /** This client hears the sound (its room, or a whisper to it). Sounds it does not hear are kept, not played. */
+  heard: boolean;
+  /** A one-shot this client does not hear: forgotten when it would have ended. */
+  endTimer?: number;
 }
 
 const LOOP_LEAD_SEC = 0.03;
@@ -104,6 +112,8 @@ export class AudioEngine {
   onError: ((message: string | null) => void) | null = null;
   /** Foundry sounds that already carry our "end" listener (an idle sound is reused after a loop). */
   #listening = new WeakSet<FoundrySound>();
+  /** Who is in which room. */
+  #audience: Audience = NO_AUDIENCE;
 
   constructor() {
     if (game.audio.locked) void game.audio.awaitFirstGesture().then(() => this.#realize());
@@ -192,6 +202,9 @@ export class AudioEngine {
         this.#stopTimers.clear();
         for (const id of [...this.#entries.keys()]) this.#stop(id, cmd.fadeMs);
         return;
+      case 'audience':
+        this.#audience = cmd.audience;
+        return this.#rehear(cmd.fadeMs);
       case 'snapshot': return this.reconcile(cmd.snapshot);
       case 'batch': for (const c of cmd.cmds) this.apply(c); return;
     }
@@ -201,7 +214,7 @@ export class AudioEngine {
   snapshot(): PlaybackSnapshot {
     const buses = Object.fromEntries(BUSES.map((b) => [b, { volume: this.busVolumes[b] }])) as PlaybackSnapshot['buses'];
     const sounds = [...this.#entries.values()].filter((e) => !e.cancelled).map((e) => ({ ...e.state }));
-    return { buses, sounds, params: Object.fromEntries(this.#params), talk: this.#duckers.get(TALK_ID) ?? null };
+    return { buses, sounds, params: Object.fromEntries(this.#params), talk: this.#duckers.get(TALK_ID) ?? null, audience: this.#audience };
   }
 
   /** The same, with every position as of right now (no `at`): for a server that restarted and picks up. */
@@ -225,6 +238,7 @@ export class AudioEngine {
   /** Bring this client in line with a snapshot: start what is missing, stop what is extra, fix volumes and the mix. */
   reconcile(snap: PlaybackSnapshot) {
     const now = game.time.serverTime;
+    if (snap.audience) this.#audience = snap.audience;
     for (const b of BUSES) if (snap.buses[b]) this.#busVolume(b, snap.buses[b].volume, 300);
     for (const p of PARAMS) {
       const r = snap.params?.[p] ?? { from: PARAM_DEFAULTS[p], to: PARAM_DEFAULTS[p], ms: 0 };
@@ -238,6 +252,55 @@ export class AudioEngine {
       if (e && !e.cancelled) { this.#volume(s.id, s.volume, 300); this.#loop(s.id, s.loop); }
       else this.#upsert({ ...s, at: s.at ?? now }, 600);
     }
+    this.#rehear(600);
+  }
+
+  // ------------------------------------------------------------ rooms
+
+  #hears(state: SoundState): boolean {
+    return hears(this.#audience, state, { id: game.user.id, isGM: game.user.isGM });
+  }
+
+  /** Who is where changed: start what this client hears now, silence what it no longer does. */
+  #rehear(fadeMs: number) {
+    for (const e of this.#entries.values()) {
+      if (e.cancelled) continue;
+      const now = this.#hears(e.state);
+      if (now === e.heard) continue;
+      e.heard = now;
+      if (now) {
+        window.clearTimeout(e.endTimer);
+        e.endTimer = undefined;
+        if (this.unlocked && !e.sound && !e.loop && !e.starting) void this.#start(e, fadeMs);
+      } else this.#silence(e, fadeMs);
+    }
+  }
+
+  /** Stop playing a sound this client no longer hears, but keep it: it may come back, and late joiners need it. */
+  #silence(e: Entry, fadeMs: number) {
+    this.#setDucker(e.state.id, null);
+    const s = e.sound;
+    e.sound = null;
+    if (s?.playing) { void s.stop({ fade: fadeMs }); }
+    e.loop?.stop(fadeMs / 1000);
+    e.loop = undefined;
+    // Transition steps waiting for this sound to start would wait for ever.
+    if (e.shift === null) this.#release(e, 0);
+    this.#armEnd(e);
+  }
+
+  /** A one-shot nobody here hears still ends: forget it then (and the game master's client reports the end). */
+  #armEnd(e: Entry) {
+    window.clearTimeout(e.endTimer);
+    e.endTimer = undefined;
+    const s = e.state;
+    if (s.loop || hasRegion(s) || !s.duration) return;
+    const left = s.at + (s.duration - s.offset) * 1000 - game.time.serverTime;
+    e.endTimer = window.setTimeout(() => {
+      if (this.#entries.get(s.id) !== e || e.heard) return;
+      this.#entries.delete(s.id);
+      this.onEnded?.(s.id);
+    }, Math.max(0, left) + 50);
   }
 
   // ------------------------------------------------------------ mix parameters
@@ -274,7 +337,7 @@ export class AudioEngine {
   #follow(cmd: AudioCommand): AudioCommand | null {
     if ((cmd.op !== 'param' && cmd.op !== 'stop') || !cmd.follow) return cmd;
     const e = this.#entries.get(cmd.follow);
-    if (!e || e.cancelled) return cmd;
+    if (!e || e.cancelled || !e.heard) return cmd;
     if (e.shift === null) { e.followers.push(cmd); return null; }
     return e.shift > 0 && cmd.at !== undefined ? { ...cmd, at: cmd.at + e.shift } : cmd;
   }
@@ -333,9 +396,10 @@ export class AudioEngine {
   #upsert(state: SoundState & { at: number }, fadeMs: number) {
     const old = this.#entries.get(state.id);
     if (old && !old.cancelled) return;
-    const entry: Entry = { state, sound: null, starting: false, cancelled: false, shift: null, followers: [] };
+    const entry: Entry = { state, sound: null, starting: false, cancelled: false, shift: null, followers: [], heard: this.#hears(state) };
     this.#entries.set(state.id, entry);
-    if (this.unlocked) void this.#start(entry, fadeMs);
+    if (!entry.heard) this.#armEnd(entry);
+    else if (this.unlocked) void this.#start(entry, fadeMs);
   }
 
   /** Build the buses and decks and start every desired sound (after the first click unlocks audio). */
@@ -343,7 +407,7 @@ export class AudioEngine {
     for (const b of BUSES) this.#bus(b);
     for (const d of DECKS) this.#deck(d);
     for (const p of PARAMS) this.#scheduleParam(p);
-    for (const e of this.#entries.values()) if (!e.sound && !e.starting && !e.cancelled) void this.#start(e, 800);
+    for (const e of this.#entries.values()) if (!e.sound && !e.loop && !e.starting && !e.cancelled && e.heard) void this.#start(e, 800);
   }
 
   async #start(entry: Entry, fadeMs: number) {
@@ -357,6 +421,8 @@ export class AudioEngine {
       const sound = entry.idle ?? await this.#load(state.src, ctx);
       entry.idle = undefined;
       if (entry.cancelled) return;
+      // Moved out of the room while the file loaded: keep the file for when it comes back.
+      if (!entry.heard) { entry.idle = sound; return; }
       entry.buffer = sound.buffer ?? null;
       sound.destination = deck?.input ?? bus.input;
       // Work out where the track should be at this very moment: loading takes time and players join late.
@@ -375,6 +441,7 @@ export class AudioEngine {
         if (!src) throw new Error('клип петли не загрузился');
         const base = sound.buffer ? 0 : state.loopClip!.offset;
         if (entry.cancelled) return;
+        if (!entry.heard) { entry.idle = sound; return; }
         entry.loop = new LoopPlayer(ctx, src, state.loopStart! - base, state.loopEnd! - base, (state.loopSmoothMs ?? DEFAULT_SMOOTH_MS) / 1000,
           deck?.input ?? bus.input, state.volume, into, ctx.currentTime + delay, Math.max(LOOP_FADE_SEC, fadeMs / 1000), base);
         entry.idle = sound;
@@ -386,7 +453,7 @@ export class AudioEngine {
       if (!this.#listening.has(sound)) {
         this.#listening.add(sound);
         sound.addEventListener('end', () => {
-          if (this.#entries.get(state.id) !== entry) return;
+          if (this.#entries.get(state.id) !== entry || entry.sound !== sound) return;
           this.#entries.delete(state.id);
           this.#setDucker(state.id, null);
           this.onEnded?.(state.id);
@@ -395,6 +462,9 @@ export class AudioEngine {
       await sound.play({ loop: state.loop, offset, volume: state.volume, fade: fadeMs, delay });
       // A stop that arrived while we were starting could not stop a sound that was not playing yet.
       if (entry.cancelled) { await sound.stop({ fade: 200 }); return; }
+      // The same for a move to another room.
+      // Not awaited: a move straight back must find the sound free to start again.
+      if (!entry.heard) { if (entry.sound === sound) entry.sound = null; void sound.stop({ fade: 200 }); return; }
       if (state.duck) this.#setDucker(state.id, state.duck);
       this.#release(entry, Math.max(0, game.time.serverTime - state.at));
       this.onError?.(null);
@@ -412,6 +482,7 @@ export class AudioEngine {
     const e = this.#entries.get(id);
     this.#setDucker(id, null);
     if (!e) return;
+    window.clearTimeout(e.endTimer);
     e.cancelled = true;
     this.#entries.delete(id);
     if (e.sound?.playing) void e.sound.stop({ fade: fadeMs });
@@ -441,6 +512,7 @@ export class AudioEngine {
     if (!e) return;
     e.state.offset = offset;
     e.state.at = at;
+    if (!e.heard) { this.#armEnd(e); return; }
     if (e.starting) return; // the start under way reads the new position when it is ready
     if (e.loop) {
       const s = e.state;
@@ -463,8 +535,8 @@ export class AudioEngine {
       this.onError?.(`клип петли не загрузился: ${(err as Error)?.message ?? err}`);
       return;
     }
-    // The loop may have changed or the sound stopped while the clip was loading.
-    if (!buffer || this.#entries.get(e.state.id) !== e || e.state.loopStart !== start || e.state.loopEnd !== end) return;
+    // The loop may have changed, the sound stopped or the player left the room while the clip was loading.
+    if (!buffer || this.#entries.get(e.state.id) !== e || !e.heard || e.state.loopStart !== start || e.state.loopEnd !== end) return;
     const pos = this.#positionOf(e, ctx, LOOP_LEAD_SEC);
     const into = pos >= start && pos < end ? pos - start : 0;
     const dest = e.state.deck ? this.#deck(e.state.deck)?.input : this.#bus(e.state.bus)?.input;
@@ -503,7 +575,8 @@ export class AudioEngine {
     e.state.loopEnd = end ?? undefined;
     e.state.loopSmoothMs = smoothMs;
     e.state.loopClip = clip;
-    if (e.starting || !this.unlocked) return; // a start under way (or after the first click) reads the new loop
+    // A start under way (or after the first click, or on coming into the room) reads the new loop.
+    if (e.starting || !this.unlocked || !e.heard) return;
     const ctx = this.#ctx(e.state.bus);
     if (!ctx) return;
     if (start === null || end === null) {
@@ -590,6 +663,7 @@ export class AudioEngine {
     return {
       sounds: [...this.#entries.values()].map((e) => ({
         id: e.state.id, src: e.state.src, bus: e.state.bus, deck: e.state.deck ?? null, loop: e.state.loop, playing: !!e.sound?.playing || !!e.loop,
+        heard: e.heard, room: e.state.room ?? null, to: e.state.to ?? null,
         time: e.loop ? e.loop.positionAt(e.loop ? (this.#ctx(e.state.bus)?.currentTime ?? 0) : 0) : e.sound?.currentTime ?? null,
         region: e.loop ? { start: e.loop.start, end: e.loop.end, period: e.loop.period } : null,
       })),

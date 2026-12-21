@@ -5,6 +5,7 @@ import type { MenuEntry } from './ContextMenu.tsx';
 import { tr } from './i18n.ts';
 import { PAD_LABEL, padStatus } from './padState.ts';
 import { showPlaylist } from './playlistMenus.ts';
+import { onlyForEntries } from './players.ts';
 import { useStore } from './store.ts';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
@@ -55,6 +56,13 @@ export function padMenu(padId: number, act: { edit: (pad: Pad) => void; preview?
       const p = playlists.find((x) => x.id === pad.config.playlistId);
       entries.push({ label: tr('Открыть плейлист'), disabled: !p, onClick: () => { if (p) showPlaylist(p); } });
     }
+    // Played somewhere else this once: the pad itself keeps where it plays.
+    const music = pad.type === 'playlist' || (pad.type === 'tag_pool' && pad.config.kind === 'music') || (pad.type === 'track' && byId.get(pad.config.trackId)?.kind === 'music')
+      || pad.type === 'ambience_scene';
+    entries.push(...onlyForEntries({
+      music, ready: true, roomLabel: (name) => tr`Сыграть в комнате «${name}»`,
+      play: (where) => send({ type: 'cmd.pad', padId: pad.id, where }),
+    }));
     entries.push(
       { section: tr('Название') },
       { input: tr('Название пэда (Enter — сохранить)'), initial: pad.label, onSubmit: (label) => void api.putPad(page.id, pad.slot, { ...inputOf(pad), label: label.slice(0, 60) }).catch(fail) },

@@ -13,22 +13,29 @@ import type { TransitionPreset } from './ws.ts';
 export type PadType = 'track' | 'tag_pool' | 'playlist' | 'ambience_layer' | 'ambience_scene' | 'sfx';
 export const PAD_TYPES: readonly PadType[] = ['track', 'tag_pool', 'playlist', 'ambience_layer', 'ambience_scene', 'sfx'];
 
+/** Where a pad plays: absent — at the table; in a room; or whispered to some players. */
+export type PadWhere = { room: string } | { to: string[] };
+
 export interface TrackPadConfig {
   trackId: string;
   /** transition: play now through a transition; cue: load onto the free deck and wait. */
   mode: 'transition' | 'cue';
   /** null: the transition currently chosen on the console. */
   preset: TransitionPreset | null;
+  /** In a room the track becomes the room's music (the decks stay with the table). */
+  where?: PadWhere;
 }
-export interface PoolPadConfig { tags: string[]; kind: TrackKind; preset: TransitionPreset | null }
-export interface PlaylistPadConfig { playlistId: number }
-export interface LayerPadConfig { trackId: string; volume: number }
+export interface PoolPadConfig { tags: string[]; kind: TrackKind; preset: TransitionPreset | null; where?: PadWhere }
+/** `where`: a room only (a playlist is music, and music is not whispered). */
+export interface PlaylistPadConfig { playlistId: number; where?: PadWhere }
+export interface LayerPadConfig { trackId: string; volume: number; where?: PadWhere }
 export interface SceneLayer { trackId: string; volume: number }
-export interface ScenePadConfig { layers: SceneLayer[] }
+export interface ScenePadConfig { layers: SceneLayer[]; where?: PadWhere }
 export interface SfxPadConfig {
   trackId: string;
   /** null: as set on the track. */
   duck: boolean | null;
+  where?: PadWhere;
 }
 
 export type PadConfigFor = {

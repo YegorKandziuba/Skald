@@ -8,7 +8,7 @@ import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
 import { examplePaths } from './examplePaths.ts';
 import { setUpdatesEnabled, updatesEnabled } from './updates.ts';
-import { REPO_URL, LANGS } from '@skald/shared';
+import { REPO_URL, LANGS, newerVersion } from '@skald/shared';
 import { useStore } from './store.ts';
 import { THEMES, useTheme, type ThemeId } from './theme.ts';
 import { decimal, lang, plural, setLang, tr, trx } from './i18n.ts';
@@ -42,6 +42,26 @@ function ThemePreview({ id }: { id: ThemeId }) {
       </div>
     );
   }
+  if (id === 'fantasy') {
+    const stitch = '1px dashed rgba(232,214,184,.18)';
+    return (
+      <div aria-hidden="true" className="grid h-16 grid-cols-[1fr_1.3fr] gap-1 rounded-md p-1" style={{ background: 'linear-gradient(#7d502c, #623e22 9px, #000 9px 10px, #0a0706 10px)', paddingTop: 14 }}>
+        <div className="flex flex-col gap-1">
+          {['#5cc2f2', '#f59a3c'].map((c) => (
+            <div key={c} className="flex flex-1 items-center gap-1 rounded-sm px-1" style={{ background: '#1e140e' }}>
+              <span className="size-3.5 rounded-full" style={{ border: '2px solid #c9a25c', background: '#0f0b0e', boxShadow: `inset 0 0 0 1px ${c}` }} />
+              <span className="h-2.5 flex-1 rounded-sm" style={{ background: '#070507', boxShadow: '0 0 0 1px #7a5c2a' }} />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-1 rounded-sm p-1" style={{ background: '#0b0806' }}>
+          {['#e0505e', '', '#43c98a', '', '#d8b25e', ''].map((c, i) => (
+            <div key={i} className="rounded-sm" style={{ background: c ? `linear-gradient(${c}44, #22160f)` : '#22160f', outline: stitch, outlineOffset: -3, boxShadow: c ? `0 0 6px ${c}55` : undefined }} />
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div aria-hidden="true" className="grid h-16 grid-cols-[1fr_1.3fr] gap-[3px] rounded-md p-[3px]" style={{ background: '#060708' }}>
       <div className="flex flex-col gap-[3px]">
@@ -66,7 +86,7 @@ function ThemePicker() {
   const setTheme = useTheme((s) => s.setTheme);
   return (
     <Section title={tr('Внешний вид')} hint={tr('Меняется сразу и хранится на этом устройстве: на телефоне можно выбрать другой.')}>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr('Тема')}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={tr('Тема')}>
         {THEMES.map((t) => (
           <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} onClick={() => setTheme(t.id)}
             className={`rounded-lg border p-2 text-left transition ${theme === t.id ? 'border-ok bg-ok/10' : 'border-line bg-panel-2 hover:border-ink-3'}`}>
@@ -94,6 +114,58 @@ function LanguagePicker() {
       </div>
     </Section>
   );
+}
+
+/**
+ * The Skald module in Foundry against the app's version. Foundry on this computer: its files, and a button that puts
+ * the app's module there. Foundry elsewhere: what the connected module says about itself (0.15.4 and later).
+ */
+function ModuleStatus({ info, btn }: { info: ServerInfo | null; btn: string }) {
+  const live = useStore((s) => s.foundry.module);
+  const [busy, setBusy] = useState(false);
+  if (!info) return null;
+  const local = info.foundryModule;
+  const put = async () => {
+    setBusy(true);
+    try {
+      const r = await api.installModule();
+      useStore.setState({
+        notice: local?.installed
+          ? tr`Модуль Skald в Foundry обновлён до ${r.version}. Перезагрузите мир в Foundry (F5), чтобы он заработал.`
+          : tr`Модуль Skald ${r.version} записан в Foundry. Перезапустите Foundry и включите модуль в настройках мира.`,
+        info: await api.info(),
+      });
+    } catch (e) {
+      useStore.setState({ lastError: tr`Не удалось обновить модуль в Foundry: ${(e as Error).message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (local) {
+    const older = !local.installed || newerVersion(local.bundled, local.installed);
+    return (
+      <div className="mt-3 space-y-2 text-xs text-ink-3">
+        <p>
+          {!local.installed
+            ? tr`В Foundry на этом компьютере модуля Skald нет. Программа может поставить модуль ${local.bundled} в папку ${local.dir}.`
+            : older
+              ? tr`Модуль в Foundry на этом компьютере — ${local.installed}, а программа принесла ${local.bundled}.`
+              : newerVersion(local.installed, local.bundled)
+                ? tr`Модуль в Foundry (${local.installed}) новее программы (${local.bundled}): обновите программу.`
+                : tr`Модуль в Foundry на этом компьютере — ${local.installed}, как у программы.`}
+        </p>
+        {older && (
+          <button type="button" disabled={busy} onClick={() => void put()} className={btn}>
+            {local.installed ? tr`Обновить модуль до ${local.bundled}` : tr`Поставить модуль ${local.bundled}`}
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (live && newerVersion(info.version, live)) {
+    return <p className="mt-3 text-xs text-[#e8c98a]">{tr`Модуль Skald в Foundry — ${live}, программа — ${info.version}. Обновите модуль в самом Foundry: на экране настройки, вкладка «Модули» → «Обновить».`}</p>;
+  }
+  return null;
 }
 
 export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | null; onClose: () => void; onSetup?: () => void }) {
@@ -249,6 +321,10 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 {tr('Раз в день проверять на GitHub, не вышла ли новая версия')}
               </label>
               <p className="mt-1 text-xs text-ink-3">{trx('Больше программа никуда ничего не отправляет. Все версии — на странице {0}.', <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(e) => { if (desktop) { e.preventDefault(); void desktop.openExternal(`${REPO_URL}/releases`); } }} className="underline underline-offset-2 hover:text-ink">{tr('выпусков на GitHub')}</a>)}</p>
+              {desktop?.update && (
+                <button type="button" onClick={() => useStore.setState({ updateOpen: true })} className={`${btn} mt-2`}>{tr('Проверить обновления')}</button>
+              )}
+              <ModuleStatus info={info} btn={btn} />
             </Section>
 
             {desktop?.openFolder && (

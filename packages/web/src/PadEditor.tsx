@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import {
   dbToGain, PAD_TYPES, playGainDb,
-  type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PoolPadConfig, type ScenePadConfig,
+  type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PadWhere, type PoolPadConfig, type ScenePadConfig,
   type SfxPadConfig, type Track, type TrackKind, type TrackPadConfig, type TransitionPreset,
 } from '@skald/shared';
 import { Dialog } from './Dialog.tsx';
@@ -15,8 +15,39 @@ import { PlaylistOptions } from './PlaylistShelf.tsx';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon, KIND_LABEL, TAG_COLORS, tagStyle, TRANSITION_LABEL } from './ui.tsx';
 import { tr } from './i18n.ts';
+import { usePeople } from './players.ts';
 
 const PRESET_LABEL = TRANSITION_LABEL;
+
+/** Pads that can play in a room; layers and sounds can also be whispered to one player. */
+
+
+/** Where the pad plays: at the table, in a room, or whispered to a player (rooms are made on the "Игроки" tab). */
+/** Where a pad plays: at the table, in a room, or (sounds and layers, not music) whispered to a player. */
+function WhereSelect({ type, whisper, value, onChange }: { type: PadType; whisper: boolean; value: PadWhere | undefined; onChange: (w: PadWhere | undefined) => void }) {
+  const rooms = useStore((s) => s.playback?.rooms) ?? [];
+  const list = usePeople();
+  const players = whisper ? list : [];
+  if (!value && !rooms.length && !players.length) return null;
+  const key = !value ? '' : 'room' in value ? `room:${value.room}` : `to:${value.to.join(',')}`;
+  const known = !value || ('room' in value ? rooms.some((r) => r.id === value.room) : value.to.length === 1 && players.some((p) => p.id === value.to[0]));
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+      {tr('Где звучит')}
+      <select value={key} onChange={(e) => {
+        const v = e.target.value;
+        onChange(!v ? undefined : v.startsWith('room:') ? { room: v.slice(5) } : { to: v.slice(3).split(',') });
+      }} className="min-w-0 rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink">
+        <option value="">{type === 'track' || type === 'playlist' || (type === 'tag_pool' && !whisper) ? tr('за общим столом, через деки') : tr('за общим столом')}</option>
+        {rooms.length > 0 && <optgroup label={tr('В комнате')}>{rooms.map((r) => <option key={r.id} value={`room:${r.id}`}>{r.name}</option>)}</optgroup>}
+        {players.length > 0 && <optgroup label={tr('Шёпотом игроку')}>{players.map((p) => <option key={p.id} value={`to:${p.id}`}>{p.name}</option>)}</optgroup>}
+        {!known && <option value={key}>{value && 'room' in value ? tr('комната убрана') : tr('игроки не найдены')}</option>}
+      </select>
+      {value && 'room' in value && type === 'track' && <span>{tr('— трек станет музыкой комнаты')}</span>}
+      {value && 'room' in value && type === 'playlist' && <span>{tr('— плейлист станет музыкой комнаты')}</span>}
+    </label>
+  );
+}
 
 type Drafts = { [K in PadType]: PadConfigFor[K] };
 
@@ -201,13 +232,13 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
           {type === 'track' && (
             <div className="space-y-3">
               <Chosen t={byId.get(drafts.track.trackId)} id={drafts.track.trackId} kind="music" preview={preview} onFind={() => setSide('more')} />
-              <div className="flex flex-wrap gap-2 text-xs" role="radiogroup" aria-label={tr('Что делает пэд')}>
+              {!drafts.track.where && <div className="flex flex-wrap gap-2 text-xs" role="radiogroup" aria-label={tr('Что делает пэд')}>
                 {([['transition', tr('Запустить переходом')], ['cue', tr('Только загрузить в свободную деку')]] as const).map(([m, l]) => (
                   <button key={m} type="button" role="radio" aria-checked={drafts.track.mode === m} onClick={() => set('track', { mode: m } as Partial<TrackPadConfig>)}
                     className={`rounded-lg border px-3 py-1.5 ${drafts.track.mode === m ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3'}`}>{l}</button>
                 ))}
-              </div>
-              {drafts.track.mode === 'transition' && <PresetSelect value={drafts.track.preset} onChange={(v) => set('track', { preset: v })} />}
+              </div>}
+              {!drafts.track.where && drafts.track.mode === 'transition' && <PresetSelect value={drafts.track.preset} onChange={(v) => set('track', { preset: v })} />}
             </div>
           )}
 
@@ -296,6 +327,9 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
               </label>
             </div>
           )}
+
+          <WhereSelect type={type} whisper={type === 'ambience_layer' || type === 'sfx' || (type === 'tag_pool' && drafts.tag_pool.kind !== 'music')}
+            value={drafts[type].where} onChange={(w) => set(type, { where: w } as Partial<Drafts[typeof type]>)} />
 
           <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-[1fr_auto]">
             <label className="block text-xs text-ink-3">

@@ -5,6 +5,7 @@ import type { MenuEntry } from './ContextMenu.tsx';
 import { tr } from './i18n.ts';
 import { openPadPage } from './padPage.ts';
 import { buildPlaylistTree, canMoveFolder, isWithin } from './playlistTree.ts';
+import { roomsSupported } from './players.ts';
 import { useStore } from './store.ts';
 import { setPref } from './util.ts';
 
@@ -59,6 +60,13 @@ export function playlistMenu(id: number, act: { open: () => void; onDelete: (p: 
       live
         ? { label: tr('Отпустить деки'), hint: tr('Плейлист отпускает деки, музыка продолжает играть'), onClick: () => send({ type: 'cmd.queue.stop' }) }
         : { label: tr('Играть через деки'), hint: foundry.connected ? tr('Играть через деки с первого трека') : tr('Foundry не подключён'), disabled: !foundry.connected || !p.trackIds.length, onClick: () => send({ type: 'cmd.queue.start', playlistId: p.id }) },
+      ...(playback?.rooms ?? []).map((r): MenuEntry => ({
+        label: r.queue?.playlistId === p.id ? tr`Играет в комнате «${r.name}»` : tr`Играть в комнате «${r.name}»`,
+        checked: r.queue?.playlistId === p.id,
+        hint: roomsSupported(foundry) ? tr('Музыка комнаты: только её игроки') : tr('Обновите модуль Skald в Foundry: старый сыграл бы это всем'),
+        disabled: !foundry.connected || !p.trackIds.length || !roomsSupported(foundry),
+        onClick: () => send({ type: 'cmd.room.playlist', room: r.id, playlistId: p.id }),
+      })),
       { section: tr('Название') },
       { input: tr('Название плейлиста (Enter — сохранить)'), initial: p.name, onSubmit: (name) => patch({ name }) },
       { section: tr('Режим') },
@@ -127,6 +135,10 @@ export function playlistTrackMenu(playlistId: number, trackId: string, index: nu
     };
     return [
       { label: tr('Играть плейлист с этого трека'), disabled: !foundry.connected || !ready, onClick: () => send({ type: 'cmd.queue.start', playlistId: p.id, index }) },
+      ...(useStore.getState().playback?.rooms ?? []).map((r): MenuEntry => ({
+        label: tr`С этого трека в комнате «${r.name}»`, disabled: !foundry.connected || !ready || !roomsSupported(foundry),
+        onClick: () => send({ type: 'cmd.room.playlist', room: r.id, playlistId: p.id, index }),
+      })),
       { label: tr('Прослушать у себя'), disabled: !ready, onClick: () => preview(t) },
       { section: tr('Порядок') },
       { label: tr('В начало'), disabled: at === 0, onClick: () => put(0) },

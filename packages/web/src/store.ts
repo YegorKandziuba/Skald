@@ -24,6 +24,8 @@ interface State {
   lastError: string | null;
   /** A short confirmation (pad added, import done). */
   notice: string | null;
+  /** The window "Update Skald" (desktop app). */
+  updateOpen: boolean;
   board: Board | null;
   reloadBoard: () => Promise<void>;
   playlists: Playlist[];
@@ -86,6 +88,7 @@ export const useStore = create<State>((set) => ({
   previewId: null,
   lastError: null,
   notice: null,
+  updateOpen: false,
   board: null,
   reloadBoard: async () => { set({ board: await api.board() }); },
   playlists: [],

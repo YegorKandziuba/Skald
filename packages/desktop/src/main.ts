@@ -8,12 +8,15 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nati
 import { ServerRunner, VERSION, type RunningServer } from '../../server/src/app.ts';
 import { createI18n, langFromLocales, type Lang } from '@skald/shared';
 import { EN } from './lang.ts';
+import { AppUpdater } from './updater.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP_NAME = 'Skald';
 const APP_TITLE = 'Skald: Foundry Audio Deck';
 
 app.setName(APP_NAME);
+// Another data folder, for trying a build next to the one in use (it also gets its own single-instance lock).
+if (process.env.SKALD_DATA_DIR) app.setPath('userData', path.resolve(process.env.SKALD_DATA_DIR));
 // Windows only (the method does not exist elsewhere): groups the taskbar button and notifications under Skald.
 if (process.platform === 'win32') app.setAppUserModelId('ru.kandjx.skald');
 
@@ -157,9 +160,11 @@ async function closeOnLinux() {
 }
 
 const runner = new ServerRunner(
-  { configFile, baseDir: userData, migrationsDir: path.join(HERE, 'drizzle'), webDist: path.join(HERE, 'web'), logFile },
+  // The Foundry module of this version travels with the app: the console can put it into a Foundry on this computer.
+  { configFile, baseDir: userData, migrationsDir: path.join(HERE, 'drizzle'), webDist: path.join(HERE, 'web'), logFile, moduleDir: path.join(HERE, 'foundry-module') },
   (s) => { updateTray(s); win?.loadURL(consoleUrl(s)); },
 );
+const updates = new AppUpdater((u) => { if (win && !win.isDestroyed()) win.webContents.send('desktop:update', u); });
 
 const consoleUrl = (s: RunningServer) => `http://localhost:${s.port}/`;
 const phoneUrl = (s: RunningServer) => s.lanUrls.find((u) => u.includes('192.168.')) ?? s.lanUrls[0] ?? consoleUrl(s);
@@ -261,6 +266,21 @@ ipcMain.handle('desktop:setLang', (_e, next: unknown) => {
 });
 ipcMain.handle('desktop:openExternal', (_e, url: string) => {
   if (/^https?:\/\//.test(url)) return shell.openExternal(url);
+});
+ipcMain.handle('desktop:update:get', () => updates.state);
+ipcMain.handle('desktop:update:check', () => updates.check());
+ipcMain.handle('desktop:update:download', () => { updates.download(); return updates.state; });
+ipcMain.handle('desktop:update:install', async () => {
+  if (updates.state.phase !== 'ready') return false;
+  console.info(`Обновление: закрываюсь и ставлю версию ${'version' in updates.state ? updates.state.version : '?'}`);
+  // The server stops properly first (the library database closes), then the installer takes over.
+  quitting = true;
+  await runner.stop();
+  if (updates.install()) return true;
+  quitting = false;
+  const s = await runner.start();
+  updateTray(s);
+  return false;
 });
 
 app.on('second-instance', showWindow);

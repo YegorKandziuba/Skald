@@ -1,11 +1,11 @@
 // Soundboard: projects and pages of pads. On a wide screen the page is a fixed grid (empty cells keep their
 // place for muscle memory); on a phone it is three big tiles per row. Edit mode adds, edits and moves pads.
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import type { BoardExport, Pad, Page, Project } from '@skald/shared';
+import type { BoardExport, Pad, PadWhere, Page, Project } from '@skald/shared';
 import { useMenu } from './ContextMenu.tsx';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
-import { carriesTracks, droppedTracks } from './dnd.ts';
+import { carriesTracks, dragPad, droppedTracks } from './dnd.ts';
 import { MiniLibrary } from './MiniLibrary.tsx';
 import { padInputFor } from './TrackPanel.tsx';
 import { PadEditor } from './PadEditor.tsx';
@@ -16,10 +16,11 @@ import { useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 import { useNow, usePref } from './util.ts';
 import { LAYER_MAX, padSound, usePadVolume } from './padVolume.ts';
-import { useTheme } from './theme.ts';
+import { useStudio } from './theme.ts';
 import { StudioPad } from './console/StudioPad.tsx';
 import type { PlayingView } from '@skald/shared';
 import { tr } from './i18n.ts';
+import { nameOf, usePeople } from './players.ts';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
 const note = (m: string) => useStore.setState({ notice: m });
@@ -139,7 +140,7 @@ function PadTile({ pad, status, subtitle, missing, editing, tall, sound, onPress
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(); } };
   return (
     <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onContextMenu={onMenu} onKeyDown={key} aria-pressed={on} title={`${PAD_LABEL[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr('. Колёсико — громкость слоя') : ''}`}
-      draggable={editing} onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; }}
+      draggable onDragStart={(e) => { if (editing) { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; } else dragPad(e, pad.id, pad.label); }}
       style={{ borderColor: on ? color : `${color}88`, background: on ? `${color}66` : `${color}22`, boxShadow: on ? `0 0 0 2px ${color}, 0 0 18px ${color}55` : undefined }}
       className={`group relative flex min-w-0 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-xl border p-2 text-left outline-none transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ok ${tall ? 'min-h-[92px]' : 'min-h-[72px]'} ${missing ? 'opacity-50' : ''} ${status === 'cued' ? 'border-dashed' : ''}`}>
       <span className={`flex min-w-0 items-center gap-1 text-xs uppercase tracking-wide text-ink-2/80 ${pad.type === 'tag_pool' && !editing ? 'pr-7' : ''}`}>
@@ -173,6 +174,11 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   const skew = useStore((s) => s.clockSkew);
   const foundryOn = useStore((s) => s.foundry.connected);
   const playlists = useStore((s) => s.playlists);
+  const people = usePeople();
+  /** Where a pad plays when not at the table: the room's name, or "→ Илья". */
+  const place = (w: PadWhere) => ('room' in w
+    ? playback?.rooms.find((r) => r.id === w.room)?.name ?? tr('комната убрана')
+    : `→ ${w.to.map((id) => nameOf(people, id)).join(', ')}`);
   const [pagePref, setPagePref] = usePref<string>('skald.page', '');
   const [editing, setEditing] = useState(false);
   const [editor, setEditor] = useState<{ slot: number; pad: Pad | null } | null>(null);
@@ -188,7 +194,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   const xf = playback?.mix.xfade;
   const crossfading = !!xf && xf.ms > 0 && Date.now() + skew < xf.since + xf.ms + 500;
   const now = useNow(crossfading ? 250 : 5000);
-  const studio = useTheme((s) => s.theme) === 'studio';
+  const studio = useStudio();
 
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const allPages = board?.projects.flatMap((p) => p.pages) ?? [];
@@ -352,7 +358,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
             if (pad && studio) {
               return (
                 <div key={slot} {...dropHere} className={`st-cell ${dropSlot === slot ? 'drop' : ''}`}>
-                  <StudioPad pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists)} missing={padTracksMissing(pad, byId, playlists)}
+                  <StudioPad pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists, place)} missing={padTracksMissing(pad, byId, playlists)}
                     editing={editing} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} onMenu={onPadMenu(pad)} />
                 </div>
               );
@@ -369,7 +375,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
             if (pad) {
               return (
                 <div key={slot} {...dropHere} className={`min-w-0 rounded-xl ${dropSlot === slot ? 'ring-2 ring-ok' : ''}`}>
-                  <PadTile pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists)} missing={padTracksMissing(pad, byId, playlists)}
+                  <PadTile pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists, place)} missing={padTracksMissing(pad, byId, playlists)}
                     editing={editing} tall={compact} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} onMenu={onPadMenu(pad)} />
                 </div>
               );

@@ -6,6 +6,7 @@ import { addTracksToPlaylist } from './Playlists.tsx';
 import { useStore } from './store.ts';
 import { addToPad, tagTracks } from './TrackPanel.tsx';
 import { KIND_LABEL } from './ui.tsx';
+import { onlyForEntries } from './players.ts';
 import { plural, tr } from './i18n.ts';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
@@ -55,6 +56,16 @@ function playMethod(items: Track[]): MenuEntry[] {
   ];
 }
 
+/** "Только для": into a room (music becomes the room's music), or whispered to one player online. */
+function onlyFor(t: Track, ready: boolean): MenuEntry[] {
+  const { send } = useStore.getState();
+  return onlyForEntries({
+    music: t.kind === 'music', ready,
+    roomLabel: (name) => (t.kind === 'music' ? tr`Музыкой в комнату «${name}»` : tr`В комнату «${name}»`),
+    play: (where) => send({ type: 'cmd.play', trackId: t.id, ...where }),
+  });
+}
+
 /** What the place the menu opens from can do; a menu leaves out what it cannot (the list beside the pads has no properties window). */
 export interface TrackMenuActions {
   info?: (t: Track) => void;
@@ -85,6 +96,7 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
       onClick: () => { const set = new Set(ids); for (const x of useStore.getState().tracks.filter((y) => set.has(y.id))) void addToPad(x); },
     });
     if (single && act.select) entries.push({ label: tr('Выбрать несколько…'), onClick: () => act.select!(ids) });
+    if (single) entries.push(...onlyFor(t, ready));
     entries.push({ divider: true }, ...shared(ids, single ? t.title.slice(0, 60) : tr('Новый плейлист')));
     return entries;
   };

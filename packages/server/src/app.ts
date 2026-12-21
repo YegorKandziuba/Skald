@@ -19,19 +19,22 @@ import { BoardRepo } from './board/repo.ts';
 import { PadRunner } from './board/pads.ts';
 import { registerBoardRoutes } from './http/board.ts';
 import { registerPlaylistRoutes } from './http/playlists.ts';
-import { registerFoundryRoutes } from './http/foundry.ts';
+import { registerFoundryRoutes, registerModuleRoutes } from './http/foundry.ts';
 import { FoundryImport } from './foundry/import.ts';
+import { localModule } from './foundry/module.ts';
 import { QueueService } from './playlists/queue.ts';
+import { RoomQueues } from './playlists/rooms.ts';
 import { PlaylistRepo } from './playlists/repo.ts';
 import { registerRoutes } from './http/routes.ts';
 import { audioFileOf, LibraryRepo, playsOriginal } from './library/repo.ts';
 import { Scanner } from './library/scanner.ts';
 import { PlaybackService } from './playback/service.ts';
 import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
+import { loadRooms, saveRooms } from './playback/rooms.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.15.3';
+export const VERSION = '0.16.0';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -60,6 +63,8 @@ export interface ServerOptions {
   onSettingsChanged?: () => void;
   /** Write the server log to this file (the desktop app keeps it in its data folder). */
   logFile?: string;
+  /** The Foundry module this app carries (desktop app): it can be put into a Foundry on this computer. */
+  moduleDir?: string;
 }
 
 export interface RunningServer {
@@ -83,7 +88,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const upload = cfg.delivery === 'upload';
   const repo = new LibraryRepo(db, cfg.cacheFolder, upload);
   const scanner = new Scanner(cfg, db, repo, hub);
-  const playback = new PlaybackService(repo, hub, { load: () => loadMixSettings(db), save: (m) => saveMixSettings(db, m) });
+  const playback = new PlaybackService(repo, hub, { load: () => loadMixSettings(db), save: (m) => saveMixSettings(db, m) }, { load: () => loadRooms(db), save: (r) => saveRooms(db, r) });
   // Loops of long (streamed) tracks play from a short clip of that part, cut into the Foundry cache.
   playback.loopClipper = async (trackId, start, end, smoothMs) => {
     const row = repo.row(trackId);
@@ -103,12 +108,15 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     const src = uploads ? await uploads.ensureFile(`loops/${name}`) : `${cfg.cacheFolder}/loops/${name}`;
     return { src, offset: from };
   };
+  /** Foundry's Data folder when Foundry runs on this computer; empty when it is on a server. */
+  const localFoundryData = cfg.delivery === 'local' ? cfg.foundryDataPath : '';
   const playlists = new PlaylistRepo(db);
   const queue = new QueueService(playlists, playback, repo);
+  const roomQueues = new RoomQueues(playlists, playback, repo);
   const board = new BoardRepo(db);
   const foundryImport = new FoundryImport({
     db, hub, playlists, cacheFolder: cfg.cacheFolder,
-    foundryData: cfg.delivery === 'local' ? cfg.foundryDataPath : '',
+    foundryData: localFoundryData,
     downloadDir: path.join(cfg.dataDirAbs, 'foundry-files'),
     adopt: (file, origin) => scanner.adopt(file, origin),
   });
@@ -119,16 +127,29 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     priority: () => new Set([...playlists.list().flatMap((p) => p.trackIds), ...board.board().pads.flatMap((p) => padTrackIds(p))]),
   }) : null;
   if (uploads) scanner.onTranscoded = () => uploads.pump();
-  const pads = new PadRunner(board, repo, playback, queue);
+  const pads = new PadRunner(board, repo, playback, queue, roomQueues);
   /** Music the user puts on the decks by hand: the playlist steps aside first. */
   const manualMusic = (cmd: ConsoleCommand): boolean => {
     switch (cmd.type) {
       case 'cmd.deck.load': case 'cmd.deck.eject': return true;
-      case 'cmd.play': return repo.get(cmd.trackId)?.kind === 'music';
-      case 'cmd.pad': { const p = board.pad(cmd.padId); return p?.type === 'track' || (p?.type === 'tag_pool' && p.config.kind === 'music'); }
+      // Music sent into a room leaves the decks (and the playlist on them) alone.
+      case 'cmd.play': return repo.get(cmd.trackId)?.kind === 'music' && !cmd.room;
+      case 'cmd.pad': {
+        if (cmd.where) return false;
+        const p = board.pad(cmd.padId);
+        return (p?.type === 'track' && !p.config.where) || (p?.type === 'tag_pool' && p.config.kind === 'music' && !p.config.where);
+      }
       default: return false;
     }
   };
+  /** Sound for some players only: a room or a whisper. */
+  const personal = (cmd: ConsoleCommand): boolean => {
+    if (cmd.type === 'cmd.play') return !!cmd.room || !!cmd.to?.length;
+    if (cmd.type === 'cmd.pad') { const p = board.pad(cmd.padId); return !!cmd.where || (!!p && 'where' in p.config && !!p.config.where); }
+    return cmd.type === 'cmd.room.playlist';
+  };
+  /** Modules before 0.16 play every sound to everyone: a room or a whisper would reach all the players. */
+  const roomsUnderstood = (client: Client | null = hub.foundryClient) => !client?.foundry || !!client.foundry.features?.includes('rooms');
 
   // forceCloseConnections: a restart (new settings) must not wait for an open console page or a long download.
   const app = Fastify({ forceCloseConnections: true, logger: { level: opts.verbose ? 'info' : 'warn', ...(opts.logFile ? { file: opts.logFile } : {}) } });
@@ -139,7 +160,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
    * silencing the players. Without an answer (an older module) the server sends its own state.
    */
   const awaitingState = new Map<Client, NodeJS.Timeout>();
-  const sendState = (client: Client) => hub.send(client, { type: 'audio.snapshot', snapshot: playback.snapshot() });
+  const sendState = (client: Client) => {
+    const snapshot = playback.snapshot();
+    if (!roomsUnderstood(client)) snapshot.sounds = snapshot.sounds.filter((s) => !s.room && !s.to);
+    hub.send(client, { type: 'audio.snapshot', snapshot });
+  };
 
   hub.handlers = {
     onConsoleHello: (client) => {
@@ -149,6 +174,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     onFoundryHello: (client) => {
       // The panel inside Foundry shows what plays (track names, decks, playlist).
       hub.send(client, { type: 'playback.state', state: playback.view(), serverTime: Date.now() });
+      // Who is in which room, before anything plays: a restarted server that picks up what Foundry plays sends no snapshot.
+      hub.send(client, { type: 'audio', cmd: { op: 'audience', audience: playback.audience(), fadeMs: 0 } });
       awaitingState.set(client, setTimeout(() => { awaitingState.delete(client); sendState(client); }, 1500));
       uploads?.hello(client);
     },
@@ -171,6 +198,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (report.type === 'foundry.status') app.log.warn(`Foundry на связи: мир «${report.world}», ${report.user}, v${report.version}`);
     },
     onConsoleCommand: (cmd) => {
+      if (personal(cmd) && !roomsUnderstood()) throw new Error('Модуль Skald в Foundry устарел: он сыграл бы это всем игрокам. Обновите модуль, чтобы играть в комнатах и шёпотом.');
       if (manualMusic(cmd)) queue.detach();
       switch (cmd.type) {
         case 'cmd.play': playback.play(cmd); break;
@@ -192,11 +220,18 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         case 'cmd.xfade': playback.xfade(cmd.x); break;
         case 'cmd.transition': playback.transition(cmd.preset, cmd.ms); break;
         case 'cmd.mix.settings': playback.updateSettings(cmd.settings); break;
-        case 'cmd.pad': pads.trigger(cmd.padId, cmd.action); break;
+        case 'cmd.pad': pads.trigger(cmd.padId, cmd.action, cmd.where); break;
         case 'cmd.queue.start': queue.start(cmd.playlistId, cmd.index); break;
         case 'cmd.queue.next': queue.next(); break;
         case 'cmd.queue.stop': queue.stop(); break;
         case 'cmd.queue.resume': queue.resume(); break;
+        case 'cmd.room.create': playback.createRoom(cmd.name, cmd.mode, cmd.players); break;
+        case 'cmd.room.update': playback.updateRoom(cmd.room, cmd); break;
+        case 'cmd.room.remove': playback.removeRoom(cmd.room); break;
+        case 'cmd.room.move': playback.movePlayer(cmd.userId, cmd.room); break;
+        case 'cmd.room.monitor': playback.setMonitor(cmd.room); break;
+        case 'cmd.room.playlist': roomQueues.start(cmd.room, cmd.playlistId, cmd.index); break;
+        case 'cmd.room.next': roomQueues.next(cmd.room); break;
       }
     },
   };
@@ -243,11 +278,13 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const info = (): ServerInfo => ({
     version: VERSION, platform: process.platform, port: cfg.port, sourceDirs: cfg.sourceDirs, foundryDataPath: cfg.foundryDataPath, delivery: cfg.delivery, foundryUrl: cfg.foundryUrl,
     cacheFolder: cfg.cacheFolder, lanUrls: lanUrls(cfg.port), problems: cfg.problems,
+    foundryModule: localModule(localFoundryData, opts.moduleDir),
   });
   registerRoutes(app, { repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged });
   registerBoardRoutes(app, board, hub);
   registerPlaylistRoutes(app, playlists, queue, hub);
   await registerFoundryRoutes(app, foundryImport, hub);
+  registerModuleRoutes(app, localFoundryData, opts.moduleDir);
   registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner });
   registerSetupRoutes(app, { cfg });
 

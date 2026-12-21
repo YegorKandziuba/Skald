@@ -11,8 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
-import type { FoundryImportPreview, FoundryImportResult, Playlist, PlaylistFolder, ScanStatus, ServerMessage, Track } from '@skald/shared';
-import { startServer, type RunningServer } from '../src/app.ts';
+import type { FoundryImportPreview, FoundryImportResult, Playlist, PlaylistFolder, ScanStatus, ServerInfo, ServerMessage, Track } from '@skald/shared';
+import { startServer, VERSION, type RunningServer } from '../src/app.ts';
 import { caseInsensitiveFs } from '../src/library/paths.ts';
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
@@ -46,7 +46,16 @@ before(async () => {
   });
   // The album's cover, shared by both tracks.
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x6e9bd8:s=400x400', '-frames:v', '1', path.join(music, 'cover.jpg')]);
-  mkdirSync(path.join(dir, 'Foundry'));
+  // Foundry with an older Skald module, and the module the "app" carries.
+  mkdirSync(path.join(dir, 'Foundry', 'modules', 'skald', 'scripts'), { recursive: true });
+  writeFileSync(path.join(dir, 'Foundry', 'modules', 'skald', 'module.json'), JSON.stringify({ id: 'skald', version: '0.15.2' }));
+  writeFileSync(path.join(dir, 'Foundry', 'modules', 'skald', 'scripts', 'main.js'), '// 0.15.2');
+  writeFileSync(path.join(dir, 'Foundry', 'modules', 'skald', 'scripts', 'main.js.map'), '{}');
+  mkdirSync(path.join(dir, 'app-module', 'scripts'), { recursive: true });
+  mkdirSync(path.join(dir, 'app-module', 'lang'));
+  writeFileSync(path.join(dir, 'app-module', 'module.json'), JSON.stringify({ id: 'skald', version: VERSION }));
+  writeFileSync(path.join(dir, 'app-module', 'scripts', 'main.js'), `// ${VERSION}`);
+  writeFileSync(path.join(dir, 'app-module', 'lang', 'en.json'), '{}');
   const port = await freePort();
   const configFile = path.join(dir, 'config.json');
   writeFileSync(configFile, JSON.stringify({ port, host: '127.0.0.1', sourceDirs: [path.join(dir, 'Музыка')], foundryDataPath: path.join(dir, 'Foundry'), dataDir: 'data' }));
@@ -54,13 +63,112 @@ before(async () => {
   mkdirSync(path.join(web, 'assets'), { recursive: true });
   writeFileSync(path.join(web, 'index.html'), '<!doctype html><script type="module" src="/assets/old.js"></script>');
   writeFileSync(path.join(web, 'assets', 'old.js'), 'export {};');
-  server = await startServer({ configFile, baseDir: dir, migrationsDir: MIGRATIONS, webDist: web });
+  server = await startServer({ configFile, baseDir: dir, migrationsDir: MIGRATIONS, webDist: web, moduleDir: path.join(dir, 'app-module') });
   base = `http://127.0.0.1:${port}`;
 });
 
 after(async () => {
   await server?.stop();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe('the Skald module in Foundry', () => {
+  it('compares the module in Foundry on this computer with the app’s, puts the app’s there, and hears the version a connected module reports', async () => {
+    const modDir = path.join(dir, 'Foundry', 'modules', 'skald');
+    const before = await get<ServerInfo>('/api/info');
+    assert.deepEqual(before.foundryModule, { bundled: VERSION, installed: '0.15.2', dir: modDir });
+
+    const res = await fetch(base + '/api/foundry/module/install', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.deepEqual(await res.json(), { version: VERSION });
+    assert.equal(readFileSync(path.join(modDir, 'scripts', 'main.js'), 'utf8'), `// ${VERSION}`);
+    assert.ok(existsSync(path.join(modDir, 'lang', 'en.json')));
+    // Nothing else is removed, and no temporary file stays behind.
+    assert.ok(existsSync(path.join(modDir, 'scripts', 'main.js.map')));
+    assert.deepEqual(readdirSync(modDir, { recursive: true }).map(String).filter((f) => f.endsWith('.skald-new')), []);
+    assert.equal((await get<ServerInfo>('/api/info')).foundryModule?.installed, VERSION);
+
+    // A module from 0.15.4 on tells its own version along with Foundry's.
+    const ws = new WebSocket(base.replace('http', 'ws') + '/ws');
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const console_ = new WebSocket(base.replace('http', 'ws') + '/ws');
+    await new Promise((resolve, reject) => { console_.onopen = resolve; console_.onerror = reject; });
+    try {
+      const heard = new Promise<ServerMessage>((resolve) => {
+        console_.onmessage = (ev) => {
+          const msg = JSON.parse(String(ev.data)) as ServerMessage;
+          if (msg.type === 'foundry.link' && msg.link.connected) resolve(msg);
+        };
+      });
+      console_.send(JSON.stringify({ type: 'hello', role: 'console', clientName: 'test' }));
+      ws.send(JSON.stringify({ type: 'hello', role: 'foundry', clientName: 'Foundry: GM' }));
+      ws.send(JSON.stringify({ type: 'foundry.status', world: 'Бордо', user: 'GM', version: '14', module: '0.15.3' }));
+      const msg = await heard;
+      assert.equal(msg.type === 'foundry.link' && msg.link.module, '0.15.3');
+    } finally {
+      ws.close();
+      console_.close();
+    }
+  });
+
+  it('plays rooms and whispers only through a module that keeps them to their players, and tells it who is where', async () => {
+    const open = async () => {
+      const s = new WebSocket(base.replace('http', 'ws') + '/ws');
+      await new Promise((resolve, reject) => { s.onopen = resolve; s.onerror = reject; });
+      const got: ServerMessage[] = [];
+      s.onmessage = (ev) => got.push(JSON.parse(String(ev.data)) as ServerMessage);
+      const next = async <T extends ServerMessage>(test: (m: ServerMessage) => m is T): Promise<T> => {
+        for (let i = 0; i < 50; i++) {
+          const at = got.findIndex(test);
+          if (at >= 0) return got.splice(at, 1)[0] as T;
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        throw new Error('no such message');
+      };
+      return { s, got, next };
+    };
+    const foundry = await open();
+    const desk = await open();
+    const isError = (m: ServerMessage): m is Extract<ServerMessage, { type: 'error' }> => m.type === 'error';
+    try {
+      desk.s.send(JSON.stringify({ type: 'hello', role: 'console', clientName: 'test' }));
+      foundry.s.send(JSON.stringify({ type: 'hello', role: 'foundry', clientName: 'Foundry: GM' }));
+      // A module from before rooms: a whisper would reach everyone, so it is refused.
+      foundry.s.send(JSON.stringify({ type: 'foundry.status', world: 'Бордо', user: 'GM', version: '14', module: '0.15.3' }));
+      await desk.next((m): m is ServerMessage => m.type === 'foundry.link' && m.link.connected);
+      desk.s.send(JSON.stringify({ type: 'cmd.play', trackId: 'nope', to: ['u-ilya'] }));
+      assert.match((await desk.next(isError)).message, /устарел/);
+      // A module that knows rooms: the whisper goes on (and fails only for want of the track); the world's users reach the console.
+      foundry.s.send(JSON.stringify({
+        type: 'foundry.status', world: 'Бордо', user: 'GM', version: '14', module: '0.16.0', features: ['rooms'],
+        users: [
+          { id: 'u-ilya', name: 'Илья', color: '#d85a30', isGM: false, avatar: 'data:image/webp;base64,UklGRg==' },
+          // Only a small picture drawn by the module gets through: not a link, not a script, not a huge one.
+          { id: 'u-gm', name: 'GM', color: 'red', isGM: true, avatar: 'javascript:alert(1)' },
+          { id: 'u-big', name: 'Маша', color: null, isGM: false, avatar: `data:image/png;base64,${'A'.repeat(60_000)}` },
+        ],
+      }));
+      const link = await desk.next((m): m is Extract<ServerMessage, { type: 'foundry.link' }> => m.type === 'foundry.link' && !!m.link.features);
+      assert.deepEqual(link.link.users, [
+        { id: 'u-ilya', name: 'Илья', color: '#d85a30', isGM: false, avatar: 'data:image/webp;base64,UklGRg==' },
+        { id: 'u-gm', name: 'GM', color: null, isGM: true, avatar: null },
+        { id: 'u-big', name: 'Маша', color: null, isGM: false, avatar: null },
+      ]);
+      desk.s.send(JSON.stringify({ type: 'cmd.play', trackId: 'nope', to: ['u-ilya'] }));
+      assert.match((await desk.next(isError)).message, /Трек не найден/);
+      // A room with Илья in it: Foundry learns who is where, the console sees the room.
+      desk.s.send(JSON.stringify({ type: 'cmd.room.create', name: 'Видение', players: ['u-ilya'] }));
+      const told = await foundry.next((m): m is Extract<ServerMessage, { type: 'audio' }> => m.type === 'audio' && m.cmd.op === 'audience' && m.cmd.audience.rooms.length > 0);
+      const audience = told.cmd.op === 'audience' ? told.cmd.audience : null;
+      assert.deepEqual(audience?.rooms.map((r) => [r.mode, r.players]), [['replace', ['u-ilya']]]);
+      const state = await desk.next((m): m is Extract<ServerMessage, { type: 'playback.state' }> => m.type === 'playback.state' && m.state.rooms.length > 0);
+      assert.equal(state.state.rooms[0]!.name, 'Видение');
+      desk.s.send(JSON.stringify({ type: 'cmd.room.remove', room: state.state.rooms[0]!.id }));
+      await desk.next((m): m is ServerMessage => m.type === 'playback.state' && m.state.rooms.length === 0);
+    } finally {
+      foundry.s.close();
+      desk.s.close();
+    }
+  });
 });
 
 describe('the server on this system', () => {

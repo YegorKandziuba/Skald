@@ -1,5 +1,6 @@
 // WebSocket protocol between the Companion server and its clients: web consoles and the Foundry module.
-import type { AudioCommand, BusId, DeckId, PlaybackSnapshot, PlayerAudioStatus } from './audio.ts';
+import type { AudioCommand, BusId, DeckId, PlaybackSnapshot, PlayerAudioStatus, RoomMode } from './audio.ts';
+import type { PadWhere } from './board.ts';
 import type { FoundryImportProgress, FoundryPlaylist, SoundFetchItem } from './foundry.ts';
 import type { PlaylistMode, ScanStatus, Tag, Track, TrackKind, UploadStatus } from './models.ts';
 
@@ -27,6 +28,48 @@ export interface PlayingView {
   /** Server clock (ms) when the position was `offset`: the console extrapolates the progress. */
   since: number;
   offset: number;
+  /** Plays in this room only (absent: at the table). */
+  room?: string;
+  /** A whisper to these players. */
+  to?: string[];
+}
+
+/** A room: players taken away from the table to hear their own music and ambience. */
+export interface RoomView {
+  id: string;
+  name: string;
+  mode: RoomMode;
+  /** Foundry user ids. A player is in one room at most; players in no room are at the table. */
+  players: string[];
+  /** The room's music (a sound id in `playing`), or null. */
+  music: string | null;
+  /** The volume of the room's music, 0..1: kept from track to track, like a deck's fader. */
+  volume: number;
+  /** A playlist leading the room's music, or null. */
+  queue: RoomQueueView | null;
+}
+
+/** A playlist playing in a room: one track after another, each change a crossfade. */
+export interface RoomQueueView {
+  playlistId: number;
+  name: string;
+  /** manual: the track loops until "next"; auto: each track plays once and the next one comes in. */
+  mode: PlaylistMode;
+  index: number;
+  total: number;
+  /** The title of the track that comes next, or null after the last one. */
+  next: string | null;
+}
+
+/** A user of the Foundry world, online or not. */
+export interface WorldUser {
+  id: string;
+  name: string;
+  /** The user's colour in Foundry, as #rrggbb. */
+  color: string | null;
+  isGM: boolean;
+  /** A small picture of the player's character token (a data: URL), or of the user's avatar; null without one. */
+  avatar?: string | null;
 }
 
 /**
@@ -107,6 +150,9 @@ export interface PlaybackView {
   decks: Record<DeckId, DeckView>;
   mix: MixView;
   queue: QueueView | null;
+  rooms: RoomView[];
+  /** The room the game master listens to (null: the table). */
+  monitor: string | null;
 }
 
 export interface FoundryLink {
@@ -114,14 +160,20 @@ export interface FoundryLink {
   world?: string;
   user?: string;
   version?: string;
+  /** The Skald module's version in that Foundry (modules before 0.15.4 do not say). */
+  module?: string;
   /** Who is in the world and whether they hear the deck. */
   players?: PlayerAudioStatus[];
+  /** Everyone the world has, online or not (modules before 0.16 do not say). */
+  users?: WorldUser[];
+  /** What the module can do: "rooms" — rooms and whispers (modules before 0.16 would play them to everyone). */
+  features?: string[];
 }
 
 /** Commands a console sends to the server. */
 export type ConsoleCommand =
   /** "Play now": music goes through the decks with the current transition, ambience becomes a layer, effects fire. */
-  | { type: 'cmd.play'; trackId: string; volume?: number }
+  | { type: 'cmd.play'; trackId: string; volume?: number; room?: string; to?: string[] }
   | { type: 'cmd.stop'; id: string; fadeMs?: number }
   | { type: 'cmd.volume'; id: string; volume: number }
   | { type: 'cmd.bus'; bus: BusId; volume: number }
@@ -143,20 +195,35 @@ export type ConsoleCommand =
   | { type: 'cmd.transition'; preset?: TransitionPreset; ms?: number }
   | { type: 'cmd.mix.settings'; settings: Partial<MixSettings> }
   /** Press a soundboard pad; `next` skips to another track of a tag pool. */
-  | { type: 'cmd.pad'; padId: number; action?: 'next' }
+  | { type: 'cmd.pad'; padId: number; action?: 'next'; where?: PadWhere }
   /** Play a playlist through the decks (from track `index` of its list). */
   | { type: 'cmd.queue.start'; playlistId: number; index?: number }
   | { type: 'cmd.queue.next' }
   /** Let go of the decks; the music keeps playing. */
   | { type: 'cmd.queue.stop' }
-  | { type: 'cmd.queue.resume' };
+  | { type: 'cmd.queue.resume' }
+  /** A new room, possibly with players moved into it at once. */
+  | { type: 'cmd.room.create'; name: string; mode?: RoomMode; players?: string[] }
+  /** `volume`: the room's music, 0..1 (the music playing now glides to it, the next track starts at it). */
+  | { type: 'cmd.room.update'; room: string; name?: string; mode?: RoomMode; volume?: number }
+  /** The room's sounds fade out and its players go back to the table. */
+  | { type: 'cmd.room.remove'; room: string }
+  /** Move a player into a room (null: back to the table). */
+  | { type: 'cmd.room.move'; userId: string; room: string | null }
+  /** The game master listens to a room (null: the table). */
+  | { type: 'cmd.room.monitor'; room: string | null }
+  /** A playlist leads the room's music (from track `index` of its list). */
+  | { type: 'cmd.room.playlist'; room: string; playlistId: number; index?: number }
+  /** The room's playlist moves on to its next track. */
+  | { type: 'cmd.room.next'; room: string };
 
 /** The few commands the game master may send from the panel inside Foundry (the rest stays on the console). */
 export const FOUNDRY_COMMANDS = ['cmd.deck.play', 'cmd.deck.pause', 'cmd.transition', 'cmd.queue.next', 'cmd.queue.resume', 'cmd.queue.stop', 'cmd.fadeOutAll', 'cmd.hardStop', 'cmd.stop', 'cmd.talk'] as const satisfies readonly ConsoleCommand['type'][];
 
 /** Messages the Foundry module sends to the server. */
 export type FoundryReport =
-  | { type: 'foundry.status'; world: string; user: string; version: string }
+  /** `module`: the Skald module's own version (absent before 0.15.4). */
+  | { type: 'foundry.status'; world: string; user: string; version: string; module?: string; users?: WorldUser[]; features?: string[] }
   | { type: 'foundry.ended'; id: string }
   /** What the game master's client is playing right now (positions as of now): lets a restarted server pick up. */
   | { type: 'foundry.state'; snapshot: PlaybackSnapshot }

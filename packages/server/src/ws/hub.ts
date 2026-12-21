@@ -1,12 +1,12 @@
 // Keeps track of connected WebSocket clients, routes their messages and broadcasts server messages.
 import type { WebSocket } from 'ws';
-import { FOUNDRY_COMMANDS, type ClientMessage, type ClientRole, type ConsoleCommand, type FoundryLink, type FoundryReport, type PlayerAudioStatus, type ServerMessage } from '@skald/shared';
+import { FOUNDRY_COMMANDS, type ClientMessage, type ClientRole, type ConsoleCommand, type FoundryLink, type FoundryReport, type PlayerAudioStatus, type ServerMessage, type WorldUser } from '@skald/shared';
 
 export interface Client {
   socket: WebSocket;
   role: ClientRole | null;
   name: string | null;
-  foundry?: { world: string; user: string; version: string };
+  foundry?: { world: string; user: string; version: string; module?: string; users?: WorldUser[]; features?: string[] };
   /** For the Foundry link: who is in the world and whether they hear the deck. */
   players?: PlayerAudioStatus[];
 }
@@ -17,6 +17,23 @@ export interface HubHandlers {
   onFoundryHello?: (client: Client) => void;
   onFoundryReport?: (report: FoundryReport, client: Client) => void;
   onFoundryGone?: (client: Client) => void;
+}
+
+/** The world's users as the module reports them, kept to sane sizes. */
+/** A portrait is a small picture the module drew itself: a data: URL of an image, no bigger than this. */
+const AVATAR_MAX = 48_000;
+const cleanAvatar = (v: unknown): string | null =>
+  typeof v === 'string' && v.length <= AVATAR_MAX && /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
+
+function cleanUsers(list: unknown[]): WorldUser[] {
+  return list.slice(0, 200).flatMap((u) => {
+    const x = u as Partial<WorldUser> | null;
+    if (!x || typeof x.id !== 'string' || typeof x.name !== 'string') return [];
+    return [{
+      id: x.id.slice(0, 64), name: x.name.slice(0, 80), color: typeof x.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(x.color) ? x.color : null, isGM: !!x.isGM,
+      avatar: cleanAvatar(x.avatar),
+    }];
+  });
 }
 
 export class Hub {
@@ -63,7 +80,12 @@ export class Hub {
         return;
       case 'foundry.status':
         if (client.role !== 'foundry') return;
-        client.foundry = { world: msg.world, user: msg.user, version: msg.version };
+        client.foundry = {
+          world: msg.world, user: msg.user, version: msg.version,
+          ...(typeof msg.module === 'string' ? { module: msg.module.slice(0, 32) } : {}),
+          ...(Array.isArray(msg.users) ? { users: cleanUsers(msg.users) } : {}),
+          ...(Array.isArray(msg.features) ? { features: msg.features.filter((f): f is string => typeof f === 'string').slice(0, 20).map((f) => f.slice(0, 32)) } : {}),
+        };
         this.#emitLink();
         this.handlers.onFoundryReport?.(msg, client);
         return;

@@ -27,6 +27,12 @@ execSync('npm run build -w @skald/web', { cwd: root, stdio: 'inherit' });
 cpSync(path.join(root, 'packages/web/dist'), path.join(appDir, 'web'), { recursive: true });
 cpSync(path.join(root, 'packages/server/drizzle'), path.join(appDir, 'drizzle'), { recursive: true });
 cpSync(path.join(pkgDir, 'build/icon.png'), path.join(appDir, 'assets/icon.png'));
+// The Foundry module of the same version: the console can put it into a Foundry on this computer.
+// SKALD_MODULE_OUT always: without it the module build writes into the developer's own Foundry.
+console.log('• сборка модуля Foundry');
+const moduleOut = path.join(appDir, 'foundry-module');
+execSync('npm run build -w @skald/foundry-module', { cwd: root, stdio: 'inherit', env: { ...process.env, SKALD_MODULE_OUT: moduleOut } });
+rmSync(path.join(moduleOut, 'scripts', 'main.js.map'), { force: true });
 
 // 2. better-sqlite3 is a native module: it stays a real folder (unpacked from asar) and is imported by path.
 const sqliteDir = path.dirname(require.resolve('better-sqlite3/package.json'));
@@ -86,4 +92,5 @@ writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({
 }, null, 2));
 
 if (!existsSync(path.join(appDir, 'main.mjs'))) throw new Error('main.mjs не собран');
+if (JSON.parse(readFileSync(path.join(moduleOut, 'module.json'), 'utf8')).version !== version) throw new Error('версия модуля Foundry не совпадает с версией программы');
 console.log(`• готово: ${appDir}`);

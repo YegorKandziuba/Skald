@@ -161,3 +161,30 @@
   .st-take:hover:not(:disabled) { filter: brightness(1.1); }
   .st-take:disabled:not(.busy) { background: transparent; border: 1px solid var(--color-line); color: var(--color-ink-3); }
 }
+
+/* ---------- rooms ---------- */
+[data-theme="classic"] {
+  .st-side { padding: 12px 12px 4px; }
+  .st-side .st-btn small { background: color-mix(in srgb, var(--color-ink) 12%, transparent); color: var(--color-ink-2); }
+  .st-rnew, .st-rwarn { padding: 12px; }
+  /* The table stands apart from the rooms: a lighter card in a frame of the live deck's colour, a strip on its edge. */
+  .st-scroll > .st-rtable { border: 1.5px solid color-mix(in srgb, var(--c) 60%, var(--color-line)); background: color-mix(in srgb, var(--c) 9%, var(--color-panel-2)); box-shadow: inset 5px 0 0 var(--c); }
+  .st-scroll > .st-rtable.is-drop { border-color: var(--color-ok); background: color-mix(in srgb, var(--color-ok) 10%, var(--color-panel)); }
+  .st-rtable .st-rname h3 { font: 700 17px/1.2 var(--font-sans); color: var(--color-ink); }
+  .st-scroll > .st-rsect { border: 0; background: none; padding: 10px 4px 0; }
+  .st-rsect .st-silk { font: 600 13px/1 var(--font-sans); color: var(--color-ink-2); }
+  .st-rsect .st-rcount { font-weight: 500; color: var(--color-ink-3); }
+  .st-rdeck .st-rname h3 { font: 600 13px/1.2 var(--font-sans); color: var(--c); }
+  .st-rinput { border-radius: 8px; border: 1px solid var(--color-line); background: var(--color-bg); color: var(--color-ink); font-size: 14px; }
+  .st-rinput:focus { border-color: var(--color-ink-3); }
+  .st-rwell { border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--color-line) 70%, transparent); }
+  .st-rlisten[aria-pressed="true"], .st-rpick svg { color: var(--c, var(--color-ok)); }
+  .st-rmode .st-btn { flex-direction: row; }
+  /* The room's switches keep their labels: "Общий стол: выкл / вкл" means little without one. */
+  .st-rdeck .st-bracket { display: flex; justify-content: flex-start; height: auto; margin-bottom: 6px; }
+  .st-rdeck .st-bracket span { padding: 0; font: 500 11.5px/1.2 var(--font-sans); color: var(--color-ink-3); }
+  .st-rempty, .st-rhint { color: var(--color-ink-3); }
+  .st-token .nm { color: var(--color-ink-2); }
+  .st-token .hear { border: 2px solid var(--color-panel); }
+  .st-rwarn { color: var(--color-ink); border-color: color-mix(in srgb, var(--color-warn) 55%, transparent) !important; }
+}

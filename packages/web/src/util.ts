@@ -119,3 +119,16 @@ export function setPref(key: string, value: string) {
 
 /** A Foundry path as people read it: %20 and the like decoded (left as it is if it isn't valid). */
 export const decodeSafe = (p: string) => { try { return decodeURIComponent(p); } catch { return p; } };
+
+/** Whether a media query matches now, following it as the window changes. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const update = () => setOn(m.matches);
+    update();
+    m.addEventListener('change', update);
+    return () => m.removeEventListener('change', update);
+  }, [query]);
+  return on;
+}

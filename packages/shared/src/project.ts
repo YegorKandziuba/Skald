@@ -19,3 +19,25 @@ export function newerVersion(candidate: string, current: string): boolean {
   }
   return false;
 }
+
+/**
+ * Updating the desktop app in place (the console shows it; the app does the work).
+ * - silent: an installed copy updates quietly and starts again;
+ * - installer: a copy run from an unpacked folder starts the ordinary installer, which puts Skald among the programs;
+ * - password: a .deb package: the system asks for the password to install it;
+ * - none: no updating in place (development, an unpacked Linux build): the release page is the way.
+ */
+export type AppUpdateHow = 'silent' | 'installer' | 'password' | 'none';
+
+export type AppUpdatePhase =
+  | { phase: 'idle' }
+  | { phase: 'checking' }
+  /** Nothing newer than this version is out. */
+  | { phase: 'latest' }
+  | { phase: 'available'; version: string }
+  | { phase: 'downloading'; version: string; percent: number }
+  /** Downloaded and checked: installs on restart. */
+  | { phase: 'ready'; version: string }
+  | { phase: 'error'; message: string; version?: string };
+
+export type AppUpdate = AppUpdatePhase & { current: string; how: AppUpdateHow };

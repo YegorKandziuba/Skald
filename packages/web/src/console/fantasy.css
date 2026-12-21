@@ -1,0 +1,444 @@
+/*
+ * Theme «Фэнтези»: the hardware console of the Studio, bound in leather like an old tome. Three materials, roughly
+ * 60/30/10: dark brown leather for the bodies of the panels (and the keys and pads on them), bronze leather for the
+ * tops of the windows (the header, the tab strips, the section heads, the table that heads the rooms), and brass and
+ * gold for the hardware and for what is chosen or live (corner guards, knobs, fader caps, the astrolabes' rims, a
+ * pressed key). Every panel has a pale stitch along its edge. Gems are the lamps and the rivets; screens are dark glass.
+ * The magic is quiet until something plays: runes tooled into the bronze, a great circle under the pads seen through
+ * the empty slots (each sealed with a rune), and the astrolabes' rune circles, which turn and glow while a deck plays.
+ * The rune pictures are made in runes.ts and come here as the --fy-inscription-*, --fy-circle and --fy-seal-* variables.
+ * Text is set in Alegreya Sans, a humanist sans that stays clear when small on a dark ground; Forum only for the
+ * big names (the wordmark, the table and the rooms, the transition key). Where the parts stand is in console.css.
+ * The colour tokens of the shared panels (library, playlists, dialogs) are re-tinted here as well.
+ */
+
+[data-theme="fantasy"] {
+  --color-bg: #0e0a08;
+  --color-panel: #1a120e;
+  --color-panel-2: #241914;
+  --color-line: #3a2a20;
+  --color-ink: #f0e7d8;
+  --color-ink-2: #cdc1ae;
+  --color-ink-3: #a59784;
+  --color-music: #e0505e;
+  --color-ambience: #43c98a;
+  --color-sfx: #e3b04b;
+  --color-deck-a: #5cc2f2;
+  --color-deck-b: #f59a3c;
+  --color-ok: #4fd08a;
+  --color-warn: #e9bf55;
+  --color-err: #f0525e;
+  --font-sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Alegreya Sans", "Segoe UI", sans-serif;
+
+  --st-gap: 5px;
+  --fy-gold: #d8b25e;
+  --fy-gold-hi: #f0d699;
+  --fy-brass: #c9a25c;
+  --fy-brass-hi: #ead1a0;
+  --fy-brass-lo: #6e5224;
+  --fy-label: #a59784;
+  --fy-thread: rgba(232, 214, 184, .13);
+  /* Leather: a fine grain over slow darker mottling. */
+  --fy-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .03 0 0 0 0 .02 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23l)'/%3E%3C/svg%3E");
+  --fy-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 -.2'/%3E%3C/filter%3E%3Crect width='520' height='520' filter='url(%23m)'/%3E%3C/svg%3E");
+  --fy-leather: var(--fy-grain), var(--fy-mottle);
+  /* Bronze leather, for the tops of the windows, with a lighter thread and cream letters on it. */
+  --fy-tan: var(--fy-grain), linear-gradient(180deg, #a56d3a 0%, #8a572c 48%, #6c4322 100%);
+  --fy-tan-edge: inset 0 1px 0 rgba(255, 222, 176, .24), inset 0 0 0 1px rgba(0, 0, 0, .5), 0 2px 5px rgba(0, 0, 0, .45);
+  --fy-tan-thread: rgba(255, 228, 186, .3);
+  --fy-on-tan: #fbf0dc;
+  --fy-on-tan-2: #f0dcba;
+  /* A panel's edge: dark, with a faint light along the top. */
+  --fy-edge: inset 0 1px 0 rgba(255, 235, 210, .06), inset 0 0 0 1px rgba(0, 0, 0, .55);
+  /* A raised leather key. */
+  --fy-raised: inset 0 1px 0 rgba(255, 235, 210, .09), 0 0 0 1px #070504, 0 2px 0 #050302, 0 3px 6px rgba(0, 0, 0, .5);
+  /* A key that is on: a gold thread round it. */
+  --fy-chosen: inset 0 0 0 1px rgba(216, 178, 94, .6), inset 0 1px 0 rgba(255, 235, 210, .1), 0 0 0 1px #070504, 0 2px 0 #050302, 0 3px 6px rgba(0, 0, 0, .5);
+  --fy-well: inset 0 2px 6px rgba(0, 0, 0, .9), inset 0 0 0 1px #000, 0 1px 0 rgba(255, 235, 210, .05);
+}
+/* Alegreya's small letters are a little shorter than those of the other themes' fonts: the shared panels (sized in px
+   for those) get them as tall. Every console part below sets its font in full (the shorthand resets this). */
+[data-theme="fantasy"] body { background: #0a0706; font-size-adjust: .5; }
+
+[data-theme="fantasy"] {
+  /* ---------- the frame ---------- */
+  .st-root { background: radial-gradient(70% 45% at 8% 0%, rgba(255, 170, 90, .04), transparent 70%), #0a0706; }
+  .st-tile { display: none; }
+  .st-module {
+    border-radius: 6px;
+    background-color: #1a110d;
+    background-image: var(--fy-leather), linear-gradient(180deg, #21160f 0%, #160e0b 100%);
+    box-shadow: var(--fy-edge);
+  }
+  /* The stitch along the panel's edge. */
+  .st-module::after { content: ""; position: absolute; inset: 6px; border-radius: 3px; border: 1px dashed var(--fy-thread); pointer-events: none; }
+  /* Bronze corner guards, as on a bound book, where the Studio has screws. */
+  .st-orn { position: absolute; width: 12px; height: 12px; pointer-events: none; border: 0 solid var(--fy-brass); }
+  /* The guard's rivet is a small garnet in a brass collet. */
+  .st-orn::after {
+    content: ""; position: absolute; width: 4px; height: 4px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffe0dc 0 .6px, #e0485a 1.5px, #8a1424 3px);
+    box-shadow: 0 0 0 .8px var(--fy-brass), 0 0 0 1.4px #2a1808, 0 0 4px rgba(224, 72, 90, .45);
+  }
+  .st-orn.tl { left: 0; top: 0; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 6px; }
+  .st-orn.tr { right: 0; top: 0; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 6px; }
+  .st-orn.bl { left: 0; bottom: 0; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 6px; }
+  .st-orn.br { right: 0; bottom: 0; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 6px; }
+  .st-orn.tl::after { left: 2px; top: 2px; } .st-orn.tr::after { right: 2px; top: 2px; }
+  .st-orn.bl::after { left: 2px; bottom: 2px; } .st-orn.br::after { right: 2px; bottom: 2px; }
+
+  .st-silk { font: 500 12.5px/1.1 "Alegreya Sans", sans-serif; letter-spacing: .02em; color: var(--fy-label); }
+  /* A group's title between two short lines that fade out. */
+  .st-bracket { align-items: center; gap: 7px; }
+  .st-bracket::before, .st-bracket::after { content: ""; flex: 1; min-width: 6px; height: 1px; background: linear-gradient(90deg, transparent, rgba(232, 214, 184, .2)); }
+  .st-bracket::after { transform: scaleX(-1); }
+  .st-bracket span { padding: 0; font: 500 12.5px/12px "Alegreya Sans", sans-serif; letter-spacing: .02em; color: var(--fy-label); }
+
+  .st-recess { background: #0b0806; border-radius: 5px; box-shadow: var(--fy-well); }
+  /* Lamps are cabochon gems in a bronze bezel. */
+  .st-led {
+    background: radial-gradient(circle at 35% 30%, #fff 0 .8px, color-mix(in srgb, var(--l, #4fd08a) 55%, #fff) 1.6px, var(--l, #4fd08a) 55%, color-mix(in srgb, var(--l, #4fd08a) 45%, #000));
+    box-shadow: 0 0 0 1.5px var(--fy-brass-lo), 0 0 0 2.5px #070504, 0 0 8px var(--l, #4fd08a);
+  }
+  .st-led.off { background: radial-gradient(circle at 35% 30%, #3e3029, #140d0a 70%); box-shadow: 0 0 0 1.5px #3a2412, 0 0 0 2.5px #070504; }
+
+  /* ---------- raised buttons: dark leather keys ---------- */
+  .st-btn {
+    border-radius: 5px; border: 0;
+    background: linear-gradient(180deg, #2c1e16, #20150f 60%, #1b120d); box-shadow: var(--fy-raised);
+    color: var(--color-ink-2); font: 500 15px/1 "Alegreya Sans", sans-serif; transition: color .12s, filter .12s;
+  }
+  .st-btn:hover:not(:disabled) { color: var(--color-ink); filter: brightness(1.15); }
+  .st-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), 0 0 0 1px #070504; }
+  .st-btn[aria-pressed="true"], .st-btn[aria-selected="true"], .st-btn.on { color: var(--fy-gold-hi); text-shadow: 0 0 8px rgba(216, 178, 94, .35); box-shadow: var(--fy-chosen); }
+  .st-btn .st-dot { background: radial-gradient(circle at 35% 30%, #3e3029, #140d0a 70%); box-shadow: 0 0 0 1px #3a2412; }
+  .st-btn[aria-pressed="true"] .st-dot, .st-btn[aria-selected="true"] .st-dot, .st-btn.on .st-dot {
+    background: radial-gradient(circle at 35% 30%, #fff 0 .6px, var(--d, var(--fy-gold-hi)) 60%, color-mix(in srgb, var(--d, var(--fy-gold)) 50%, #000));
+    box-shadow: 0 0 0 1px var(--fy-brass-lo), 0 0 6px var(--d, rgba(216, 178, 94, .9));
+  }
+  .st-mode { font: 500 15px/1 "Alegreya Sans", sans-serif; }
+  .st-sel .st-btn { font: 500 14px/1 "Alegreya Sans", sans-serif; }
+  .st-sel .st-btn i { background: #140d0a; box-shadow: inset 0 1px 1px #000; }
+  .st-sel .st-btn[aria-pressed="true"] i { background: var(--fy-gold-hi); box-shadow: 0 0 6px rgba(216, 178, 94, .8); }
+  .st-select {
+    border-radius: 5px;
+    background: #0b0806 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%23d8b25e' stroke-width='2.5'/%3E%3C/svg%3E") no-repeat right 10px center / 12px;
+    box-shadow: var(--fy-well);
+    color: var(--color-ink); font: 500 15.5px/1 "Alegreya Sans", sans-serif;
+  }
+  .st-select option { background: #1a120e; color: var(--color-ink); }
+
+  /* ---------- header ---------- */
+  .st-wordmark {
+    font: 400 30px/1 "Forum", serif; letter-spacing: .06em; padding-bottom: 2px;
+    background: linear-gradient(180deg, #f6e2b0 15%, #d8b25e 55%, #8a6a30 92%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 1px 0 #000);
+  }
+  .st-link { font: 400 14.5px/1.25 "Alegreya Sans", sans-serif; color: var(--color-ink-2); }
+  .st-link b { color: var(--color-ink); font-weight: 600; }
+  .st-link .d { font: 400 13px/1.25 "Alegreya Sans", sans-serif; color: var(--color-ink-3); }
+  .st-link.warn .t { color: #f0d08a; } .st-link.err .t { color: #ffb2a8; }
+  .st-vsep { width: 1px; margin: 14px 2px; background: linear-gradient(transparent, rgba(232, 214, 184, .18), transparent); }
+  .st-help { font: 700 17px/1 "Alegreya Sans", sans-serif; }
+  .st-soft small, .st-panic small { font: 400 12.5px/1 "Alegreya Sans", sans-serif; }
+  .st-soft small { color: var(--color-ink-3); }
+  .st-guard { padding: 5px; border-radius: 7px; background: #0b0806; box-shadow: var(--fy-well); }
+  .st-panic {
+    border-radius: 5px; border: 1px solid #000; color: #ffe0d8; font: 700 15px/1.1 "Alegreya Sans", sans-serif;
+    background: linear-gradient(180deg, #6e1922, #4c0e16 55%, #3c0a11);
+    box-shadow: inset 0 0 0 1px rgba(216, 178, 94, .3), inset 0 1px 0 rgba(255, 210, 190, .18), 0 3px 6px rgba(0, 0, 0, .7);
+  }
+  .st-panic small { color: #f0aaa4; }
+  /* The panic key's lamp is a big cut ruby in a brass collet. */
+  .st-panic .st-led {
+    --r: color-mix(in srgb, var(--l) 55%, #b0102a); width: 20px; height: 20px;
+    background:
+      radial-gradient(circle at 34% 28%, #fff 0 1px, rgba(255, 255, 255, 0) 2.8px),
+      radial-gradient(circle, color-mix(in srgb, var(--r) 70%, #fff) 0 3.6px, color-mix(in srgb, var(--r) 85%, #fff) 4.2px, transparent 4.5px),
+      conic-gradient(from -22.5deg,
+        color-mix(in srgb, var(--r) 72%, #fff) 0 45deg, var(--r) 45deg 90deg, color-mix(in srgb, var(--r) 62%, #000) 90deg 135deg,
+        color-mix(in srgb, var(--r) 46%, #000) 135deg 180deg, color-mix(in srgb, var(--r) 62%, #000) 180deg 225deg, var(--r) 225deg 270deg,
+        color-mix(in srgb, var(--r) 72%, #fff) 270deg 315deg, color-mix(in srgb, var(--r) 55%, #fff) 315deg 360deg);
+    box-shadow: 0 0 0 1.5px #d9b46a, 0 0 0 2.6px #2a1808, 0 0 12px color-mix(in srgb, var(--r) 80%, transparent);
+  }
+  .st-panic:hover { filter: brightness(1.12); }
+  .st-panic:active { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7); }
+  .st-badge { background: var(--color-warn); box-shadow: 0 0 0 1px #070504, 0 0 6px var(--color-warn); }
+  .st-newer { color: #bfe9cc; }
+  @media (max-width: 1023px) { .st-wordmark { font-size: 24px; } }
+
+  /* ---------- deck ---------- */
+  .st-deck { transition: box-shadow .15s; }
+  .st-deck.is-drop { box-shadow: var(--fy-edge), inset 0 0 0 2px var(--color-ok), inset 0 0 24px color-mix(in srgb, var(--color-ok) 25%, transparent); }
+  .st-jogbody { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .7)); }
+  /* The magic circle turns slowly, smoothly, on its own layer. */
+  .st-spin { will-change: transform; animation: st-spin 60s linear infinite; animation-play-state: paused; }
+  .st-spin.on { animation-play-state: running; }
+  @media (prefers-reduced-motion: reduce) { .st-spin { animation: none; } }
+
+  /* Screens are dark glass in a thin brass bezel. */
+  .st-display {
+    border-radius: 6px;
+    background: radial-gradient(120% 90% at 12% 0%, color-mix(in srgb, var(--c) 8%, transparent), transparent 60%), linear-gradient(180deg, #100c0e, #070507);
+    box-shadow: 0 0 0 1px #000, 0 0 0 2px #7a5c2a, 0 0 0 3px #0c0705, inset 0 0 18px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+  .st-display::after { content: ""; position: absolute; inset: 0; border-radius: 6px; pointer-events: none; background: linear-gradient(112deg, rgba(255, 255, 255, .035) 0 22%, transparent 22.4%); }
+  .st-dcover { border-radius: 4px; box-shadow: 0 0 0 1px var(--fy-brass-lo), 0 0 10px rgba(0, 0, 0, .6); }
+  .st-dtitle { font: 700 17.5px/1.2 "Alegreya Sans", sans-serif; color: var(--color-ink); }
+  .is-idle .st-dtitle { color: #8f8272; }
+  .st-dsub { font: 400 14px/1.2 "Alegreya Sans", sans-serif; color: #a99b88; }
+  .st-state { font: 500 12.5px/1 "Alegreya Sans", sans-serif; border-radius: 3px; color: color-mix(in srgb, var(--c) 60%, #7a6e62); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, #2e221b); }
+  .st-state.on { color: #120a06; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 45%, transparent); }
+  .st-cap { font: 400 12.5px/1 "Alegreya Sans", sans-serif; color: color-mix(in srgb, var(--c) 40%, #8f8272); }
+  /* The clock: lining figures, all the same width, so the time does not shift as it counts. */
+  .st-seg { font: 500 28px/1 "Alegreya Sans", sans-serif; font-variant-numeric: lining-nums tabular-nums; color: var(--c); text-shadow: 0 0 10px color-mix(in srgb, var(--c) 50%, transparent); }
+  .st-seg::before { content: none; }
+  .is-idle .st-seg, .is-cued .st-seg { color: color-mix(in srgb, var(--c) 50%, #54483e); text-shadow: none; }
+  .st-dwave { border-top: 1px solid rgba(232, 214, 184, .08); }
+  .st-dempty { font: 400 14px/1.3 "Alegreya Sans", sans-serif; color: #8a7d6e; }
+  .st-wedit, .st-loopchip { border-radius: 4px; background: rgba(10, 7, 6, .88); box-shadow: inset 0 0 0 1px rgba(232, 214, 184, .14); color: #b5a794; }
+  .st-wedit:hover, .st-loopchip:hover { color: var(--fy-gold-hi); }
+  .st-loopchip { font: 500 13px/1 "Alegreya Sans", sans-serif; color: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, #241914); }
+  .st-loopchip span { color: #b5a794; }
+
+  .st-round { color: var(--color-ink-2); background: radial-gradient(circle at 50% 30%, #33241b, #170f0b 70%); border: 0; box-shadow: var(--fy-raised); }
+  .st-round::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #23170f, 0 0 0 1px rgba(255, 235, 210, .03); pointer-events: none; }
+  .st-round:hover:not(:disabled) { color: var(--fy-gold-hi); }
+  .st-round:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7); }
+  .st-round.play.on { color: #eafff1; }
+  .st-round.play.on::before { box-shadow: inset 0 0 0 2px var(--color-ok), 0 0 12px color-mix(in srgb, var(--color-ok) 60%, transparent); }
+  .st-round.cue::before { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, #23170f); }
+  .st-round .t { font: 700 11.5px/1 "Alegreya Sans", sans-serif; letter-spacing: .06em; }
+  .st-btn.sq[aria-pressed="true"] { color: var(--c); }
+  .st-hc { font: 700 15px/1 "Alegreya Sans", sans-serif; }
+  .st-hc::after { background: #140d0a; box-shadow: inset 0 1px 1px #000; }
+  .st-hc.set { color: var(--color-ink); }
+  .st-hc.set::after { background: var(--cc); box-shadow: 0 0 6px var(--cc); }
+
+  /* faders, meters, knobs */
+  /* The level meter is a graduated tube of potion on a brass plate (controls.tsx). The brass and glass around it are
+     painted once; the potion and its amber and crimson layers are moved and faded by animations the GPU plays (see Vial in
+     controls.tsx), so the main thread does not touch them between plans. Motes hang in the potion and rise and
+     fall with it, so it looks alive without any animation of its own. */
+  .st-glass { --z: #9a6ff5; position: relative; display: block; width: 22px; height: 184px; padding: 0; margin-top: 2px; }
+  .st-glass svg { position: absolute; inset: 0; display: block; pointer-events: none; }
+  .st-glass .front { z-index: 2; }
+  .st-glass .tube {
+    position: absolute; z-index: 1; left: 6px; top: 14px; width: 10px; height: 156px; overflow: hidden; border-radius: 0 0 5px 5px;
+    background: linear-gradient(90deg, rgba(255, 240, 215, .08), rgba(255, 240, 215, .02) 45%, rgba(0, 0, 0, .35)), #0d080b;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+  }
+  .st-glass.on .tube { box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 10px -1px rgba(170, 120, 255, .55); }
+  .st-glass .liq { position: absolute; inset: 0; will-change: transform; opacity: .72; }
+  .st-glass .liq > i { --z: #f7962a; position: absolute; inset: 0; opacity: 0; will-change: opacity; }
+  .st-glass .liq > i.r { --z: #e8344e; }
+  .st-glass .liq, .st-glass .liq > i {
+    background:
+      radial-gradient(circle at 3px 6px, rgba(255, 255, 255, .55) .45px, transparent 1px) 0 0 / 10px 23px,
+      radial-gradient(circle at 7px 15px, rgba(255, 255, 255, .35) .4px, transparent .9px) 0 0 / 10px 31px,
+      linear-gradient(90deg, rgba(0, 0, 0, .35), transparent 35%, rgba(255, 255, 255, .16) 55%, rgba(0, 0, 0, .38)),
+      linear-gradient(180deg, color-mix(in srgb, var(--z) 55%, #fff) 0 1.5px, var(--z) 1.5px, color-mix(in srgb, var(--z) 55%, #000) 100%);
+  }
+  .st-glass.on .liq { opacity: 1; }
+
+  .st-knob .st-silk { font-size: 12px; margin-top: -1px; }
+  .st-knob.active .st-silk { color: var(--color-ink); }
+
+  /* ambience and sounds */
+  .st-layer + .st-layer { border-top: 1px solid rgba(232, 214, 184, .07); }
+  .st-layer .nm { font: 500 15.5px/1.25 "Alegreya Sans", sans-serif; color: var(--color-ink); }
+  .st-layer .nm small { font: 400 13.5px/1 "Alegreya Sans", sans-serif; color: #a59784; }
+  .st-db { font: 500 13.5px/1 "Alegreya Sans", sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #b5a794; }
+  .st-x { border-radius: 4px; color: #a59784; }
+  .st-x span { border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(232, 214, 184, .12); }
+  .st-x:hover { color: var(--color-ink); } .st-x:hover span { box-shadow: inset 0 0 0 1px rgba(232, 214, 184, .3); }
+  .st-lvl b { background: color-mix(in srgb, var(--k) 8%, #170f0c); }
+  .st-lvl b.l { background: var(--k); box-shadow: 0 0 4px color-mix(in srgb, var(--k) 60%, transparent); }
+  .st-prog { background: #170f0c; }
+  .st-prog i { background: var(--k); box-shadow: 0 0 4px var(--k); }
+  .st-lempty { font: 400 14.5px/1.4 "Alegreya Sans", sans-serif; color: #a59784; }
+
+  /* playlist feeding the decks */
+  .st-queue .t { font: 400 15px/1.25 "Alegreya Sans", sans-serif; color: var(--color-ink); }
+  .st-queue .d { font: 400 13.5px/1.25 "Alegreya Sans", sans-serif; color: #a59784; }
+
+  /* mixer */
+  .st-xfader .lt { font: 400 21px/1 "Forum", serif; opacity: .6; }
+  .st-xfader .lt.a { color: var(--color-deck-a); }
+  .st-xfader .lt.b { color: var(--color-deck-b); }
+  .st-xfader .lt.live { opacity: 1; text-shadow: 0 0 8px currentColor; }
+  .st-xfader .tick { top: 8px; width: 1px; height: 4px; background: #4a3c31; }
+  .st-xfader .tick.m { top: 5px; height: 7px; }
+  .st-xfader .tick.c { top: 1px; height: 12px; width: 1.6px; background: var(--fy-gold); }
+  .st-xfader .slot { top: 25px; height: 8px; border-radius: 4px; background: #060404; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 235, 210, .05); }
+  .st-xfader .slot::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1.6px; background: var(--fy-gold); opacity: .45; }
+  .st-xfader .fill { top: 27.5px; height: 3px; border-radius: 2px; }
+  .st-xfader .cap {
+    top: 14px; width: 34px; height: 30px; margin-left: -17px; border-radius: 4px; border: 1px solid #1a0e05;
+    box-shadow: inset 0 1px 0 rgba(255, 230, 190, .45), 0 3px 3px rgba(0, 0, 0, .8);
+    background-image: linear-gradient(90deg, transparent 15px, #2b1d0c 15px, #2b1d0c 17px, transparent 17px), repeating-linear-gradient(90deg, transparent 0 4px, rgba(0, 0, 0, .2) 4px 5.4px, rgba(255, 240, 200, .12) 5.4px 6.2px), linear-gradient(180deg, #ecd08e, #ad8540 55%, #5a4019);
+  }
+  .st-stinger { font-size: 15px; }
+  .st-takewell { padding: 6px; border-radius: 9px; background: #0b0806; box-shadow: var(--fy-well); }
+  /* The transition key: a leather plaque with a gold thread, lit in the colour of the deck it goes to. */
+  .st-take {
+    --t: #6e6052; border-radius: 7px; padding: 0;
+    background: #120b08;
+    box-shadow: 0 0 0 1px #000, 0 4px 6px rgba(0, 0, 0, .7), 0 0 18px color-mix(in srgb, var(--t) 20%, transparent);
+  }
+  .st-take .face {
+    border-radius: 7px;
+    background: radial-gradient(70% 140% at 50% 50%, color-mix(in srgb, var(--t) 40%, #1a0f0a) 0%, color-mix(in srgb, var(--t) 16%, #120a07) 100%);
+    box-shadow: inset 0 0 0 1px rgba(216, 178, 94, .45), inset 0 0 18px color-mix(in srgb, var(--t) 30%, transparent), inset 0 1px 0 rgba(255, 235, 210, .12);
+    color: #fff4dc; font: 400 21px/1 "Forum", serif; letter-spacing: .05em; text-shadow: 0 0 10px color-mix(in srgb, var(--t) 70%, transparent);
+  }
+  .st-take .face::before { content: ""; position: absolute; inset: 0; background: var(--fy-grain); opacity: .6; }
+  .st-take .face::after { content: ""; position: absolute; inset: 5px; border-radius: 4px; border: 1px dashed rgba(232, 214, 184, .16); pointer-events: none; }
+  .st-take small { font: 400 15px/1 "Alegreya Sans", sans-serif; color: color-mix(in srgb, var(--t) 30%, #fff); text-shadow: none; }
+  .st-take .prog { background: rgba(255, 240, 200, .14); }
+  .st-take:hover:not(:disabled) { filter: brightness(1.1); }
+  .st-take:active:not(:disabled) { transform: translateY(1px); }
+  .st-take:disabled:not(.busy) { filter: saturate(.25) brightness(.75); }
+  .st-take:disabled:not(.busy) .face { font: 500 15px/1 "Alegreya Sans", sans-serif; color: #cdc1ae; text-shadow: none; }
+
+  /* ---------- pads: dark leather cards with a stitched edge; a lit pad's stitch takes its colour ---------- */
+  /* The well under the pads has a great magic circle drawn in it, seen between the pads and through empty slots. */
+  .st-padzone { padding: 10px; border-radius: 7px; background: var(--fy-circle) no-repeat center / contain, #0b0806; box-shadow: var(--fy-well); }
+  .st-cell { border-radius: 8px; padding: 3px; min-width: 0; container-type: inline-size; }
+  .st-cell.drop { box-shadow: inset 0 0 0 2px var(--color-ok); }
+  .st-pad {
+    --k: #8a7d6e; position: relative; height: 100%; min-height: 92px; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+    cursor: pointer; user-select: none; outline: none; text-align: left; width: 100%;
+    background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--k) 12%, transparent), transparent 70%), var(--fy-leather), linear-gradient(180deg, #24180f, #190f0b);
+    box-shadow: inset 0 1px 0 rgba(255, 235, 210, .07), 0 0 0 1px #070504, 0 2px 0 #050302, 0 4px 8px rgba(0, 0, 0, .55);
+    transition: transform .06s, box-shadow .2s;
+  }
+  .st-pad::before { content: ""; position: absolute; inset: 4px; border-radius: 4px; border: 1px dashed var(--fy-thread); pointer-events: none; transition: border-color .2s, box-shadow .2s; }
+  .st-pad > * { position: relative; z-index: 1; }
+  .st-pad .t { font: 500 12.5px/1.2 "Alegreya Sans", sans-serif; letter-spacing: .02em; color: color-mix(in srgb, var(--k) 55%, #d6cab8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A narrow pad (a big grid, a phone) sets its name a little smaller, so a long word still fits on its line. */
+  .st-pad .n { font: 700 clamp(13px, 16cqi, 16px)/1.15 "Alegreya Sans", sans-serif; color: var(--color-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+  .st-pad .s { margin-top: auto; font: 400 13.5px/1.2 "Alegreya Sans", sans-serif; color: #a59784; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-pad:focus-visible { box-shadow: 0 0 0 2px var(--color-ok), 0 3px 4px rgba(0, 0, 0, .8); }
+  .st-pad.on {
+    background: radial-gradient(130% 100% at 50% 0%, color-mix(in srgb, var(--k) 32%, transparent), color-mix(in srgb, var(--k) 6%, transparent) 75%), var(--fy-leather), linear-gradient(180deg, #2a1c13, #1b110c);
+    box-shadow: inset 0 1px 0 rgba(255, 235, 210, .1), 0 0 0 1px color-mix(in srgb, var(--k) 45%, #070504), 0 2px 0 #050302, 0 4px 8px rgba(0, 0, 0, .55), 0 0 16px color-mix(in srgb, var(--k) 30%, transparent);
+  }
+  .st-pad.on::before { border-color: color-mix(in srgb, var(--k) 70%, transparent); box-shadow: inset 0 0 14px color-mix(in srgb, var(--k) 22%, transparent); }
+  .st-pad.on .t { color: #fff4dc; }
+  .st-pad.on .s { color: color-mix(in srgb, var(--k) 25%, #fff); }
+  .st-pad.cued::before { border-color: color-mix(in srgb, var(--k) 55%, transparent); }
+  .st-pad.missing { opacity: .45; }
+  .st-pad:active { transform: translateY(1px); }
+  .st-pad .vol { position: absolute; left: 10px; right: 10px; bottom: 8px; height: 4px; display: flex; gap: 2px; }
+  .st-pad .vol b { flex: 1; border-radius: 1px; background: rgba(0, 0, 0, .5); }
+  .st-pad .vol b.l { background: #f3e6c8; box-shadow: 0 0 4px rgba(243, 230, 200, .7); }
+  .st-pad.withvol .s { margin-bottom: 8px; }
+  .st-pad .nx { position: absolute; right: 7px; top: 7px; width: 24px; height: 24px; border-radius: 4px; display: grid; place-items: center; background: rgba(0, 0, 0, .4); color: var(--color-ink-2); z-index: 2; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(232, 214, 184, .14); }
+  .st-pad .nx:hover { color: var(--fy-gold-hi); background: rgba(0, 0, 0, .6); }
+  .st-pad .nx svg { width: 12px; height: 12px; }
+  /* An empty slot: thin leather over the circle, sealed with a rune. */
+  .st-pad.blank { cursor: default; background: rgba(24, 15, 11, .5); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .45), 0 0 0 1px rgba(7, 5, 4, .7); }
+  .st-pad.blank::before { border-color: rgba(232, 214, 184, .05); }
+  .st-pad.blank::after { content: ""; position: absolute; inset: 0; background: var(--fy-seal-0) no-repeat center / 44px; pointer-events: none; }
+  .st-cell:nth-child(6n+2) .st-pad.blank::after { background-image: var(--fy-seal-1); }
+  .st-cell:nth-child(6n+3) .st-pad.blank::after { background-image: var(--fy-seal-2); }
+  .st-cell:nth-child(6n+4) .st-pad.blank::after { background-image: var(--fy-seal-3); }
+  .st-cell:nth-child(6n+5) .st-pad.blank::after { background-image: var(--fy-seal-4); }
+  .st-cell:nth-child(6n) .st-pad.blank::after { background-image: var(--fy-seal-5); }
+  .st-pad.blank:active { transform: none; }
+  .st-pad.add { display: grid; place-items: center; font: 400 24px/1 "Alegreya Sans", sans-serif; color: #8a7d6e; }
+  .st-pad.add:hover { color: var(--fy-gold-hi); }
+
+  /* phones: the screen switcher at the bottom, a strip of tabs in bronze leather; the chosen one has a gold bar */
+  .st-nav { background-color: #8a572c; background-image: var(--fy-tan); box-shadow: inset 0 1px 0 rgba(255, 222, 176, .24), 0 -1px 0 #000, 0 -3px 8px rgba(0, 0, 0, .5); }
+  .st-nav button { font: 500 13px/1 "Alegreya Sans", sans-serif; color: var(--fy-on-tan-2); text-shadow: 0 1px 0 rgba(30, 14, 4, .6); }
+  .st-nav button[aria-pressed="true"] {
+    color: #fff8e8; font-weight: 700; text-shadow: 0 1px 0 rgba(30, 14, 4, .6), 0 0 10px rgba(255, 214, 140, .5);
+    background: linear-gradient(var(--fy-gold-hi), var(--fy-gold)) top center / 44% 3px no-repeat;
+  }
+}
+
+/* ---------- the tops of the windows: bronze leather ---------- */
+[data-theme="fantasy"] {
+  /* The header, the left column's tabs and the rooms' heading are panels of their own; the tabs over the pads and the
+     head of the layers are the top band of their panel. */
+  .st-header, .st-side, .st-rsect { background-color: #8a572c; background-image: var(--fy-tan); box-shadow: var(--fy-tan-edge); }
+  .st-header::after, .st-side::after, .st-rsect::after { border-color: var(--fy-tan-thread); }
+  .st-module > .st-modes.st-desk {
+    position: relative; padding: 11px 20px; margin-bottom: 4px; border-radius: 6px 6px 0 0;
+    background-color: #8a572c; background-image: var(--fy-tan);
+    box-shadow: inset 0 1px 0 rgba(255, 222, 176, .24), inset 1px 0 0 rgba(0, 0, 0, .5), inset -1px 0 0 rgba(0, 0, 0, .5), 0 1px 0 #000, 0 3px 6px rgba(0, 0, 0, .45);
+  }
+  .st-layers > .st-lhead {
+    margin: -10px -16px 10px; padding: 10px 26px 9px; border-radius: 6px 6px 0 0;
+    background-color: #8a572c; background-image: var(--fy-tan);
+    box-shadow: inset 0 1px 0 rgba(255, 222, 176, .24), 0 1px 0 #000, 0 3px 6px rgba(0, 0, 0, .4);
+  }
+  /* A line of runes tooled into the bronze, where a strip has room for it. */
+  .st-side, .st-module > .st-modes.st-desk {
+    background-image: var(--fy-inscription-a), var(--fy-tan);
+    background-repeat: no-repeat, repeat, repeat; background-position: right 26px center, 0 0, 0 0; background-size: auto 13px, auto, auto;
+  }
+  .st-layers > .st-lhead, .st-rsect {
+    background-image: var(--fy-inscription-b), var(--fy-tan);
+    background-repeat: no-repeat, repeat, repeat; background-position: center, 0 0, 0 0; background-size: auto 12px, auto, auto;
+  }
+  /* Letters on bronze: cream, with a dark edge under them. */
+  :is(.st-header, .st-side, .st-rsect, .st-lhead, .st-rtable) :is(.st-silk, .st-bracket span) { color: var(--fy-on-tan-2); text-shadow: 0 1px 0 rgba(30, 14, 4, .65); }
+  :is(.st-header, .st-rtable) .st-bracket::before, :is(.st-header, .st-rtable) .st-bracket::after { background: linear-gradient(90deg, transparent, rgba(255, 230, 190, .45)); }
+  .st-header .st-knob.active .st-silk { color: #fff8e8; }
+  .st-header .st-vsep { background: linear-gradient(transparent, rgba(30, 14, 4, .7), transparent); box-shadow: 1px 0 0 rgba(255, 225, 180, .12); }
+  .st-header .st-soft small { color: #b8aa95; }
+  .st-wordmark { background-image: linear-gradient(180deg, #fff3cf 12%, #e6c070 55%, #a37a30 92%); filter: drop-shadow(0 1px 0 #2a1406) drop-shadow(0 0 4px rgba(30, 12, 4, .55)); }
+}
+
+/* ---------- rooms ---------- */
+[data-theme="fantasy"] {
+  .st-side .st-btn small { background: #0b0806; color: var(--color-ink); box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 235, 210, .05); font-family: "Alegreya Sans", sans-serif; }
+  /*
+   * The table stands apart from the rooms: a lighter leather sewn with gold thread in a gold hairline, with a soft
+   * light round it, candle-gold while the decks are silent and the live deck's colour while one plays. The margin
+   * leaves the light room in the column.
+   */
+  .st-scroll > .st-rtable { margin: 6px 8px 10px; }
+  .st-rtable {
+    background-color: #8a572c;
+    background-image: var(--fy-grain), var(--fy-mottle), radial-gradient(100% 70% at 50% 0%, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%), linear-gradient(180deg, #a56d3a 0%, #8a572c 48%, #6c4322 100%);
+    box-shadow: inset 0 0 0 1px rgba(216, 178, 94, .55), inset 0 1px 0 1px rgba(255, 235, 210, .06), 0 0 0 1px #000, 0 3px 10px rgba(0, 0, 0, .6), 0 0 16px -2px color-mix(in srgb, var(--c) 32%, transparent);
+    transition: box-shadow .5s;
+  }
+  .st-rtable::after { border-color: rgba(255, 226, 170, .42); }
+  /* A gem set in the table's top edge, candle-gold while the decks are silent, the live deck's colour while one plays. */
+  .st-rtable::before {
+    content: ""; position: absolute; z-index: 2; left: 50%; top: -6px; width: 20px; height: 12px; margin-left: -10px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(60% 70% at 38% 30%, #fff 0 8%, color-mix(in srgb, var(--c) 45%, #fff) 22%, var(--c) 55%, color-mix(in srgb, var(--c) 40%, #000) 100%);
+    box-shadow: 0 0 0 1.5px var(--fy-brass), 0 0 0 2.5px #1a0e05, 0 2px 3px rgba(0, 0, 0, .6), 0 0 12px color-mix(in srgb, var(--c) 60%, transparent);
+  }
+  .st-rtable.is-playing {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, #d8b25e), inset 0 1px 0 1px rgba(255, 235, 210, .06), 0 0 0 1px #000, 0 3px 10px rgba(0, 0, 0, .6), 0 0 22px -2px color-mix(in srgb, var(--c) 50%, transparent);
+  }
+  .st-rtable.is-drop { box-shadow: inset 0 0 0 2px var(--color-ok), 0 0 0 1px #000, 0 0 20px -2px color-mix(in srgb, var(--color-ok) 60%, transparent); }
+  @media (prefers-reduced-motion: reduce) { .st-rtable { transition: none; } }
+  .st-rtable .st-rname h3 { font: 400 22px/1.1 "Forum", serif; letter-spacing: .05em; color: var(--fy-gold-hi); text-shadow: 0 0 12px color-mix(in srgb, var(--c) 40%, transparent); }
+  .st-rsect { padding-top: 12px; }
+  .st-rsect .st-silk { font: 400 18px/1 "Forum", serif; letter-spacing: .04em; color: var(--fy-on-tan); }
+  .st-rsect .st-rcount { font: 500 13px/1 "Alegreya Sans", sans-serif; letter-spacing: 0; color: var(--fy-on-tan-2); }
+  .st-rcount { color: #a59784; }
+  /* A room keeps its colour as a faint light along its edge. */
+  .st-rdeck { box-shadow: var(--fy-edge), inset 0 0 34px -14px color-mix(in srgb, var(--c) 45%, transparent); }
+  .st-rdeck .st-rname h3 { font: 400 18px/1.15 "Forum", serif; letter-spacing: .04em; color: var(--c); text-shadow: 0 0 8px color-mix(in srgb, var(--c) 35%, transparent); }
+  .st-rinput { border-radius: 4px; background: #0b0806; color: var(--color-ink); box-shadow: var(--fy-well); font: 500 15px/1 "Alegreya Sans", sans-serif; }
+  .st-rinput:focus { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .9), inset 0 0 0 1px #000, 0 0 0 1px var(--fy-gold); }
+  .st-rpick svg { color: var(--c, var(--color-ok)); }
+  .st-rlisten[aria-pressed="true"] { color: var(--c, var(--color-ok)); }
+  .st-rlisten[aria-pressed="true"] svg { filter: drop-shadow(0 0 4px currentColor); }
+  .st-rmode .st-btn[aria-pressed="true"] i { background: var(--c); box-shadow: 0 0 6px var(--c); }
+  .st-rempty, .st-rhint { font-family: "Alegreya Sans", sans-serif; color: #a59784; }
+  .st-token .nm { font: 500 13.5px/1.2 "Alegreya Sans", sans-serif; color: var(--color-ink-2); }
+  .st-token .face { box-shadow: 0 0 0 2px var(--t), 0 0 0 3px #070504, 0 2px 6px rgba(0, 0, 0, .8); }
+  .st-token .hear { border: 2px solid #0b0806; }
+  .st-token.ok .hear { box-shadow: 0 0 5px var(--color-ok); }
+  .st-rwarn { color: #f0d08a; }
+}

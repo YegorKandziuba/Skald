@@ -79,4 +79,13 @@ export const EN_MESSAGES: Record<string, string> = {
   "Нужно название папки": "The folder needs a name",
   "Глубже трёх уровней папки не вкладываются": "Folders go no deeper than three levels",
   "Папку нельзя положить в неё саму или в её же вложенную папку": "A folder cannot go into itself or into a folder inside it",
+  "Комната не найдена": "Room not found",
+  "Музыку нельзя шепнуть: отправьте её в комнату": "Music can’t be whispered: send it to a room",
+  "Сцену эмбиента можно включить за столом или в комнате, но не шёпотом": "An ambience scene plays at the table or in a room, not as a whisper",
+  "Комнат уже {0}: сначала уберите одну": "There are {0} rooms already: remove one first",
+  "В комнате не играет плейлист": "No playlist is playing in this room",
+  "Дальше треков нет": "There are no more tracks",
+  "Плейлист можно включить за столом или в комнате, но не шёпотом": "A playlist plays at the table or in a room, not as a whisper",
+  "Модуль Skald в Foundry устарел: он сыграл бы это всем игрокам. Обновите модуль, чтобы играть в комнатах и шёпотом.": "The Skald module in Foundry is out of date: it would play this to every player. Update the module to play in rooms and in whispers.",
+  "Комнаты пэда «{0}» больше нет: выберите в пэде другое место": "The room of pad «{0}» is gone: choose another place in the pad",
 };

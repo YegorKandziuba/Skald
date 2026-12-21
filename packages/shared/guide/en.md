@@ -23,7 +23,7 @@ How tracks get into Foundry depends on where it runs:
 2. **Foundry on this computer:** the wizard finds its Data folder by itself. If it doesn't, point to it: it is the folder that holds `modules`, `systems` and `worlds`.
 3. **Foundry on a server or The Forge:** enter the address you open Foundry at, for example `https://vtt.example.com`. That is how the app recognizes the Foundry page and lets it connect to the console.
 4. Wait while the tracks are prepared. The progress shows in the console's header. You can use the console right away; tracks that aren't ready simply don't play yet.
-5. Install the **Skald** module in Foundry and enable it in your world (Manage Modules).
+5. Install the **Skald** module in Foundry and enable it in your world (Manage Modules). If Foundry is on this computer, Skald can install the module itself: settings, Updates section, the Install module button.
 6. Open the world as the GM in a browser on this computer. The module connects by itself, and a green badge with the world's name appears in the console's header. If Foundry runs on a server, the module starts uploading tracks to it right away.
 
 ## Library
@@ -116,6 +116,32 @@ To add, change and rearrange pads, press "Edit". You can simply drag a track ont
 
 **A right click** on a pad: start or stop it, edit, listen yourself, rename, copy, move to another page, remove. On an empty cell: add a pad there. On a page tab: name, grid size, new page, delete.
 
+Every pad has a **"Plays"** setting: at the table, in a room, or whispered to one player (see "Rooms and whispers"). Music and playlists aren't whispered: they can only go to a room. To play a pad in a room once without changing it, drag the pad onto the room or onto a player.
+
+## Rooms and whispers
+
+You can send sound to some players instead of everyone. Above the decks on the left there is a **"Decks | Rooms"** switch: on "Rooms" the table and the rooms take the decks' place, while the pads, playlists and library stay on the right to drag from. On a phone the rooms are a screen of their own, "Rooms".
+
+**Players** are shown as tokens: their characters' tokens from Foundry (with no character, the player's avatar or the first letter of their name in their colour). The dot on a token tells whether the player hears sound: green, they do; yellow, the browser waits for a first click in the Foundry window; red, an error; grey, the player is offline. Click a token for a menu: whisper to the player, where they listen, and what is whispered to them now.
+
+**A room** takes players away from the table to their own music and ambience: one hero's vision, say, or a split party. A room is built like a deck: a jog with its number and the music's cover, a display with its name, music, time and playlist, a fader for the music's volume (like a deck's, it keeps the volume from track to track), and below them the players' tokens and the ambience layers.
+
+- Click **"New room"** and drag players' tokens into it. A token can be dragged back to the table or into another room, or the place picked in the token's menu.
+- The **"The table"** switch: "Off", the room's players hear only the room; "On", they hear the table, with the room's sounds added, like a heartbeat or a voice in their head.
+- **What to play in a room.** Drag a track, playlist or pad onto the room, or press **"Play"** and pick from a list: playlists, music, ambience, sounds, pads. This works from a phone too, where nothing can be dragged. Music becomes the room's music and crossfades, ambience becomes its layer (tap it in the list again to turn it off), a sound plays only there.
+- A **playlist** leads the room's music the way the decks lead the table: in manual mode the track repeats until you press "Next track"; in auto mode the tracks follow one another with a crossfade. The decks and the table's playlist are left alone. Change or stop the room's music by hand and the playlist lets go.
+- A **pad** plays in the room once; the pad itself doesn't change.
+- **A right click** does the same from anywhere: a track has "Only for", a playlist "Play in the room «…»", a pad "Play in the room «…»" and "Whisper to …".
+- The room's buttons: "Next track" (while a playlist plays), stop the music, headphones to listen to the room, and "⋯" to rename it (or double-click the name), send everyone back to the table, or remove the room: its sounds fade out and its players go back to the table.
+- When a player moves, what they stop hearing fades out over 2 seconds, and what they hear now comes in at the right place in the track.
+- Rooms and who is in them are kept between sessions. What played in them is not, just like the decks.
+
+**A whisper** is a sound or ambience only one player hears (and you). Drag a track or a pad onto a player's token, pick "Whisper…" in the token's menu, or "Whisper to …" in a track's or pad's menu. The number on a token is how many sounds are whispered to them now. Music and playlists aren't whispered: rooms are for that.
+
+**What you hear.** By default the GM hears the table and every whisper. The headphones button on a room switches you to it; the players aren't affected. The same button on the table takes you back to it.
+
+Rooms and whispers need the Skald module 0.16 or newer in every client of the world. An older module would play such sounds to everyone, so Skald won't start them until the module is updated.
+
 ## The panel in Foundry
 
 The GM has a **Skald** panel in Foundry's Playlists tab:
@@ -158,6 +184,22 @@ Open on your phone the address from the app's settings, section "Console on a ph
 - Browsers don't let sites play sound before the first click. After entering the world, click anywhere in the Foundry window.
 - Volume is set in Foundry's Playlists tab: **Music** is the music from the decks, **Environment** is the ambience, **Interface** is the one-shot sounds.
 - The GM sees on the console whether each player hears the sound. If someone doesn't, the reason is shown there too.
+
+## Updates
+
+Once a day the console asks GitHub whether a new version is out. You can switch this off in the settings. When there is one, a button with its number appears in the console's header.
+
+1. Click that button, or Check for updates in the settings, Updates section. A window opens with the version number and a What's new link.
+2. If Foundry is on this same computer, choose what to update: **The app and the Foundry module** or **Only the app**. The choice is remembered.
+3. Click **Download**. The console works as usual while the file downloads. Skald checks the file against the release's checksum.
+4. Click **Restart and update**. Skald closes for about a minute and opens as the new version. If you chose the module too, Skald puts it into Foundry's folder by itself and reminds you to reload the world (F5).
+
+> Don't update during a game: while Skald restarts, you cannot control the sound. You can download ahead of time and restart later. The Later button closes the window; the download is kept.
+
+- **A copy run from a folder, not installed.** Instead of a quiet update, the regular installer opens. It puts Skald among your programs; the library and settings stay as they are. Later updates install by themselves.
+- **Linux.** An AppImage updates itself. A .deb package is installed by the system, which asks for your password.
+- **The module in Foundry on a server or The Forge** is updated in Foundry itself: the setup screen, Add-on Modules tab, Update button. If the module is older than the app, the console's header reminds you.
+- **Only the module.** Skald's settings, Updates section, show which module the Foundry on this computer has, with an Update module button.
 
 ## If something is wrong
 

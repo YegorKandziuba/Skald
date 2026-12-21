@@ -4,8 +4,10 @@ import './index.css';
 import { App } from './App.tsx';
 import { connect } from './store.ts';
 import { applyTheme } from './theme.ts';
+import { applyRuneArt } from './console/runes.ts';
 
 applyTheme();
+applyRuneArt();
 
 // Before the rename the console kept its preferences under "audio-deck.*": carry them over once.
 try {

@@ -1,11 +1,12 @@
 // The GM's link to the Companion server: receives audio commands, stamps them with Foundry server time,
 // plays them locally and forwards them to every player over the game socket.
-import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus } from '@skald/shared';
+import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus, WorldUser } from '@skald/shared';
 import type { AudioEngine } from './engine.ts';
 import { Uploader } from './uploader.ts';
 import { readPlaylists } from './playlists.ts';
 import { SoundFetcher } from './sounds.ts';
 import { accessProblem, type AccessProblem } from './access.ts';
+import { portrait, portraitNow, portraitSrc } from './portraits.ts';
 import { tr, translate } from './i18n.ts';
 
 /** The deck's web address from its WebSocket address (ws://localhost:30100/ws → http://localhost:30100/). */
@@ -20,6 +21,21 @@ export function httpBase(wsUrl: string): string {
 
 export const MODULE_ID = 'skald';
 export const CHANNEL = `module.${MODULE_ID}`;
+/** What this module can do, for the app: "rooms" — each client plays only the rooms and whispers it hears. */
+const FEATURES = ['rooms'];
+
+/** A Foundry colour (a Color object since v12) as #rrggbb. */
+function cssColor(c: unknown): string | null {
+  const css = (c as { css?: unknown } | null)?.css ?? (c == null ? null : String(c));
+  return typeof css === 'string' && /^#[0-9a-f]{3,8}$/i.test(css) ? css : null;
+}
+
+/** Everyone the world has, online or not: the console's "Players" tab lists them. */
+function worldUsers(): WorldUser[] {
+  return (game.users.contents ?? []).map((u) => ({
+    id: u.id, name: u.name, color: cssColor(u.color), isGM: u.isGM, avatar: portraitNow(portraitSrc(u)) ?? null,
+  }));
+}
 /** Head start given to every client before a sound begins, so everyone starts together. */
 const LEAD_MS = 150;
 
@@ -78,7 +94,7 @@ export class Bridge {
       this.#failed = 0;
       this.problem = null;
       this.#send({ type: 'hello', role: 'foundry', clientName: `Foundry: ${game.user.name}` });
-      this.#send({ type: 'foundry.status', world: game.world.title, user: game.user.name, version: game.version });
+      this.sendStatus(true);
       // A restarted server picks up from here instead of silencing the players.
       this.#send({ type: 'foundry.state', snapshot: this.engine.snapshotNow() });
       this.#sendClients();
@@ -100,6 +116,31 @@ export class Bridge {
       if (!opened && ++this.#failed === 2) void this.#diagnose();
       this.#timer = window.setTimeout(() => this.#open(), Math.min(15000, 1000 * 2 ** this.#retry++));
     };
+  }
+
+  #lastStatus = '';
+
+  /**
+   * The world, this module and the world's users (sent again when a user is added, renamed or recoloured, or a
+   * character gets another token). Users change often (the scene they look at, flags): only a real change is sent,
+   * since the portraits make the message large.
+   */
+  sendStatus(force = false) {
+    const status = (always: boolean) => {
+      const users = worldUsers();
+      const key = JSON.stringify(users);
+      if (!always && key === this.#lastStatus) return;
+      this.#lastStatus = key;
+      this.#send({
+        type: 'foundry.status', world: game.world.title, user: game.user.name, version: game.version,
+        module: (game.modules.get(MODULE_ID) as { version?: string } | undefined)?.version,
+        users, features: FEATURES,
+      });
+    };
+    status(force);
+    // Portraits not drawn yet: once they are, the console gets them too.
+    const waiting = (game.users.contents ?? []).map(portraitSrc).filter((src): src is string => !!src && portraitNow(src) === undefined);
+    if (waiting.length) void Promise.all(waiting.map(portrait)).then(() => status(false));
   }
 
   #clients = new Map<string, PlayerAudioStatus>();

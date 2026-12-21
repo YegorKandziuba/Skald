@@ -29,7 +29,13 @@ interface FoundryAudioContext extends AudioContext {
 
 declare const game: {
   user: { id: string; name: string; isGM: boolean; isSelf?: boolean };
-  users: { activeGM: { id: string; isSelf: boolean } | null };
+  users: {
+    activeGM: { id: string; isSelf: boolean } | null;
+    contents: {
+      id: string; name: string; isGM: boolean; color?: unknown; avatar?: string | null;
+      character?: { id: string; img?: string | null; prototypeToken?: { texture?: { src?: string | null } } } | null;
+    }[];
+  };
   world: { id: string; title: string };
   version: string;
   time: { serverTime: number };

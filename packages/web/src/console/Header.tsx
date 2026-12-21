@@ -1,12 +1,12 @@
 // The top panel: the name, the link to Foundry, the master section (three bus knobs and «Голос мастера»)
 // and the two stops, which silence everything (the decks too), so they live here and not under the layers.
 // On a phone the master section and the stops move to the top of the console screen (MasterPanel).
-import type { BusId } from '@skald/shared';
+import { newerVersion, type BusId } from '@skald/shared';
 import { desktop } from '../desktop.ts';
 import { useLinkState } from '../linkState.ts';
 import { BUS_LABEL } from '../mix.ts';
 import { useStore } from '../store.ts';
-import { usePalette, useStudio } from '../theme.ts';
+import { useFantasy, usePalette, useStudio } from '../theme.ts';
 import { useNewerRelease } from '../updates.ts';
 import { useThrottledSlider } from '../util.ts';
 import { Icon } from '../ui.tsx';
@@ -67,9 +67,11 @@ export function MasterPanel() {
   );
 }
 
-/** The product's name: engraved letters on the Studio panel, the app's mark and name in the classic look. */
+/** The product's name: engraved letters on the Studio panel, brass letters on the Fantasy leather, the app's mark and name in the classic look. */
 function Brand() {
   const studio = useStudio();
+  const fantasy = useFantasy();
+  if (fantasy) return <div className="st-wordmark">Skald</div>;
   if (studio) return <div className="st-wordmark">SKALD</div>;
   return (
     <div className="st-brand">
@@ -86,9 +88,13 @@ export function ConsoleHeader({ onSettings, onHelp }: { onSettings: () => void; 
   const scan = useStore((s) => s.scan);
   const upload = useStore((s) => s.upload);
   const problems = useStore((s) => s.info?.problems.length ?? 0);
-  const newer = useNewerRelease(useStore((s) => s.info?.version));
+  const version = useStore((s) => s.info?.version);
+  const newer = useNewerRelease(version);
+  const moduleVersion = useStore((s) => s.foundry.module);
+  const oldModule = !!(version && moduleVersion && newerVersion(version, moduleVersion));
   const busy = scan && (scan.processing || scan.queued);
   const notes = [
+    oldModule ? tr`модуль в Foundry ${moduleVersion} старше программы, обновите его` : '',
     busy ? tr`Конвертация: в работе ${scan.processing}, в очереди ${scan.queued}` : '',
     upload && (upload.pending > 0 || upload.failed > 0)
       ? tr`В Foundry: ${upload.ready ? tr`загружается ${upload.pending}` : tr`ждут загрузки ${upload.pending}`}${upload.failed ? tr`, не загрузилось ${upload.failed}` : ''}`
@@ -108,8 +114,9 @@ export function ConsoleHeader({ onSettings, onHelp }: { onSettings: () => void; 
         </div>
       </div>
       {newer && (
-        <button type="button" className="st-btn st-newer st-desk" onClick={() => (desktop ? void desktop.openExternal(newer.url) : window.open(newer.url, '_blank', 'noopener'))}
-          title={tr('Открыть страницу новой версии на GitHub')}>
+        <button type="button" className="st-btn st-newer st-desk"
+          onClick={() => (desktop?.update ? useStore.setState({ updateOpen: true }) : desktop ? void desktop.openExternal(newer.url) : window.open(newer.url, '_blank', 'noopener'))}
+          title={desktop?.update ? tr('Вышла новая версия: обновить Skald') : tr('Открыть страницу новой версии на GitHub')}>
           <span className="st-led" style={{ ['--l' as string]: tone.ok }} />{tr('Версия')} {newer.version}
         </button>
       )}

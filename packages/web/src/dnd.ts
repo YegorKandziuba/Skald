@@ -27,7 +27,8 @@ export const PLAYLIST_MIME = 'application/x-skald-playlist';
 export function dragPlaylist(e: DragEvent, id: number, label: string) {
   e.dataTransfer.setData(PLAYLIST_MIME, String(id));
   e.dataTransfer.setData('text/plain', label);
-  e.dataTransfer.effectAllowed = 'move';
+  // Moved into a folder, or played in a room.
+  e.dataTransfer.effectAllowed = 'copyMove';
 }
 
 export const carriesPlaylist = (e: DragEvent) => e.dataTransfer.types.includes(PLAYLIST_MIME);
@@ -55,5 +56,21 @@ export const carriesFolder = (e: DragEvent) => e.dataTransfer.types.includes(PLA
 
 export function droppedFolder(e: DragEvent): number | null {
   const id = Number.parseInt(e.dataTransfer.getData(PLAYLIST_FOLDER_MIME), 10);
+  return Number.isFinite(id) ? id : null;
+}
+
+/** Dragging a pad (outside the editing mode) onto a room or a player: it plays there this once. */
+export const PAD_MIME = 'application/x-skald-pad';
+
+export function dragPad(e: DragEvent, id: number, label: string) {
+  e.dataTransfer.setData(PAD_MIME, String(id));
+  e.dataTransfer.setData('text/plain', label);
+  e.dataTransfer.effectAllowed = 'copy';
+}
+
+export const carriesPad = (e: DragEvent) => e.dataTransfer.types.includes(PAD_MIME);
+
+export function droppedPad(e: DragEvent): number | null {
+  const id = Number.parseInt(e.dataTransfer.getData(PAD_MIME), 10);
   return Number.isFinite(id) ? id : null;
 }

@@ -18,6 +18,14 @@
     "native/**"
   ],
   "npmRebuild": false,
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "YegorKandziuba",
+      "repo": "skald",
+      "releaseType": "release"
+    }
+  ],
   "win": {
     "target": [
       {

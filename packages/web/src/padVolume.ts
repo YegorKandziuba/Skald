@@ -4,6 +4,7 @@ import type { Pad, PlaybackView, PlayingView } from '@skald/shared';
 import { useRef } from 'react';
 import { useStore } from './store.ts';
 import { useThrottledSlider, useWheel } from './util.ts';
+import { samePlace } from './padState.ts';
 
 /** Gain range of a layer (as in the layer list): up to +3.5 dB. */
 export const LAYER_MAX = 1.5;
@@ -11,8 +12,8 @@ export const LAYER_MAX = 1.5;
 /** The looping sound a single-track pad has playing outside the decks, if any. */
 export function padSound(pad: Pad, pb: PlaybackView | null): PlayingView | null {
   if (!pb || (pad.type !== 'ambience_layer' && pad.type !== 'sfx')) return null;
-  const id = pad.config.trackId;
-  return pb.playing.find((p) => !p.deck && p.loop && p.trackId === id) ?? null;
+  const { trackId, where } = pad.config;
+  return pb.playing.find((p) => !p.deck && p.loop && p.trackId === trackId && samePlace(p, where)) ?? null;
 }
 
 export function usePadVolume(sound: PlayingView | null, enabled: boolean) {

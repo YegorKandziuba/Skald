@@ -5,25 +5,27 @@ import { create } from 'zustand';
 import dsegUrl from 'dseg/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2?url';
 import { tr } from './i18n.ts';
 
-export type ThemeId = 'classic' | 'studio';
+export type ThemeId = 'classic' | 'studio' | 'fantasy';
 
 export const THEMES: { id: ThemeId; label: string; hint: string }[] = [
   { id: 'classic', label: tr('Классика'), hint: tr('Спокойный тёмный пульт') },
   { id: 'studio', label: tr('Студия'), hint: tr('Аппаратный пульт: деки с джогами, ручки, фейдеры, силиконовые пэды') },
+  { id: 'fantasy', label: tr('Фэнтези'), hint: tr('Пульт из тёмной и бронзовой кожи с латунью: деки-астролябии, лампы-самоцветы') },
 ];
 
 const KEY = 'skald.theme';
 /** Browser bar colour on phones, per theme. */
-const BAR: Record<ThemeId, string> = { classic: '#0f141a', studio: '#131518' };
+const BAR: Record<ThemeId, string> = { classic: '#0f141a', studio: '#131518', fantasy: '#140e0b' };
+const isTheme = (v: string | null): v is ThemeId => v === 'classic' || v === 'studio' || v === 'fantasy';
 
 function stored(): ThemeId {
   // "?theme=studio" in the address picks a theme and remembers it (screenshots for the README, a link for a phone).
   const asked = new URLSearchParams(location.search).get('theme');
-  if (asked === 'studio' || asked === 'classic') {
+  if (isTheme(asked)) {
     try { localStorage.setItem(KEY, asked); } catch { /* private mode */ }
     return asked;
   }
-  try { return localStorage.getItem(KEY) === 'studio' ? 'studio' : 'classic'; } catch { return 'classic'; }
+  try { const v = localStorage.getItem(KEY); return isTheme(v) ? v : 'classic'; } catch { return 'classic'; }
 }
 
 /** Put the theme on the page: the colour tokens and fonts switch by the data-theme attribute. */
@@ -63,10 +65,22 @@ export const PALETTE: Record<ThemeId, Palette> = {
     bus: { music: '#e5484d', environment: '#2fbf75', interface: '#f0b93a' },
     tone: { ok: '#3ee07c', warn: '#f5c84c', err: '#ff4a3d' },
   },
+  // Gem colours on dark leather: sapphire and flame for the decks, ruby, emerald and topaz for the buses.
+  fantasy: {
+    deck: { A: '#5cc2f2', B: '#f59a3c' },
+    deckRest: { A: '#34505f', B: '#5f4630' },
+    bus: { music: '#e0505e', environment: '#43c98a', interface: '#e3b04b' },
+    tone: { ok: '#4fd08a', warn: '#e9bf55', err: '#f0525e' },
+  },
 };
 
+/** Studio and Fantasy draw the same hardware console (jogs, knobs, faders, pads); only its looks differ. */
+export const hardware = (t: ThemeId) => t !== 'classic';
+
 export const usePalette = () => PALETTE[useTheme((s) => s.theme)];
-export const useStudio = () => useTheme((s) => s.theme) === 'studio';
+/** The hardware console is on screen (Studio or Fantasy). */
+export const useStudio = () => hardware(useTheme((s) => s.theme));
+export const useFantasy = () => useTheme((s) => s.theme) === 'fantasy';
 
 // The segment-display face of the Studio clocks. Declared here because CSS cannot point into a package;
 // the browser downloads it only when a Studio clock is on screen.

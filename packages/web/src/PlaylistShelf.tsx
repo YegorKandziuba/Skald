@@ -208,7 +208,7 @@ function PlaylistRow({ p, props }: { p: Playlist; props: ShelfProps }) {
       onContextMenu={(e) => openMenu(e, `${p.name} · ${p.trackIds.length} ${trackWord(p.trackIds.length)}`, playlistMenu(p.id, { open: () => props.onOpen(p.id), onDelete: props.onDelete }))}
       onDragOver={(e) => { if (carriesTracks(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { if (!carriesTracks(e)) return; e.preventDefault(); setOver(false); const ids = droppedTracks(e); if (ids.length) props.onDropTracks(p.id, ids); }}>
-      <button type="button" onClick={() => props.onOpen(p.id)} draggable onDragStart={(e) => dragPlaylist(e, p.id, p.name)} title={tr('Перетащите на папку, чтобы переложить')}
+      <button type="button" onClick={() => props.onOpen(p.id)} draggable onDragStart={(e) => dragPlaylist(e, p.id, p.name)} title={tr('Перетащите на папку, чтобы переложить, или на комнату, чтобы включить там')}
         className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left ${props.openId === p.id ? 'bg-panel-2 text-ink' : 'text-ink-2 hover:bg-panel-2/60'}`}>
         <span className={`grid size-7 shrink-0 place-items-center rounded-md ${live ? 'bg-ok/20 text-ok' : 'bg-panel-2 text-ink-3'}`}><Icon name={live ? 'play' : 'list'} className="size-3.5" /></span>
         <span className="min-w-0">

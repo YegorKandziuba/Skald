@@ -80,6 +80,34 @@ export interface SoundState {
    * of that part, cut by the server (`src`), which starts at `offset` seconds of the track.
    */
   loopClip?: { src: string; offset: number };
+  /** The room the sound plays in: only that room's players hear it. Absent: the table. */
+  room?: string;
+  /** A whisper: only these players (Foundry user ids) hear it, and the game master. */
+  to?: string[];
+}
+
+/** "Вместо стола": the room's players hear only the room. "Поверх стола": the table and the room on top of it. */
+export type RoomMode = 'replace' | 'overlay';
+export const ROOM_MODES: readonly RoomMode[] = ['replace', 'overlay'];
+
+/** Who is where: every client works out from it what it hears. */
+export interface Audience {
+  rooms: { id: string; mode: RoomMode; players: string[] }[];
+  /** The room the game master listens to (null: the table, like everyone who is in no room). */
+  monitor: string | null;
+}
+
+export const NO_AUDIENCE: Audience = { rooms: [], monitor: null };
+
+/**
+ * Does this user hear the sound? A player hears the room they are in (and the table too when the room only adds to it),
+ * or the table when they are in no room. The game master is wherever they listen, and hears every whisper.
+ */
+export function hears(a: Audience, s: { room?: string; to?: string[] }, user: { id: string; isGM: boolean }): boolean {
+  if (s.to) return user.isGM || s.to.includes(user.id);
+  const place = a.rooms.find((r) => r.players.includes(user.id)) ?? (user.isGM ? a.rooms.find((r) => r.id === a.monitor) : undefined);
+  if (s.room) return place?.id === s.room;
+  return !place || place.mode === 'overlay';
 }
 
 export interface BusState {
@@ -94,6 +122,8 @@ export interface PlaybackSnapshot {
   params: Partial<Record<ParamId, Ramp>>;
   /** "Game master speaking": music and ambience held down by this share; null when off. */
   talk?: number | null;
+  /** Who is in which room (absent from older versions: everyone at the table). */
+  audience?: Audience;
 }
 
 /**
@@ -118,6 +148,8 @@ export type AudioCommand =
   | ({ op: 'param'; param: ParamId; delayMs?: number; follow?: string } & Ramp)
   | { op: 'preload'; src: string; bus: BusId }
   | { op: 'stopAll'; fadeMs: number }
+  /** Players moved between rooms (or the game master listens elsewhere): what each one hears changes over `fadeMs`. */
+  | { op: 'audience'; audience: Audience; fadeMs: number }
   | { op: 'snapshot'; snapshot: PlaybackSnapshot }
   /** Several commands on one clock: a transition starts the new deck, moves the crossfader and fires the stinger together. */
   | { op: 'batch'; cmds: AudioCommand[] };

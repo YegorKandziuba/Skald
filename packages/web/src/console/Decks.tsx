@@ -2,18 +2,19 @@
 // with a level meter), the playlist that feeds them, the list of ambience layers and sounds, and the mixer with
 // the crossfader and the big transition key.
 import { AUTOMIX_SECONDS, DECKS, deckPosition, liveDeck, otherDeck, xfadeGain, type DeckId, type DeckStatus, type DeckView, type PlayingView, type QueueView, type Track } from '@skald/shared';
-import { useRef, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { api } from '../api.ts';
 import { useMenu } from '../ContextMenu.tsx';
 import { CueEditor, fmtFine } from '../CueEditor.tsx';
 import { carriesTracks, droppedTracks } from '../dnd.ts';
 import { MAX_LAYERS, useMix } from '../mix.ts';
 import { useStore } from '../store.ts';
-import { usePalette, useStudio } from '../theme.ts';
+import { useFantasy, usePalette, useStudio } from '../theme.ts';
 import { Cover, TRANSITIONS_INFO } from '../ui.tsx';
 import { fmtTime, useNow, useThrottledSlider } from '../util.ts';
-import { CUE_COLORS, peakAt, usePeaks, Waveform } from '../Waveform.tsx';
-import { Bracket, fmtDb, Jog, LevelBar, Meter, Screws, Seg, VFader, XFader } from './controls.tsx';
+import { showRooms, usePeople, whisperLabel } from '../players.ts';
+import { CUE_COLORS, peakAt, peakGlide, usePeaks, Waveform } from '../Waveform.tsx';
+import { Bracket, fmtDb, Jog, LevelBar, Meter, Screws, Seg, VFader, Vial, XFader } from './controls.tsx';
 import { layerMenu } from './layerMenu.ts';
 import { tr } from '../i18n.ts';
 
@@ -56,6 +57,26 @@ function HotCue({ index, sec, name, onSet, onJump, onClear, disabled }: { index:
 
 /** The level a deck sends out right now: the track's own peaks at the playhead × deck volume × crossfader. */
 function DeckMeter({ v, gain }: { v: DeckView; gain: number }) {
+  return useFantasy() ? <DeckVial v={v} gain={gain} /> : <DeckBars v={v} gain={gain} />;
+}
+
+/** The fantasy vial: it gets the level as a function of time and plans its own course (see `Vial`). */
+function DeckVial({ v, gain }: { v: DeckView; gain: number }) {
+  const peaks = usePeaks(v.trackId);
+  const skew = useStore((s) => s.clockSkew);
+  const { status, offset, since, loop, duration, loopRegion, volume } = v;
+  const playing = status === 'playing';
+  const levelAt = useMemo(() => {
+    if (!playing || !peaks || volume * gain <= 0) return null;
+    const at: DeckView = { ...v, status, offset, since, loop, duration, loopRegion };
+    return (ms: number) => peakGlide(peaks, deckPosition(at, ms + skew)) * volume * gain;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what moves the playhead or the level
+  }, [playing, peaks, offset, since, loop, duration, loopRegion?.start, loopRegion?.end, volume, gain, skew]);
+  return <Vial levelAt={levelAt} on={levelAt !== null} label={tr`Уровень деки ${v.id}`} />;
+}
+
+/** The LED bars of the other themes, redrawn 14 times a second from the level now. */
+function DeckBars({ v, gain }: { v: DeckView; gain: number }) {
   const peaks = usePeaks(v.trackId);
   const playing = v.status === 'playing';
   const skew = useStore((s) => s.clockSkew);
@@ -189,19 +210,23 @@ export function Decks() {
   );
 }
 
-function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }) {
+/** One playing layer or sound: on the console, and in the rooms. */
+export function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }) {
   const send = useStore((s) => s.send);
   const openMenu = useMenu((s) => s.open);
+  const list = usePeople();
   const vol = useThrottledSlider(p.volume, (v) => send({ type: 'cmd.volume', id: p.id, volume: v }));
   let pos = p.offset + Math.max(0, serverNow - p.since) / 1000;
   if (p.loop && p.duration) pos %= p.duration;
   const pct = p.duration ? Math.min(100, (pos / p.duration) * 100) : 0;
   const color = usePalette().bus[p.bus];
-  const kind = p.kind === 'ambience' ? tr('слой') : p.kind === 'sfx' ? tr('звук') : tr('стингер');
+  // Music outside the decks: a room's music, or the stinger of a transition at the table.
+  const kind = p.kind === 'ambience' ? tr('слой') : p.kind === 'sfx' ? tr('звук') : p.room ? tr('музыка') : tr('стингер');
+  const whisper = p.to ? ` ${whisperLabel(list, p.to)}` : '';
   return (
     <div className="st-layer" onContextMenu={(e) => openMenu(e, p.title, layerMenu(p.id))}>
       <span className="st-led" style={{ ['--l' as string]: color }} />
-      <span className="nm" title={p.title}>{p.title}<small>{kind}{p.loop ? '' : `, ${fmtTime(pos)}${p.duration ? ` / ${fmtTime(p.duration)}` : ''}`}{p.duck ? tr(', приглушает') : ''}</small></span>
+      <span className="nm" title={`${p.title}${whisper}`}>{p.title}<small>{kind}{whisper}{p.loop ? '' : `, ${fmtTime(pos)}${p.duration ? ` / ${fmtTime(p.duration)}` : ''}`}{p.duck ? tr(', приглушает') : ''}</small></span>
       {p.loop
         ? <LevelBar s={vol} color={color} max={1.5} label={tr`Громкость: ${p.title}`} />
         : <div className="st-prog" style={{ ['--k' as string]: color } as CSSProperties}><i style={{ width: `${pct}%` }} /></div>}
@@ -218,8 +243,10 @@ export function Layers() {
   const playing = useStore((s) => s.playback?.playing);
   const skew = useStore((s) => s.clockSkew);
   const now = useNow();
-  const layers = (playing ?? []).filter((p) => !p.deck);
-  const ambience = layers.filter((p) => p.bus === 'environment').length;
+  // The table's layers and sounds, and whispers; what plays in the rooms is shown with the rooms.
+  const layers = (playing ?? []).filter((p) => !p.deck && !p.room);
+  const ambience = layers.filter((p) => p.bus === 'environment' && !p.to).length;
+  const inRooms = (playing ?? []).filter((p) => p.room).length;
   return (
     <section className="st-module st-layers" aria-label={tr('Эмбиент и звуки')}>
       <Screws />
@@ -231,6 +258,11 @@ export function Layers() {
         {layers.length
           ? layers.map((p) => <LayerRow key={p.id} p={p} serverNow={now + skew} />)
           : <p className="st-lempty">{tr('Тишина. Слои и звуки запускаются пэдами или кнопками «Слой» и «Звук» в библиотеке.')}</p>}
+        {inRooms > 0 && (
+          <button type="button" className="st-lempty st-rooms-note" onClick={showRooms}>
+            {tr`В комнатах звучит ещё: ${inRooms}. Открыть комнаты`}
+          </button>
+        )}
       </div>
     </section>
   );

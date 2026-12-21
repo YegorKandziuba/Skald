@@ -33,7 +33,7 @@ function mapPadTracks(p: PadInput, map: (id: string) => string): PadInput {
     case 'track': return { ...p, config: { ...p.config, trackId: map(p.config.trackId) } };
     case 'ambience_layer': return { ...p, config: { ...p.config, trackId: map(p.config.trackId) } };
     case 'sfx': return { ...p, config: { ...p.config, trackId: map(p.config.trackId) } };
-    case 'ambience_scene': return { ...p, config: { layers: p.config.layers.map((l) => ({ ...l, trackId: map(l.trackId) })) } };
+    case 'ambience_scene': return { ...p, config: { ...p.config, layers: p.config.layers.map((l) => ({ ...l, trackId: map(l.trackId) })) } };
     case 'tag_pool': case 'playlist': return p;
   }
 }

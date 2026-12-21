@@ -1,8 +1,10 @@
 // Controls of the console, drawn for each theme: screws, silk-screen brackets, knobs, faders, level meters, the crossfader,
 // the jog wheel and the segment clock. Every control answers a drag (also with a finger), the mouse wheel, the
 // arrow keys and a double click that sets it back; Shift makes any move finer.
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { useStudio } from '../theme.ts';
+// Studio and Fantasy share the hardware parts; Fantasy gives them brass and leather (and the jog becomes an astrolabe).
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useFantasy, useStudio } from '../theme.ts';
+import { runeOnRing } from './runes.ts';
 import { holdPointer, useWheel } from '../util.ts';
 import { decimal, tr } from '../i18n.ts';
 
@@ -65,10 +67,19 @@ function knobArc(a: number, b: number, r: number, c = 26) {
   return `M ${point(a)} A ${r} ${r} 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${point(b)}`;
 }
 
-/** Screws hold the Studio's metal panels; the classic look has none. */
+/** Screws hold the Studio's metal panels, small brass corners the Fantasy leather; the classic look has none. */
 export function Screws() {
   const studio = useStudio();
+  const fantasy = useFantasy();
   if (!studio) return null;
+  if (fantasy) {
+    return (
+      <>
+        <span className="st-orn tl" aria-hidden="true" /><span className="st-orn tr" aria-hidden="true" />
+        <span className="st-orn bl" aria-hidden="true" /><span className="st-orn br" aria-hidden="true" />
+      </>
+    );
+  }
   // A turned screw head is never straight: each gets its own angle.
   return (
     <>
@@ -85,9 +96,11 @@ export function Bracket({ children, style }: { children: ReactNode; style?: CSSP
   return <div className="st-bracket" style={style}><span>{children}</span></div>;
 }
 
-/** Digits on a segment display; the unlit segments show through like on a real one. */
+/** Digits on a segment display; the unlit segments show through like on a real one. Fantasy sets them in type,
+ *  with true minus signs, which stand at the height of the figures. */
 export function Seg({ text }: { text: string }) {
-  return <span className="st-seg" data-ghost={text.replace(/[0-9-]/g, '8')}>{text}</span>;
+  const fantasy = useFantasy();
+  return <span className="st-seg" data-ghost={text.replace(/[0-9-]/g, '8')}>{fantasy ? text.replace(/-/g, '−') : text}</span>;
 }
 
 /** A rotary knob: drag up or down, wheel, arrows; double click — back to `reset`. */
@@ -96,6 +109,9 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
 }) {
   const n = useNudge(s, max, reset, 0.025);
   const studio = useStudio();
+  const fantasy = useFantasy();
+  // Studio: grey metal with white marks. Fantasy: a brass knob on leather, quiet marks, a cream pointer.
+  const ink = fantasy ? { tick: '#5a4a3c', off: '#170f0c', rim: 'rgba(255,230,190,.12)', hand: '#f3e6c8' } : { tick: '#6a727b', off: '#15181b', rim: 'rgba(255,255,255,.08)', hand: '#fff' };
   const drag = useRef<{ y: number; v: number } | null>(null);
   const [active, setActive] = useState(false);
   const [hover, setHover] = useState(false);
@@ -134,21 +150,42 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
             <line x1={qx} y1={qy} x2={px} y2={py} stroke="#eef1f5" strokeWidth={2.2} strokeLinecap="round" />
           </>
         )}
-        {studio && Array.from({ length: 11 }, (_, i) => {
+        {fantasy && (
+          // Fantasy: the knob is a cut gem in a brass collet. It turns with the value and burns brighter the louder
+          // the bus is; a cream mark on the collet shows where it points. Round it, eleven cabochons light up.
+          <>
+            {Array.from({ length: 11 }, (_, i) => {
+              const [x, y] = at(i / 10, 21.4);
+              const on = i / 10 <= v + 1e-6 && v > 0;
+              return <Cabochon key={`l${i}`} x={x} y={y} r={1.9} color={color} on={on} />;
+            })}
+            <g style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.8))' }}>
+              <circle cx={c} cy={c} r={16.4} fill="url(#st-knob-rim)" stroke="#120a04" strokeWidth={0.8} />
+              <circle cx={c} cy={c} r={14.2} fill="#0a0605" />
+            </g>
+            <Gem cx={c} cy={c} r={13.6} color={color} turn={a0 + sweep * v} glow={clamp(s.value, 0, 1.4)} />
+            {[45, 135, 225, 315].map((d) => {
+              const a = (d * Math.PI) / 180;
+              return <circle key={d} cx={c + Math.cos(a) * 13.9} cy={c + Math.sin(a) * 13.9} r={1.5} fill="url(#st-cap)" stroke="#2a1808" strokeWidth={0.4} />;
+            })}
+            <circle cx={at(v, 15.3)[0]} cy={at(v, 15.3)[1]} r={1.25} fill={ink.hand} stroke="#2a1808" strokeWidth={0.5} />
+          </>
+        )}
+        {studio && !fantasy && Array.from({ length: 11 }, (_, i) => {
           const [x, y] = at(i / 10, 24);
-          return <circle key={`t${i}`} cx={x} cy={y} r={i % 5 === 0 ? 1.1 : 0.7} fill="#6a727b" />;
+          return <circle key={`t${i}`} cx={x} cy={y} r={i % 5 === 0 ? 1.1 : 0.7} fill={ink.tick} />;
         })}
-        {studio && Array.from({ length: 11 }, (_, i) => {
+        {studio && !fantasy && Array.from({ length: 11 }, (_, i) => {
           const [x, y] = at(i / 10, 19.5);
           const on = i / 10 <= v + 1e-6 && v > 0;
-          return <circle key={`l${i}`} cx={x} cy={y} r={1.5} fill={on ? color : '#15181b'} style={on ? { filter: `drop-shadow(0 0 2px ${color})` } : undefined} />;
+          return <circle key={`l${i}`} cx={x} cy={y} r={1.5} fill={on ? color : ink.off} style={on ? { filter: `drop-shadow(0 0 2px ${color})` } : undefined} />;
         })}
-        {studio && (
+        {studio && !fantasy && (
           <g style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.8))' }}>
             <circle cx={c} cy={c} r={14} fill="url(#st-knob-rim)" stroke="#050607" />
             <circle cx={c} cy={c} r={10.5} fill="url(#st-knob-top)" />
-            <circle cx={c} cy={c} r={10.5} fill="none" stroke="rgba(255,255,255,.08)" />
-            <line x1={qx} y1={qy} x2={px} y2={py} stroke="#fff" strokeWidth={2.2} strokeLinecap="round" />
+            <circle cx={c} cy={c} r={10.5} fill="none" stroke={ink.rim} />
+            <line x1={qx} y1={qy} x2={px} y2={py} stroke={ink.hand} strokeWidth={2.2} strokeLinecap="round" />
           </g>
         )}
       </svg>
@@ -157,8 +194,81 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
   );
 }
 
+/** Mixes two #rrggbb colours: t = 0 gives a, t = 1 gives b. */
+function mixHex(a: string, b: string, t: number) {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * clamp(t, 0, 1)).toString(16).padStart(2, '0')).join('')}`;
+}
+const gemColour = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? color : '#d8b25e');
+
+/**
+ * A round cut gem seen from above, lit from the top left: an octagonal table in the middle, star facets round it and
+ * kite facets out to the girdle. turn rotates the cut (in degrees, the light stays put); glow 0..1 is how bright it
+ * burns: dark glass at 0, its full colour and a halo at 1.
+ */
+function Gem({ cx, cy, r, color, turn = 0, glow = 1 }: { cx: number; cy: number; r: number; color: string; turn?: number; glow?: number }) {
+  const lit = clamp(glow, 0, 1);
+  // A little deeper than the bus colour, as a stone is.
+  const base = mixHex('#140c09', mixHex(gemColour(color), '#000000', 0.12), 0.42 + 0.58 * lit);
+  const P = (rad: number, deg: number) => {
+    const a = ((deg + turn) * Math.PI) / 180;
+    return `${(cx + Math.cos(a) * rad).toFixed(2)},${(cy + Math.sin(a) * rad).toFixed(2)}`;
+  };
+  const T = (k: number) => P(r * 0.5, k * 45), G = (j: number) => P(r, j * 22.5);
+  // A facet facing the light (the top left) is pale, one facing away is dark.
+  const shade = (deg: number, lift = 0) => {
+    const s = Math.cos(((deg + turn + 135) * Math.PI) / 180) + lift;
+    return s > 0 ? mixHex(base, '#ffffff', Math.min(0.42, 0.3 * s)) : mixHex(base, '#000000', Math.min(0.78, -0.62 * s));
+  };
+  const facets: { pts: string; fill: string }[] = [];
+  for (let k = 0; k < 8; k++) {
+    facets.push({ pts: [T(k), G(2 * k - 1), G(2 * k), G(2 * k + 1)].join(' '), fill: shade(k * 45) });
+    facets.push({ pts: [T(k), T(k + 1), G(2 * k + 1)].join(' '), fill: shade(k * 45 + 22.5, 0.2) });
+  }
+  const halo = lit > 0.05 ? `drop-shadow(0 0 ${(1 + 4 * lit).toFixed(1)}px ${gemColour(color)}${Math.round(90 + 120 * lit).toString(16)})` : undefined;
+  return (
+    <g style={halo ? { filter: halo } : undefined}>
+      {facets.map((f, i) => <polygon key={i} points={f.pts} fill={f.fill} stroke={mixHex(base, '#000000', 0.45)} strokeWidth={0.3} strokeLinejoin="round" />)}
+      <polygon points={Array.from({ length: 8 }, (_, k) => T(k)).join(' ')} fill={mixHex(base, '#ffffff', 0.1)} stroke={mixHex(base, '#ffffff', 0.35)} strokeWidth={0.35} />
+      <ellipse cx={cx - r * 0.32} cy={cy - r * 0.38} rx={r * 0.2} ry={r * 0.09} transform={`rotate(-35 ${cx - r * 0.32} ${cy - r * 0.38})`} fill="#fff" opacity={0.35 + 0.45 * lit} />
+      <circle cx={cx + r * 0.3} cy={cy + r * 0.34} r={r * 0.05} fill="#fff" opacity={0.5 * lit} />
+    </g>
+  );
+}
+
+/** A small round cabochon: lit in its colour with a glint, or dark coloured glass. */
+function Cabochon({ x, y, r, color, on }: { x: number; y: number; r: number; color: string; on: boolean }) {
+  const col = gemColour(color);
+  return (
+    <g style={on ? { filter: `drop-shadow(0 0 2px ${col})` } : undefined}>
+      <circle cx={x} cy={y} r={r + 0.5} fill="#2a1808" />
+      <circle cx={x} cy={y} r={r} fill={on ? col : mixHex('#0c0806', col, 0.28)} />
+      <circle cx={x - r * 0.35} cy={y - r * 0.38} r={r * 0.32} fill="#fff" opacity={on ? 0.85 : 0.22} />
+    </g>
+  );
+}
+
 /** Gradients shared by all knobs and fader caps; put once on the page. */
 export function KnobDefs() {
+  if (useFantasy()) {
+    return (
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+        <defs>
+          <linearGradient id="st-knob-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e0bf78" /><stop offset=".5" stopColor="#7e5e28" /><stop offset="1" stopColor="#3a2810" /></linearGradient>
+          <radialGradient id="st-knob-top" cx="45%" cy="30%" r="80%"><stop offset="0" stopColor="#33241b" /><stop offset="1" stopColor="#110a07" /></radialGradient>
+          <linearGradient id="st-cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ecd08e" /><stop offset=".45" stopColor="#ad8540" /><stop offset="1" stopColor="#5a4019" /></linearGradient>
+          <linearGradient id="st-brass-plate" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#4e3712" /><stop offset=".1" stopColor="#c49e58" /><stop offset=".24" stopColor="#7e5e2a" /><stop offset=".76" stopColor="#6e5224" /><stop offset=".9" stopColor="#a47c3c" /><stop offset="1" stopColor="#3a2810" />
+          </linearGradient>
+          <linearGradient id="st-brass-band" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#6e5224" /><stop offset=".3" stopColor="#f0d699" /><stop offset=".6" stopColor="#ad8540" /><stop offset="1" stopColor="#4a3412" />
+          </linearGradient>
+          <radialGradient id="st-garnet" cx="38%" cy="32%" r="75%"><stop offset="0" stopColor="#ff9aa6" /><stop offset=".35" stopColor="#d0283f" /><stop offset="1" stopColor="#4a0610" /></radialGradient>
+          <radialGradient id="st-topaz" cx="38%" cy="32%" r="75%"><stop offset="0" stopColor="#fff0b8" /><stop offset=".35" stopColor="#e3a52c" /><stop offset="1" stopColor="#5a3606" /></radialGradient>
+        </defs>
+      </svg>
+    );
+  }
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
       <defs>
@@ -199,7 +309,11 @@ export function VFader({ s, color, lit, label, height = 150 }: { s: Slider; colo
   };
   const up = () => { drag.current = null; };
   const studio = useStudio();
+  const fantasy = useFantasy();
   const w = studio ? 50 : 24;
+  const ink = fantasy
+    ? { mark: '#5a4a3c', text: '#a59784', font: '"Alegreya Sans", sans-serif', size: 8.5, weight: 500, slot: '#060404', line: '#2b1d0c', hi: 'rgba(255,240,200,.4)' }
+    : { mark: '#5a616a', text: '#7a838d', font: 'Tektur Variable, sans-serif', size: 7.5, weight: 600, slot: '#030304', line: '#eef1f4', hi: 'rgba(255,255,255,.18)' };
   return (
     <svg ref={n.wheelRef} className="st-fader" viewBox={`0 0 ${w} ${height}`} width={w} height={height} role="slider" tabIndex={0}
       aria-label={label} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.round(v * 100) / 100} aria-valuetext={fmtDb(v)}
@@ -216,20 +330,20 @@ export function VFader({ s, color, lit, label, height = 150 }: { s: Slider; colo
         const y = top + cap / 2 + (1 - g) * travel;
         return (
           <g key={t}>
-            <rect x={21} y={y - 0.5} width={5} height={1} fill="#5a616a" />
-            <text x={18} y={y + 2.8} textAnchor="end" fontFamily="Tektur Variable, sans-serif" fontSize={7.5} fontWeight={600} fill="#7a838d">{t}</text>
+            <rect x={21} y={y - 0.5} width={5} height={1} fill={ink.mark} />
+            <text x={18} y={y + 2.8} textAnchor="end" fontFamily={ink.font} fontSize={ink.size} fontWeight={ink.weight} fill={ink.text}>{t}</text>
           </g>
         );
       })}
       {studio && (
         <>
-          <rect x={31} y={top} width={6} height={len} rx={3} fill="#030304" stroke="#000" />
+          <rect x={31} y={top} width={6} height={len} rx={3} fill={ink.slot} stroke="#000" />
           <rect x={31} y={top + len - 1} width={6} height={1} fill="rgba(255,255,255,.06)" />
           <rect x={33} y={capY + cap / 2} width={2} height={Math.max(0, top + len - capY - cap / 2 - 2)} rx={1} fill={color} opacity={lit ? 0.75 : 0.35} />
           <g transform={`translate(0 ${capY})`} style={{ filter: 'drop-shadow(0 3px 2px rgba(0,0,0,.8))' }}>
             <rect x={23} y={0} width={22} height={cap} rx={2.5} fill="url(#st-cap)" stroke="#050607" />
-            <rect x={24} y={1} width={20} height={1} fill="rgba(255,255,255,.18)" />
-            <rect x={24} y={cap / 2 - 0.8} width={20} height={1.6} fill="#eef1f4" />
+            <rect x={24} y={1} width={20} height={1} fill={ink.hi} />
+            <rect x={24} y={cap / 2 - 0.8} width={20} height={1.6} fill={ink.line} />
           </g>
         </>
       )}
@@ -246,8 +360,115 @@ export function Meter({ level, segments = 16, label }: { level: number; segments
         const at = -40 + (40 * i) / segments;
         const on = db > at;
         const tone = i >= segments - 2 ? 'r' : i >= segments - 5 ? 'y' : 'g';
-        return <b key={i} className={on ? tone : ''} />;
+        return <b key={i} className={on ? tone : ''} data-t={tone} />;
       })}
+    </div>
+  );
+}
+
+/** Where the scale of the fantasy level meter stands: −40 dB at y 164 (the bottom of the tube), 0 dB at y 18. */
+const vialY = (dB: number) => 164 - ((dB + 40) / 40) * 146;
+
+/** The brass plate behind the tube, with the scale engraved on both sides: a short mark every 2 dB, a long one every 10. */
+const VIAL_BACK = (
+  <svg className="back" viewBox="0 0 22 184" width={22} height={184} aria-hidden="true">
+    <path d="M1 14H21V167Q21 171 17.5 173L11 180.5L4.5 173Q1 171 1 167Z" fill="url(#st-brass-plate)" stroke="#1a0e05" strokeWidth={0.6} />
+    {Array.from({ length: 21 }, (_, i) => {
+      const y = vialY(-i * 2), long = i % 5 === 0, w = long ? 4.2 : 2.6;
+      return (
+        <g key={i}>
+          <path d={`M${6 - w} ${y}H6M16 ${y}H${16 + w}`} stroke="#2a1806" strokeWidth={long ? 0.9 : 0.7} />
+          <path d={`M${6 - w} ${y + 0.75}H6M16 ${y + 0.75}H${16 + w}`} stroke="#fbe6b4" strokeOpacity={0.35} strokeWidth={0.5} />
+        </g>
+      );
+    })}
+  </svg>
+);
+
+/** Over the tube: the glass's edge and gleam, brass bands at −9 and −3 dB with a topaz and a ruby, the stopper, and a garnet at the foot. */
+const VIAL_FRONT = (
+  <svg className="front" viewBox="0 0 22 184" width={22} height={184} aria-hidden="true">
+    <path d="M6 14V165A5 5 0 0 0 16 165V14" fill="none" stroke="rgba(255,240,215,.4)" strokeWidth={0.7} />
+    <line x1={8.1} y1={20} x2={8.1} y2={162} stroke="#fff" strokeOpacity={0.24} strokeWidth={1.2} strokeLinecap="round" />
+    <line x1={14.3} y1={24} x2={14.3} y2={158} stroke="#fff" strokeOpacity={0.08} strokeWidth={0.8} strokeLinecap="round" />
+    {([[-9, 'st-topaz'], [-3, 'st-garnet']] as const).map(([d, gem]) => (
+      <g key={d}>
+        <rect x={4.6} y={vialY(d) - 1.1} width={12.8} height={2.2} rx={0.6} fill="url(#st-brass-band)" stroke="#1a0e05" strokeWidth={0.35} />
+        <circle cx={19} cy={vialY(d)} r={1.45} fill={`url(#${gem})`} stroke="#2a1806" strokeWidth={0.35} />
+      </g>
+    ))}
+    <rect x={3.8} y={11} width={14.4} height={4.2} rx={1} fill="url(#st-brass-band)" stroke="#1a0e05" strokeWidth={0.4} />
+    <path d="M5.4 11Q5.6 6.6 11 6.2Q16.4 6.6 16.6 11Z" fill="url(#st-cap)" stroke="#1a0e05" strokeWidth={0.4} />
+    <rect x={10.2} y={3.6} width={1.6} height={3} fill="#8a6a32" />
+    <circle cx={11} cy={3} r={2} fill="url(#st-cap)" stroke="#1a0e05" strokeWidth={0.4} />
+    <circle cx={11} cy={175.6} r={2.1} fill="url(#st-garnet)" stroke="#2a1806" strokeWidth={0.4} />
+  </svg>
+);
+
+/** How often the vial's course is worked out (ms), how far ahead, and how finely: the GPU glides between the points. */
+const VIAL_REPLAN = 6000, VIAL_AHEAD = 8000, VIAL_STEP = 1000 / 30;
+
+/**
+ * The fantasy theme's level meter: a graduated tube of potion on a brass plate. The potion stands at the level (−40…0 dB,
+ * the same scale as the other themes' meters) and takes the colour of its zone: violet mana, amber elixir from −9 dB,
+ * crimson from −3 dB; a little always rests in the round bottom.
+ *
+ * The level of a deck is known in advance (the track's peaks at the playhead × volume), so instead of redrawing the vial
+ * many times a second the console works out its course for the next 8 seconds, 30 points a second, and hands it to the
+ * browser as an animation of the potion's position and of its amber and crimson layers' opacity. The GPU plays it at the
+ * screen's own rate, gliding between the points; the main thread only plans again every 6 seconds and whenever
+ * `levelAt` changes (play, pause, a seek, a fader or the crossfader moving). The brass and the glass are painted once.
+ */
+export function Vial({ levelAt, on, label }: { levelAt: ((ms: number) => number) | null; on: boolean; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const liq = useRef<HTMLDivElement>(null);
+  const amber = useRef<HTMLElement>(null);
+  const red = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const [el, liquid, y, r] = [box.current, liq.current, amber.current, red.current];
+    if (!el || !liquid || !y || !r) return;
+    let anims: Animation[] = [];
+    let timer = 0;
+    const frame = (level: number) => {
+      const db = level > 0 ? 20 * Math.log10(level) : -Infinity;
+      return { level, at: `translateY(${(vialY(clamp(db, -40, 0)) - 14).toFixed(1)}px)`, y: db > -9 ? 1 : 0, r: db > -3 ? 1 : 0 };
+    };
+    const plan = () => {
+      for (const a of anims) a.cancel();
+      anims = [];
+      clearTimeout(timer);
+      const t0 = Date.now();
+      const now = frame(levelAt ? levelAt(t0) : 0);
+      liquid.style.transform = now.at;
+      y.style.opacity = String(now.y);
+      r.style.opacity = String(now.r);
+      el.setAttribute('aria-valuenow', String(Math.round(now.level * 100) / 100));
+      if (!levelAt || document.hidden) return;
+      const course = Array.from({ length: Math.round(VIAL_AHEAD / VIAL_STEP) + 1 }, (_, i) => frame(levelAt(t0 + i * VIAL_STEP)));
+      const how: KeyframeAnimationOptions = { duration: (course.length - 1) * VIAL_STEP, fill: 'forwards' };
+      // A layer that stays the same all the way is left alone: Chrome will not hand an animation that changes nothing to
+      // the GPU and would play it on the main thread instead.
+      const animate = (target: HTMLElement, frames: Keyframe[]) => {
+        if (frames.some((k) => k.transform !== frames[0]!.transform || k.opacity !== frames[0]!.opacity)) anims.push(target.animate(frames, how));
+      };
+      animate(liquid, course.map((f) => ({ transform: f.at })));
+      animate(y, course.map((f) => ({ opacity: f.y })));
+      animate(r, course.map((f) => ({ opacity: f.r })));
+      timer = window.setTimeout(plan, VIAL_REPLAN);
+    };
+    plan();
+    document.addEventListener('visibilitychange', plan);
+    return () => {
+      clearTimeout(timer);
+      for (const a of anims) a.cancel();
+      document.removeEventListener('visibilitychange', plan);
+    };
+  }, [levelAt]);
+  return (
+    <div ref={box} className={`st-meter st-glass ${on ? 'on' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1}>
+      {VIAL_BACK}
+      <div className="tube"><div ref={liq} className="liq"><i ref={amber} className="y" /><i ref={red} className="r" /></div></div>
+      {VIAL_FRONT}
     </div>
   );
 }
@@ -328,8 +549,10 @@ export function Jog({ color, progress, playing, letter, cover }: {
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const studio = useStudio();
+  const fantasy = useFantasy();
   const [broken, setBroken] = useState<string | null>(null);
   const art = cover && broken !== cover ? cover : null;
+  if (fantasy) return <Astrolabe id={id} color={color} progress={progress} playing={playing} letter={letter} art={art} onBroken={setBroken} />;
   if (!studio) {
     return (
       <div className={`st-tile ${art ? 'art' : ''}`} style={{ ['--c' as string]: color }} aria-hidden="true">
@@ -399,6 +622,107 @@ export function Jog({ color, progress, playing, letter, cover }: {
             <circle cx={c} cy={c} r={16} fill="#08090b" stroke="#3a3f46" />
             <circle cx={c} cy={c} r={12.5} fill="none" stroke={color} strokeOpacity={playing ? 0.95 : 0.5} strokeWidth={1.4} />
             <text x={c} y={c + 5.5} textAnchor="middle" fontFamily="Tektur Variable, sans-serif" fontWeight={800} fontSize={16} fill={color} opacity={playing ? 1 : 0.7}>{letter}</text>
+          </>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * The Fantasy jog: an astrolabe. A brass rim with engraved hours, the track's progress as a lit arc on a dark track,
+ * an obsidian plate with a magic circle that turns slowly while the music plays, and a brass boss with the letter
+ * (or the cover in the middle, held by a small boss). Same three layers as the Studio jog: only the circle turns.
+ */
+function Astrolabe({ id, color, progress, playing, letter, art, onBroken }: {
+  id: string; color: string; progress: number; playing: boolean; letter: string; art: string | null; onBroken: (src: string) => void;
+}) {
+  const c = 50, r = 40, C = 2 * Math.PI * r;
+  const p = clamp(progress, 0, 1);
+  const end = -Math.PI / 2 + p * Math.PI * 2;
+  const pt = (rad: number, a: number) => [c + Math.cos(a) * rad, c + Math.sin(a) * rad] as const;
+  // The magic circle: a ring of runes between two circles, and inside it a seven-pointed star (every third point of
+  // seven, drawn in one line). Each deck has its own runes.
+  const star = Array.from({ length: 7 }, (_, i) => pt(25.4, -Math.PI / 2 + (i * 3 * 2 * Math.PI) / 7).join(',')).join(' ');
+  const seed = letter.charCodeAt(0) * 5;
+  const [ex, ey] = pt(r, end);
+  const lit = playing ? 1 : 0.6;
+  return (
+    <div className="st-jogw" aria-hidden="true">
+      <svg viewBox="0 0 100 100" className="st-jogbody">
+        <defs>
+          <linearGradient id={`br${id}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ead08e" /><stop offset=".35" stopColor="#a47c38" /><stop offset=".6" stopColor="#5e4318" /><stop offset=".85" stopColor="#c9a25c" /><stop offset="1" stopColor="#4a3412" />
+          </linearGradient>
+          <radialGradient id={`ob${id}`} cx="50%" cy="35%" r="70%"><stop offset="0" stopColor="#241a20" /><stop offset=".65" stopColor="#0f0b0e" /><stop offset="1" stopColor="#070507" /></radialGradient>
+          <filter id={`gl${id}`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        </defs>
+        <circle cx={c} cy={c} r={49.6} fill="#0a0705" />
+        <circle cx={c} cy={c} r={48.8} fill={`url(#br${id})`} />
+        <circle cx={c} cy={c} r={45.4} fill={`url(#br${id})`} transform={`rotate(180 ${c} ${c})`} />
+        {Array.from({ length: 60 }, (_, i) => {
+          const a = (i / 60) * Math.PI * 2;
+          const [x1, y1] = pt(i % 5 ? 46.4 : 45.6, a), [x2, y2] = pt(48.3, a);
+          return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3a2a10" strokeWidth={i % 5 ? 0.7 : 1.1} />;
+        })}
+        <circle cx={c} cy={c} r={44.4} fill="#07050a" />
+        <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.12} strokeWidth={4} />
+        {p > 0 && (
+          <>
+            <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={3.6} strokeLinecap="round" strokeDasharray={`${C * p} ${C}`}
+              transform={`rotate(-90 ${c} ${c})`} filter={playing ? `url(#gl${id})` : undefined} opacity={lit} />
+            <path d={`M${ex} ${ey - 3.6} L${ex + 3} ${ey} L${ex} ${ey + 3.6} L${ex - 3} ${ey} Z`} fill={color} stroke="#fff6dc" strokeWidth={0.7}
+              filter={playing ? `url(#gl${id})` : undefined} opacity={lit} />
+          </>
+        )}
+        <circle cx={c} cy={c} r={35.4} fill={`url(#ob${id})`} stroke="#6e5224" strokeWidth={0.8} />
+      </svg>
+      <div className={`st-spin ${playing ? 'on' : ''}`}>
+        <svg viewBox="0 0 100 100">
+          <defs><filter id={`rg${id}`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.9" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>
+          {art ? (
+            // Round the cover: a thin ring of small runes.
+            <g fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" opacity={playing ? 0.8 : 0.4} filter={playing ? `url(#rg${id})` : undefined}>
+              {Array.from({ length: 18 }, (_, i) => {
+                const r = runeOnRing(seed + i * 3, c, 33, (i / 18) * Math.PI * 2, 4.2);
+                return <path key={i} d={r.d} transform={r.transform} strokeWidth={1.6} />;
+              })}
+            </g>
+          ) : (
+            <g fill="none" stroke={color} strokeWidth={0.7} strokeLinecap="round" strokeLinejoin="round" opacity={playing ? 0.75 : 0.35} filter={playing ? `url(#rg${id})` : undefined}>
+              <circle cx={c} cy={c} r={34} />
+              <circle cx={c} cy={c} r={26.4} />
+              {Array.from({ length: 15 }, (_, i) => {
+                const r = runeOnRing(seed + i * 3, c, 30.2, (i / 15) * Math.PI * 2, 5.4);
+                return <path key={i} d={r.d} transform={r.transform} strokeWidth={1.35} />;
+              })}
+              <polygon points={star} strokeWidth={0.6} />
+              <circle cx={c} cy={c} r={18.6} strokeDasharray="1 2.2" />
+              {Array.from({ length: 7 }, (_, i) => {
+                const [x, y] = pt(26.4, -Math.PI / 2 + (i * 2 * Math.PI) / 7);
+                return <circle key={i} cx={x} cy={y} r={1.4} fill={color} stroke="none" />;
+              })}
+            </g>
+          )}
+        </svg>
+      </div>
+      <svg viewBox="0 0 100 100">
+        <defs><clipPath id={`cv${id}`}><circle cx={c} cy={c} r={30} /></clipPath></defs>
+        {art ? (
+          <>
+            <circle cx={c} cy={c} r={31} fill="#050307" />
+            <image href={art} x={c - 30} y={c - 30} width={60} height={60} preserveAspectRatio="xMidYMid slice" clipPath={`url(#cv${id})`}
+              opacity={playing ? 1 : 0.75} onError={() => onBroken(art)} />
+            <circle cx={c} cy={c} r={30.6} fill="none" stroke={`url(#br${id})`} strokeWidth={1.6} />
+            <circle cx={c} cy={c} r={8} fill={`url(#ob${id})`} stroke={`url(#br${id})`} strokeWidth={1.4} />
+            <text x={c} y={c + 3.6} textAnchor="middle" fontFamily="Forum, serif" fontSize={11} fill={color} opacity={playing ? 1 : 0.75}>{letter}</text>
+          </>
+        ) : (
+          <>
+            <circle cx={c} cy={c} r={14.8} fill="#0a0705" />
+            <circle cx={c} cy={c} r={14} fill={`url(#br${id})`} />
+            <circle cx={c} cy={c} r={11.2} fill={`url(#ob${id})`} />
+            <text x={c} y={c + 5.6} textAnchor="middle" fontFamily="Forum, serif" fontSize={16} fill={color} opacity={playing ? 1 : 0.7}>{letter}</text>
           </>
         )}
       </svg>

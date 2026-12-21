@@ -10,7 +10,7 @@ import { Cover, fmt, Icon, KIND_DOT, KIND_LABEL } from './ui.tsx';
 import { tr } from './i18n.ts';
 import { trackMatches } from './util.ts';
 
-export function MiniLibrary({ defaultKind = 'all', onClose }: { defaultKind?: TrackKind | 'all'; onClose: () => void }) {
+export function MiniLibrary({ defaultKind = 'all', hint, onClose }: { defaultKind?: TrackKind | 'all'; hint?: string; onClose: () => void }) {
   const tracks = useStore((s) => s.tracks);
   const tags = useStore((s) => s.tags);
   const [q, setQ] = useState('');
@@ -42,7 +42,7 @@ export function MiniLibrary({ defaultKind = 'all', onClose }: { defaultKind?: Tr
             </select>
           )}
         </div>
-        <p className="text-xs text-ink-3">{tr('Перетащите трек в плейлист, на пэд или на деку.')}</p>
+        <p className="text-xs text-ink-3">{hint ?? tr('Перетащите трек в плейлист, на пэд или на деку.')}</p>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {list.map((t) => (

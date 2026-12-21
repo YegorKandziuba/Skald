@@ -3,6 +3,8 @@
 //   module.zip  — the module itself (module.json and scripts/main.js);
 //   Skald-Setup-<version>.exe, Skald-<version>.AppImage, skald_<version>_amd64.deb — the apps for Windows and Linux,
 //     whichever were built (npm run dist on each system; GitHub Actions builds both);
+//   latest.yml, latest-linux.yml, Skald-Setup-<version>.exe.blockmap — what the app's updater reads from the newest
+//     release (without them the app can only send the game master to the release page);
 //   notes.md    — this version's section of CHANGELOG.md, for the release text.
 // Nothing is uploaded: the last lines say how to publish the release.
 import { execSync } from 'node:child_process';
@@ -54,7 +56,10 @@ writeFileSync(path.join(out, 'module.zip'), zip(entries));
 rmSync(stage, { recursive: true, force: true });
 
 const builds = path.join(root, 'packages', 'desktop', `release-${version}`);
-const apps = [`Skald-Setup-${version}.exe`, `Skald-${version}.AppImage`, `skald_${version}_amd64.deb`].filter((name) => existsSync(path.join(builds, name)));
+const apps = [
+  `Skald-Setup-${version}.exe`, `Skald-${version}.AppImage`, `skald_${version}_amd64.deb`,
+  'latest.yml', 'latest-linux.yml', `Skald-Setup-${version}.exe.blockmap`,
+].filter((name) => existsSync(path.join(builds, name)));
 for (const name of apps) copyFileSync(path.join(builds, name), path.join(out, name));
 if (!apps.length) console.warn('\nСборок программы нет: сначала соберите её командой npm run dist (на Windows и/или Linux).');
 

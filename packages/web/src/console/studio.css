@@ -262,6 +262,59 @@
 
   /* phones: the screen switcher at the bottom */
   .st-nav { background-color: #1f2226; background-image: var(--st-noise), linear-gradient(180deg, #24282d, #1d2024); background-blend-mode: soft-light, normal; }
-  .st-nav button { font: 600 11px/1 "Tektur Variable", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--color-ink-3); }
+  .st-nav button { font: 600 10px/1 "Tektur Variable", sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--color-ink-3); }
   .st-nav button[aria-pressed="true"] { color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, .5); }
+}
+
+/* ---------- rooms ---------- */
+[data-theme="studio"] {
+  .st-side .st-btn small { background: #08090b; color: #e6e9ec; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 255, 255, .06); }
+  /*
+   * The table stands apart from the rooms: a lighter plate held inside a neon tube. The tube runs outside the plate,
+   * a few pixels off it (the plate, its screws and controls stay as on any module), and glows outwards: dim ice while
+   * the decks are silent, the live deck's colour while one plays. The plate keeps a margin, so the glow has room
+   * in the column and does not spill onto the rooms.
+   */
+  .st-scroll > .st-rtable { margin: 9px 10px 12px; }
+  .st-rtable {
+    background-image: var(--st-noise), linear-gradient(180deg, #363c44 0%, #2b3037 55%, #262a30 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -1px 0 rgba(0, 0, 0, .6), 0 0 0 1px #0a0b0d, 0 3px 8px rgba(0, 0, 0, .55);
+  }
+  .st-rtable::before {
+    content: ""; position: absolute; inset: -6px; border-radius: 7px; pointer-events: none; z-index: 0;
+    border: 1.5px solid color-mix(in srgb, var(--c) 70%, #fff);
+    box-shadow:
+      0 0 3px color-mix(in srgb, var(--c) 80%, transparent),
+      0 0 10px color-mix(in srgb, var(--c) 45%, transparent),
+      inset 0 0 3px color-mix(in srgb, var(--c) 60%, transparent);
+    opacity: .8;
+    transition: opacity .5s, box-shadow .5s, border-color .5s;
+  }
+  .st-rtable.is-playing::before {
+    opacity: 1;
+    box-shadow:
+      0 0 2px var(--c),
+      0 0 9px color-mix(in srgb, var(--c) 75%, transparent),
+      0 0 22px color-mix(in srgb, var(--c) 40%, transparent),
+      inset 0 0 4px color-mix(in srgb, var(--c) 70%, transparent);
+  }
+  .st-rtable.is-drop::before { opacity: 1; border-color: var(--color-ok); box-shadow: 0 0 4px var(--color-ok), 0 0 16px color-mix(in srgb, var(--color-ok) 50%, transparent); }
+  @media (prefers-reduced-motion: reduce) { .st-rtable::before { transition: none; } }
+  .st-rtable .st-rname h3 { font: 700 15px/1.15 "Tektur Variable", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 55%, transparent); }
+  .st-rtable .st-display { border-color: color-mix(in srgb, var(--c) 35%, #000); }
+  .st-rsect { padding-top: 12px; }
+  .st-rcount { color: #5f6a75; }
+  .st-rdeck .st-rname h3 { font: 600 10.5px/1.2 "Tektur Variable", sans-serif; letter-spacing: .18em; text-transform: uppercase; color: var(--c); text-shadow: 0 0 6px color-mix(in srgb, var(--c) 40%, transparent); }
+  .st-rinput { border-radius: 4px; background: #08090b; color: #eef4fa; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px #2a3036; font: 600 14px/1 "IBM Plex Sans Variable", sans-serif; }
+  .st-rinput:focus { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px #5d6670; }
+  .st-rpick svg { color: var(--c, #3ee07c); }
+  .st-rlisten[aria-pressed="true"] { color: var(--c, #3ee07c); }
+  .st-rlisten[aria-pressed="true"] svg { filter: drop-shadow(0 0 4px currentColor); }
+  .st-rmode .st-btn[aria-pressed="true"] i { background: var(--c); box-shadow: 0 0 6px var(--c); }
+  .st-rempty, .st-rhint { color: #75818d; }
+  .st-token .nm { color: #b9c2cb; }
+  .st-token .face { box-shadow: 0 0 0 2px var(--t), 0 2px 6px rgba(0, 0, 0, .8); }
+  .st-token .hear { border: 2px solid #08090b; }
+  .st-token.ok .hear { box-shadow: 0 0 5px var(--color-ok); }
+  .st-rwarn { color: #f7d98a; }
 }

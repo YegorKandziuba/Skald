@@ -53,6 +53,8 @@ export const api = {
   setupDetect: () => fetch('/api/setup/detect').then((r) => json<SetupDetect>(r)),
   saveSettings: (s: Settings) => fetch('/api/settings', send('PUT', s)).then((r) => json<{ saved: boolean; restarting?: boolean; moved?: number }>(r)),
   cacheInfo: () => fetch('/api/maintenance/cache').then((r) => json<{ files: number; bytes: number; orphans: number; orphanBytes: number; missing: number; missingBytes: number; clips: number; clipBytes: number; oldThumbs: number; oldThumbBytes: number }>(r)),
+  /** Put the app's Foundry module into the Foundry on this computer (Data/modules/skald). */
+  installModule: () => fetch('/api/foundry/module/install', send('POST', {})).then((r) => json<{ version: string }>(r)),
   cleanCache: (includeMissing: boolean) => fetch('/api/maintenance/clean-cache', send('POST', { includeMissing })).then((r) => json<{ removed: number; bytes: number }>(r)),
   libraryExportUrl: () => `/api/library/export?lang=${lang}`,
   importLibrary: (data: unknown) => fetch('/api/library/import', send('POST', data)).then((r) => json<{ restored: number; notFound: number; playlistsAdded: number; projectsAdded: string[] }>(r)),

@@ -133,10 +133,15 @@
 /* ambience and sounds */
 .st-layers { padding: 10px 16px 12px; }
 .st-lhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding: 0 10px; }
-.st-lscreen { padding: 4px; }
+.st-lscreen { padding: 4px; container: lscreen / inline-size; }
 .st-layer { display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(90px, 150px) 52px 32px; align-items: center; gap: 10px; min-height: 34px; padding: 1px 2px 1px 10px; }
 .st-layer .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-layer .nm small { margin-left: 6px; }
+/* A narrow list (a room card, a phone): the level goes under the name. */
+@container lscreen (max-width: 400px) {
+  .st-layer { grid-template-columns: 10px minmax(0, 1fr) 46px 30px; row-gap: 2px; gap: 2px 8px; padding: 4px 2px 4px 10px; }
+  .st-layer > .st-lvl { grid-column: 2 / -1; grid-row: 2; }
+}
 .st-db { text-align: right; white-space: nowrap; }
 .st-x { width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; }
 .st-x span { width: 26px; height: 26px; display: grid; place-items: center; }
@@ -190,3 +195,57 @@
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .st-edithint { margin: 0 20px 8px; font-size: 12px; line-height: 1.4; color: var(--color-ink-3); }
+/* "В комнатах звучит ещё…": a quiet link under the console's layers. */
+.st-rooms-note { display: block; width: 100%; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; background: none; border: 0; }
+
+/* ---------- rooms: the left column's second face ---------- */
+/* "Деки | Комнаты": a strip of its own above the column, like the tabs over the pads. */
+.st-side { padding: 12px 16px 10px; }
+.st-side .st-btn small { margin-left: 2px; min-width: 18px; padding: 2px 5px; border-radius: 3px; text-align: center; font: 700 10.5px/1 var(--font-sans); letter-spacing: 0; }
+
+/* the table: a deck-like head of the rooms, with no fader; then the rooms' heading */
+.st-rtable .st-deck-grid { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "jog disp" "ctl ctl"; }
+.st-ralso { flex: 1 1 200px; align-self: flex-end; padding-bottom: 8px; }
+.st-rsect { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px 9px; }
+@container (max-width: 380px) {
+  .st-rtable .st-deck-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "disp" "ctl"; }
+}
+
+/* a room: a deck whose display shows its name, music and playlist */
+.st-rname { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 6px; }
+.st-rname h3 { flex: 1; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-rdeck .st-rname h3 { cursor: text; }
+.st-rdeck .st-dwave { margin-top: 6px; }
+.st-rmode { width: 150px; }
+.st-rpick { padding: 0 12px 0 8px; gap: 4px; }
+.st-rfoot { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.st-rinput { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; outline: none; font: inherit; }
+
+/* the players' well and their tokens */
+.st-rwell { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 4px; min-height: 66px; padding: 8px 8px 6px; }
+.st-rempty { align-self: center; padding: 0 6px; font-size: 12px; line-height: 1.4; }
+.st-token { --t: #8a939d; position: relative; width: 58px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 2px; cursor: grab; outline: none; }
+.st-token:active { cursor: grabbing; }
+.st-token .face { width: 42px; height: 42px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; transition: box-shadow .12s, transform .12s; background: color-mix(in srgb, var(--t) 35%, #101215); box-shadow: 0 0 0 2px var(--t); }
+.st-token img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.st-token b { font: 700 17px/1 var(--font-sans); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.st-token .nm { max-width: 100%; font: 600 11px/1.2 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-token .hear { position: absolute; top: 32px; left: calc(50% + 11px); width: 11px; height: 11px; border-radius: 50%; background: var(--color-ok); }
+.st-token.mute .hear { background: var(--color-warn); }
+.st-token.err .hear { background: var(--color-err); }
+.st-token.off .face, .st-token.off .nm { opacity: .45; }
+.st-token.off .hear { background: var(--color-ink-3); }
+.st-token .wh { position: absolute; top: -3px; left: calc(50% + 8px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--color-deck-a); color: #06121a; font: 800 10px/1 var(--font-sans); }
+.st-token:hover .face { box-shadow: 0 0 0 2px var(--t), 0 0 0 5px color-mix(in srgb, var(--t) 28%, transparent); }
+.st-token:focus-visible .face { box-shadow: 0 0 0 2px var(--t), 0 0 0 5px var(--color-ok); }
+.st-token.is-drop .face { transform: scale(1.08); box-shadow: 0 0 0 3px var(--color-ok), 0 0 16px var(--color-ok); }
+
+.st-rnew { padding: 12px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.st-rnew .st-btn { padding-left: 8px; gap: 4px; }
+.st-rnew .st-rhint { flex: 1 1 220px; }
+.st-rhint { margin: 0; font-size: 12px; line-height: 1.4; }
+.st-rwarn { padding: 10px 16px; font-size: 13px; line-height: 1.4; }
+@container (max-width: 470px) {
+  .st-rmode { width: 120px; }
+  .st-rpick { padding: 0 10px 0 6px; }
+}

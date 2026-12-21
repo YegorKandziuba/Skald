@@ -106,6 +106,15 @@ Hooks.once('ready', () => {
     if (!connected) bridge?.clientGone(user.id);
     else if (bridge) window.setTimeout(report, 2000);
   });
+  // The console's rooms show the world's users with their names, colours and their characters' tokens.
+  for (const hook of ['createUser', 'updateUser', 'deleteUser']) Hooks.on(hook, () => bridge?.sendStatus());
+  // A character's picture or token changed (not its hit points: those change all through a fight).
+  Hooks.on('updateActor', (actor: unknown, changes: unknown) => {
+    const id = (actor as { id?: string } | null)?.id;
+    const c = changes as { img?: unknown; prototypeToken?: { texture?: { src?: unknown } } } | null;
+    if (c?.img === undefined && c?.prototypeToken?.texture?.src === undefined) return;
+    if (id && game.users.contents.some((u) => u.character?.id === id)) bridge?.sendStatus();
+  });
 
   const mod = game.modules.get(MODULE_ID);
   // loopBuffer: for checking a loop seam from the console.

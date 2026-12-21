@@ -6,9 +6,15 @@
 @import "@fontsource-variable/ibm-plex-sans";
 @import "@fontsource/fira-sans-condensed/600.css";
 @import "@fontsource/fira-sans-condensed/700.css";
+/* Faces of the «Фэнтези» theme, the same way: Alegreya Sans for the text, Forum for the big names. */
+@import "@fontsource/alegreya-sans/400.css";
+@import "@fontsource/alegreya-sans/500.css";
+@import "@fontsource/alegreya-sans/700.css";
+@import "@fontsource/forum";
 @import "./console/console.css";
 @import "./console/classic.css";
 @import "./console/studio.css";
+@import "./console/fantasy.css";
 
 @theme {
   --color-bg: #0b0f14;

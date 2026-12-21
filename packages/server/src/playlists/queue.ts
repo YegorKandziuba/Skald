@@ -27,11 +27,25 @@ interface QueueState {
 /** How long before the end of a track the auto-mix starts the next one, on top of the transition itself. */
 const AUTO_MARGIN_MS = 400;
 
-function shuffled<T>(list: T[], avoidFirst?: T): T[] {
+export function shuffled<T>(list: T[], avoidFirst?: T): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; }
   if (a.length > 1 && a[0] === avoidFirst) [a[0], a[1]] = [a[1]!, a[0]!];
   return a;
+}
+
+/**
+ * The order a playlist plays in: only tracks ready for Foundry, shuffled if the playlist says so,
+ * starting from track `index` of its list. Throws when nothing is ready.
+ */
+export function playOrder(playlist: Playlist, index: number, ready: (trackId: string) => boolean): { order: string[]; at: number } {
+  const ok = playlist.trackIds.filter(ready);
+  if (!ok.length) throw new PlaylistError(playlist.trackIds.length ? 'В плейлисте нет треков, готовых для Foundry' : 'Плейлист пуст: добавьте в него треки');
+  const first = playlist.trackIds[index];
+  let order = playlist.shuffle ? shuffled(ok) : ok;
+  // Starting from a chosen track: it goes first, the shuffle (if any) follows.
+  if (first && order.includes(first)) order = playlist.shuffle ? [first, ...order.filter((x) => x !== first)] : order;
+  return { order, at: first && order.includes(first) ? order.indexOf(first) : 0 };
 }
 
 export class QueueService {
@@ -67,13 +81,7 @@ export class QueueService {
   start(playlistId: number, index = 0) {
     const playlist = this.playlists.get(playlistId);
     if (!playlist) throw new PlaylistError('Плейлист не найден');
-    const ready = playlist.trackIds.filter((id) => { const t = this.repo.get(id); return !!t?.foundryPath && !t.missing; });
-    if (!ready.length) throw new PlaylistError(playlist.trackIds.length ? 'В плейлисте нет треков, готовых для Foundry' : 'Плейлист пуст: добавьте в него треки');
-    const first = playlist.trackIds[index];
-    let order = playlist.shuffle ? shuffled(ready) : ready;
-    // Starting from a chosen track: it goes first, the shuffle (if any) follows.
-    if (first && order.includes(first)) order = playlist.shuffle ? [first, ...order.filter((x) => x !== first)] : order;
-    const at = first && order.includes(first) ? order.indexOf(first) : 0;
+    const { order, at } = playOrder(playlist, index, (id) => { const t = this.repo.get(id); return !!t?.foundryPath && !t.missing; });
     this.#s = { playlist, order, index: at, deck: null, soundId: null, active: true, finished: false, lastLap: false, endedSoundId: null, autoAt: null };
     this.#playCurrent();
   }

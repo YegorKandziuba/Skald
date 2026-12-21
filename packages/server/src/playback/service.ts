@@ -5,16 +5,22 @@
 // and moves the crossfader to it (smooth), closes the outgoing deck through a low-pass filter (filter wash),
 // or cuts on the peak of a stinger (impact cut). Ambience plays as up to six looping layers, sound effects as
 // one-shots that can make the music and ambience dip.
+//
+// Rooms take players away from the table: a room has its own music (one track, changed with a crossfade), its own
+// layers and sounds, and either replaces the table for its players or plays on top of it. A whisper is a sound only
+// some players hear. The server only labels each sound with its room or listeners and tells everyone who is where;
+// each Foundry client works out for itself what it hears (see `hears` in the shared package).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
-  BUSES, DECKS, FILTER_OPEN_HZ, PARAM_DEFAULTS, PARAMS, dbToGain, otherDeck, playGainDb, rampValue, xfadeGain,
-  type AudioCommand, type BusId, type DeckId, type DeckStatus, type DeckView, type MixSettings, type ParamId,
-  type PlaybackSnapshot, type PlaybackView, type QueueView, type Ramp, type SceneLayer, type SoundState, type Track, type TrackKind, type TransitionPreset,
+  BUSES, DECKS, FILTER_OPEN_HZ, PARAM_DEFAULTS, PARAMS, ROOM_MODES, dbToGain, otherDeck, playGainDb, rampValue, xfadeGain,
+  type AudioCommand, type Audience, type BusId, type DeckId, type DeckStatus, type DeckView, type MixSettings, type ParamId,
+  type PlaybackSnapshot, type PlaybackView, type QueueView, type Ramp, type RoomMode, type RoomQueueView, type SceneLayer, type SoundState, type Track, type TrackKind, type TransitionPreset,
 } from '@skald/shared';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { Hub } from '../ws/hub.ts';
 import { cleanMixSettings } from './settings.ts';
+import { MAX_ROOMS, ROOM_NAME_MAX, memoryRooms, type RoomStore } from './rooms.ts';
 
 interface ActiveSound extends SoundState {
   trackId: string;
@@ -59,6 +65,20 @@ interface Transition {
   oldSoundId: string | null;
 }
 
+interface RoomSlot {
+  id: string;
+  name: string;
+  mode: RoomMode;
+  players: string[];
+  /** The room's music: a sound id, or null. */
+  music: string | null;
+  /** The room's music volume, 0..1: the next track starts at it. */
+  volume: number;
+}
+
+/** Where a sound goes: the table (null), a room, or a whisper to some players. */
+type Where = { room: string; to?: undefined } | { to: string[]; room?: undefined } | null;
+
 /** Cuts the clip a long track's loop plays from: track, loop start and end, seam length in ms. */
 export type LoopClipper = (trackId: string, start: number, end: number, smoothMs: number) => Promise<{ src: string; offset: number }>;
 
@@ -70,6 +90,11 @@ export interface MixStore {
 const BUS_FOR_KIND: Record<TrackKind, BusId> = { music: 'music', ambience: 'environment', sfx: 'interface' };
 const STOP_FADE: Record<BusId, number> = { music: 1500, environment: 2000, interface: 150 };
 const MAX_LAYERS = 6;
+/** Moving between rooms: what a player stops hearing fades out, what they start hearing fades in. */
+const ROOM_FADE_MS = 2000;
+/** A room's music changes with a crossfade this long. */
+const ROOM_MUSIC_FADE_MS = 2500;
+const MAX_WHISPER = 32;
 const WASH_HZ = 300;
 const IMPACT_CUT_MS = 200;
 /**
@@ -98,19 +123,29 @@ export class PlaybackService {
   #params = Object.fromEntries(PARAMS.map((p) => [p, { from: PARAM_DEFAULTS[p], to: PARAM_DEFAULTS[p], ms: 0, since: 0 }])) as Record<ParamId, Move>;
   #talk = false;
   #transition: Transition | null = null;
+  #rooms: RoomSlot[] = [];
+  #monitor: string | null = null;
   /** The playlist queue listens to every change (to follow the decks) and shows itself in the view. */
   onChange: (() => void) | null = null;
   /** A deck's track played to its end by itself (not stopped by anyone). */
   onDeckEnded: ((deck: DeckId, soundId: string) => void) | null = null;
   queueView: () => QueueView | null = () => null;
+  /** The rooms' playlists follow every change too (a room removed, its music stopped or replaced by hand). */
+  onRoomsChange: (() => void) | null = null;
+  /** A room's music played to its end by itself: its playlist moves on. */
+  onRoomMusicEnded: ((room: string, soundId: string) => void) | null = null;
+  roomQueueView: (room: string) => RoomQueueView | null = () => null;
 
   /** Set by the server: cuts loop clips for long tracks. */
   loopClipper: LoopClipper | null = null;
   /** The newest loop request per deck: a slow clip must not override a newer request. */
   #loopRequest: Record<DeckId, number> = { A: 0, B: 0 };
 
-  constructor(private readonly repo: LibraryRepo, private readonly hub: Hub, private readonly store: MixStore) {
+  constructor(private readonly repo: LibraryRepo, private readonly hub: Hub, private readonly store: MixStore, private readonly roomStore: RoomStore = memoryRooms()) {
     this.settings = store.load();
+    const saved = roomStore.load();
+    this.#rooms = saved.rooms.map((r) => ({ ...r, players: [...r.players], music: null, volume: r.volume ?? 1 }));
+    this.#monitor = saved.monitor;
   }
 
   // ---------------------------------------------------------------- plumbing
@@ -129,6 +164,7 @@ export class PlaybackService {
     // The consoles and the game master's panel in Foundry.
     this.hub.broadcast({ type: 'playback.state', state: this.view(), serverTime: Date.now() }, 'all');
     this.onChange?.();
+    this.onRoomsChange?.();
   }
 
   /**
@@ -139,17 +175,23 @@ export class PlaybackService {
     if (this.#sounds.size || !snap.sounds.length) return false;
     const now = Date.now();
     for (const b of BUSES) if (snap.buses?.[b]) this.buses[b] = { volume: clamp(snap.buses[b].volume, 0, 1) };
+    const gone: AudioCommand[] = [];
     for (const st of snap.sounds) {
+      // A room removed while the server was away: nobody is in it, its sounds go.
+      const room = st.room ? this.#rooms.find((r) => r.id === st.room) : undefined;
+      if (st.room && !room) { gone.push({ op: 'stop', id: st.id, fadeMs: ROOM_FADE_MS }); continue; }
       const trackId = path.basename(st.src, path.extname(st.src));
       const t = this.repo.get(trackId);
       const s: ActiveSound = {
         id: st.id, bus: st.bus, deck: st.deck, src: st.src, loop: st.loop, volume: st.volume, duration: st.duration, offset: st.offset,
         duck: st.duck, loopStart: st.loopStart, loopEnd: st.loopEnd, loopSmoothMs: st.loopSmoothMs, loopClip: st.loopClip,
+        room: st.room, to: st.to,
         since: now, trackId, title: t?.title ?? trackId,
         kind: t?.kind ?? (st.bus === 'environment' ? 'ambience' : st.bus === 'interface' ? 'sfx' : 'music'),
       };
       this.#sounds.set(s.id, s);
       this.#setEndTimer(s);
+      if (room && s.bus === 'music' && !s.deck) room.music = s.id;
       if (st.deck) {
         const gainDb = t ? playGainDb(t) : 0;
         Object.assign(this.#decks[st.deck], {
@@ -165,6 +207,7 @@ export class PlaybackService {
       if (r) this.#params[p] = { from: r.to, to: r.to, ms: 0, since: now };
     }
     this.#talk = snap.talk != null;
+    this.#sendAll(gone);
     this.#emitView();
     return true;
   }
@@ -231,7 +274,12 @@ export class PlaybackService {
     if (!s) return null;
     clearTimeout(s.endTimer);
     this.#sounds.delete(id);
+    this.#forgetRoomMusic(id);
     return { op: 'stop', id, fadeMs, delayMs };
+  }
+
+  #forgetRoomMusic(id: string) {
+    for (const r of this.#rooms) if (r.music === id) r.music = null;
   }
 
   // ---------------------------------------------------------------- views and snapshot
@@ -254,6 +302,7 @@ export class PlaybackService {
       playing: [...this.#sounds.values()].map((s) => ({
         id: s.id, trackId: s.trackId, title: s.title, kind: s.kind, bus: s.bus, deck: s.deck, loop: s.loop, volume: s.volume,
         duck: !!s.duck, duration: s.duration, since: s.since, offset: s.offset,
+        ...(s.room ? { room: s.room } : {}), ...(s.to ? { to: [...s.to] } : {}),
       })),
       decks,
       mix: {
@@ -263,6 +312,8 @@ export class PlaybackService {
         settings: { ...this.settings },
       },
       queue: this.queueView(),
+      rooms: this.#rooms.map((r) => ({ id: r.id, name: r.name, mode: r.mode, players: [...r.players], music: r.music, volume: r.volume, queue: this.roomQueueView(r.id) })),
+      monitor: this.#monitor,
     };
   }
 
@@ -273,7 +324,10 @@ export class PlaybackService {
     for (const s of this.#sounds.values()) {
       const offset = this.#positionNow(s);
       if (!s.loop && s.duration && offset >= s.duration) continue;
-      sounds.push({ id: s.id, bus: s.bus, deck: s.deck, src: s.src, loop: s.loop, volume: s.volume, duration: s.duration, offset, duck: s.duck, loopStart: s.loopStart, loopEnd: s.loopEnd, loopSmoothMs: s.loopSmoothMs, loopClip: s.loopClip });
+      sounds.push({
+        id: s.id, bus: s.bus, deck: s.deck, src: s.src, loop: s.loop, volume: s.volume, duration: s.duration, offset, duck: s.duck,
+        loopStart: s.loopStart, loopEnd: s.loopEnd, loopSmoothMs: s.loopSmoothMs, loopClip: s.loopClip, room: s.room, to: s.to,
+      });
     }
     const params: Partial<Record<ParamId, Ramp>> = {};
     for (const p of PARAMS) {
@@ -281,7 +335,12 @@ export class PlaybackService {
       const left = m.since + m.ms - now;
       params[p] = left > 0 ? { from: this.#param(p, now), to: m.to, ms: Math.min(left, m.ms) } : { from: m.to, to: m.to, ms: 0 };
     }
-    return { buses: structuredClone(this.buses), sounds, params, talk: this.#talk ? this.settings.talkDepth : null };
+    return { buses: structuredClone(this.buses), sounds, params, talk: this.#talk ? this.settings.talkDepth : null, audience: this.audience() };
+  }
+
+  /** Who is in which room: every Foundry client decides from it what it hears. */
+  audience(): Audience {
+    return { rooms: this.#rooms.map((r) => ({ id: r.id, mode: r.mode, players: [...r.players] })), monitor: this.#monitor };
   }
 
   // ---------------------------------------------------------------- decks
@@ -681,20 +740,56 @@ export class PlaybackService {
   /**
    * "Play now": music through the decks, ambience as a layer, effects as one-shots.
    * A pad may choose the transition (`preset`) and override the track's ducking (`duck`).
+   * `room`: play it in a room (music becomes the room's music); `to`: whisper it to these players.
    */
-  play(p: { trackId: string; volume?: number; preset?: TransitionPreset; duck?: boolean | null }) {
+  play(p: { trackId: string; volume?: number; preset?: TransitionPreset; duck?: boolean | null; room?: string; to?: string[] }) {
     const t = this.#ready(p.trackId);
-    if (t.kind === 'music') return this.#playMusicNow(t, p.preset);
+    const where = this.#where(p);
+    if (t.kind === 'music') {
+      if (where?.to) throw new Error('Музыку нельзя шепнуть: отправьте её в комнату');
+      if (where?.room) { this.#roomMusic(where.room, t); return; }
+      return this.#playMusicNow(t, p.preset);
+    }
     const bus = BUS_FOR_KIND[t.kind];
-    if (bus === 'environment' && this.#layers().length >= MAX_LAYERS) {
+    if (bus === 'environment' && this.#layersAt(where).length >= MAX_LAYERS) {
       throw new Error(`Слоёв эмбиента уже ${MAX_LAYERS}: сначала уберите один`);
     }
-    this.#send(this.#add(this.#soundFor(t, p.volume ?? 1, p.duck ?? null), t.kind === 'ambience' ? 2000 : 0));
+    const s = this.#soundFor(t, p.volume ?? 1, p.duck ?? null);
+    if (where?.room) s.room = where.room;
+    if (where?.to) s.to = where.to;
+    this.#send(this.#add(s, t.kind === 'ambience' ? 2000 : 0));
     this.#emitView();
   }
 
-  #layers() {
-    return [...this.#sounds.values()].filter((s) => s.bus === 'environment');
+  /** Where a sound asked for goes: a whisper to real listeners, a room that exists, or the table. */
+  #where(p: { room?: string; to?: string[] }): Where {
+    if (Array.isArray(p.to) && p.to.length) {
+      const to = [...new Set(p.to.filter((x) => typeof x === 'string' && x).map((x) => x.slice(0, 64)))].slice(0, MAX_WHISPER);
+      if (to.length) return { to };
+    }
+    if (p.room) return { room: this.#roomOf(p.room).id };
+    return null;
+  }
+
+  /** Ambience layers in one place (the table, or a room); whispers are not layers of any place. */
+  #layers(room?: string) {
+    return [...this.#sounds.values()].filter((s) => s.bus === 'environment' && !s.to && (s.room ?? null) === (room ?? null));
+  }
+
+  /** Ambience layers in one place: the table, a room, or whispered to the same players. */
+  #layersAt(where: Where) {
+    return [...this.#sounds.values()].filter((s) => s.bus === 'environment' && PlaybackService.#samePlace(s, where));
+  }
+
+  /** Whether a room exists. */
+  hasRoom(id: string): boolean {
+    return this.#rooms.some((r) => r.id === id);
+  }
+
+  /** Same place: the same room, or a whisper to the same players. */
+  static #samePlace(s: SoundState, where: Where) {
+    if (where?.to) return !!s.to && [...s.to].sort().join() === [...where.to].sort().join();
+    return !s.to && (s.room ?? null) === (where?.room ?? null);
   }
 
   #soundFor(t: Track & { foundryPath: string }, volume: number, duck: boolean | null): ActiveSound {
@@ -706,9 +801,10 @@ export class PlaybackService {
     };
   }
 
-  /** Ids of the sounds (outside the decks) now playing a track. */
-  soundsOf(trackId: string): string[] {
-    return [...this.#sounds.values()].filter((s) => s.trackId === trackId && !s.deck).map((s) => s.id);
+  /** Ids of the sounds (outside the decks) now playing a track in one place (the table unless told otherwise). */
+  soundsOf(trackId: string, where: { room?: string; to?: string[] } | null = null): string[] {
+    const w = (where?.to?.length ? { to: where.to } : where?.room ? { room: where.room } : null) as Where;
+    return [...this.#sounds.values()].filter((s) => s.trackId === trackId && !s.deck && PlaybackService.#samePlace(s, w)).map((s) => s.id);
   }
 
   /** Whether a track is the one the audience hears on the decks. */
@@ -718,13 +814,15 @@ export class PlaybackService {
 
   /**
    * An ambience scene: its layers fade in (or glide to their volume when already on),
-   * every other ambience layer fades out.
+   * every other ambience layer fades out. In a room, only that room's layers change.
    */
-  applyScene(layers: SceneLayer[]) {
+  applyScene(layers: SceneLayer[], where: { room?: string; to?: string[] } | null = null) {
+    if (where?.to?.length) throw new Error('Сцену эмбиента можно включить за столом или в комнате, но не шёпотом');
+    const room = where?.room ? this.#roomOf(where.room).id : undefined;
     const wanted = new Map(layers.map((l) => [l.trackId, l.volume]));
     const cmds: (AudioCommand | null)[] = [];
     const kept = new Set<string>();
-    for (const s of this.#layers()) {
+    for (const s of this.#layers(room)) {
       const v = wanted.get(s.trackId);
       if (v === undefined || kept.has(s.trackId)) { cmds.push(this.#drop(s.id, 2000)); continue; }
       kept.add(s.trackId);
@@ -738,7 +836,9 @@ export class PlaybackService {
       if (kept.size >= MAX_LAYERS) break;
       const t = this.repo.get(trackId);
       if (!t?.foundryPath || t.missing) { missing++; continue; }
-      cmds.push(this.#add(this.#soundFor(t as Track & { foundryPath: string }, v, null), 2000));
+      const s = this.#soundFor(t as Track & { foundryPath: string }, v, null);
+      if (room) s.room = room;
+      cmds.push(this.#add(s, 2000));
       kept.add(trackId);
     }
     this.#sendAll(cmds);
@@ -759,6 +859,8 @@ export class PlaybackService {
     if (!s) return;
     if (s.deck) return this.deckVolume(s.deck, volume);
     s.volume = clamp(volume, 0, 2);
+    // The room's music: the room keeps the volume for its next track.
+    for (const r of this.#rooms) if (r.music === id) { r.volume = clamp(s.volume, 0, 1); this.#saveRoomsSoon(); }
     this.#send({ op: 'volume', id, volume: s.volume, rampMs: 120 });
     this.#emitView();
   }
@@ -770,13 +872,14 @@ export class PlaybackService {
     this.#emitView();
   }
 
-  /** Everything fades out; the decks keep their tracks, cued at the start point. */
+  /** Everything fades out, in every room too; the decks keep their tracks, cued at the start point. */
   fadeOutAll(fadeMs = 2500) {
     const t = this.#transition;
     if (t) { clearTimeout(t.timer); this.#transition = null; }
     for (const d of DECKS) this.#haltDeck(d, fadeMs);
     for (const s of this.#sounds.values()) clearTimeout(s.endTimer);
     this.#sounds.clear();
+    for (const r of this.#rooms) r.music = null;
     const cmds: AudioCommand[] = [{ op: 'stopAll', fadeMs }];
     for (const d of DECKS) if (this.#param(FILTER_PARAM[d]) !== FILTER_OPEN_HZ) cmds.push(this.#move(FILTER_PARAM[d], FILTER_OPEN_HZ, 0, fadeMs + 100));
     this.#sendAll(cmds);
@@ -793,6 +896,9 @@ export class PlaybackService {
     if (!s || s.loop) return;
     clearTimeout(s.endTimer);
     this.#sounds.delete(id);
+    const room = this.#rooms.find((r) => r.music === id);
+    this.#forgetRoomMusic(id);
+    if (room) this.onRoomMusicEnded?.(room.id, id);
     if (s.deck && this.#decks[s.deck].soundId === id) {
       const slot = this.#decks[s.deck];
       slot.soundId = null;
@@ -800,6 +906,135 @@ export class PlaybackService {
       slot.position = slot.cueStartSec;
       this.onDeckEnded?.(s.deck, id);
     }
+    this.#emitView();
+  }
+
+  // ---------------------------------------------------------------- rooms
+
+  #roomOf(id: string): RoomSlot {
+    const r = this.#rooms.find((x) => x.id === id);
+    if (!r) throw new Error('Комната не найдена');
+    return r;
+  }
+
+  /**
+   * A room's music: the new track crossfades with the one playing there. The same track again changes nothing,
+   * unless `again` (a playlist that comes back to it). `loop`: as the track is set, unless told. Returns the sound.
+   */
+  #roomMusic(roomId: string, t: Track & { foundryPath: string }, loop?: boolean, again = false): string {
+    const room = this.#roomOf(roomId);
+    const cur = room.music ? this.#sounds.get(room.music) : undefined;
+    if (cur?.trackId === t.id && !again) return cur.id;
+    const cmds: (AudioCommand | null)[] = [cur ? this.#drop(cur.id, ROOM_MUSIC_FADE_MS) : null];
+    const s = this.#soundFor(t, room.volume, null);
+    s.room = room.id;
+    if (loop !== undefined) s.loop = loop;
+    cmds.push(this.#add(s, ROOM_MUSIC_FADE_MS));
+    room.music = s.id;
+    this.#sendAll(cmds);
+    this.#emitView();
+    return s.id;
+  }
+
+  /** For a room's playlist: play a track as the room's music; returns its sound id. */
+  roomMusic(roomId: string, trackId: string, opts: { loop?: boolean; again?: boolean } = {}): string {
+    return this.#roomMusic(roomId, this.#ready(trackId), opts.loop, opts.again);
+  }
+
+  /** The sound playing as a room's music, or null; undefined when there is no such room. */
+  roomMusicId(roomId: string): string | null | undefined {
+    return this.#rooms.find((r) => r.id === roomId)?.music;
+  }
+
+  /** Seconds a sound that plays once has left; null for a loop or an unknown sound. */
+  secondsLeft(id: string): number | null {
+    const s = this.#sounds.get(id);
+    if (!s || s.loop || !s.duration) return null;
+    return Math.max(0, s.duration - this.#positionNow(s) + Math.max(0, s.since - Date.now()) / 1000);
+  }
+
+  /** A new room; the players given move into it at once. Returns its id. */
+  createRoom(name: string, mode: RoomMode = 'replace', players: string[] = []): string {
+    if (this.#rooms.length >= MAX_ROOMS) throw new Error(`Комнат уже ${MAX_ROOMS}: сначала уберите одну`);
+    const room: RoomSlot = {
+      id: newId(), name: String(name ?? '').trim().slice(0, ROOM_NAME_MAX) || `Комната ${this.#rooms.length + 1}`,
+      mode: ROOM_MODES.includes(mode) ? mode : 'replace', players: [], music: null, volume: 1,
+    };
+    this.#rooms.push(room);
+    for (const u of Array.isArray(players) ? players : []) this.#place(u, room);
+    this.#roomsChanged();
+    return room.id;
+  }
+
+  updateRoom(id: string, patch: { name?: string; mode?: RoomMode; volume?: number }) {
+    const r = this.#roomOf(id);
+    const name = typeof patch.name === 'string' ? patch.name.trim().slice(0, ROOM_NAME_MAX) : '';
+    const mode = patch.mode && ROOM_MODES.includes(patch.mode) && patch.mode !== r.mode ? patch.mode : null;
+    if (typeof patch.volume === 'number' && Number.isFinite(patch.volume)) {
+      // The fader: the music playing now glides there; nobody moves, so no new audience for the clients.
+      r.volume = clamp(patch.volume, 0, 1);
+      const s = r.music ? this.#sounds.get(r.music) : undefined;
+      if (s) { s.volume = r.volume; this.#send({ op: 'volume', id: s.id, volume: s.volume, rampMs: 120 }); }
+    }
+    if (name) r.name = name;
+    if (mode) r.mode = mode;
+    if (mode) return this.#roomsChanged();
+    // A fader sends many updates in a row: the settings table is written once it rests.
+    if (name) this.#saveRooms();
+    else this.#saveRoomsSoon();
+    this.#emitView();
+  }
+
+  #saveTimer: NodeJS.Timeout | undefined;
+  #saveRoomsSoon() {
+    clearTimeout(this.#saveTimer);
+    this.#saveTimer = setTimeout(() => this.#saveRooms(), 500);
+    this.#saveTimer.unref?.();
+  }
+
+  /** The room's sounds fade out and its players are back at the table, hearing it again. */
+  removeRoom(id: string) {
+    const r = this.#roomOf(id);
+    const cmds = [...this.#sounds.values()].filter((s) => s.room === id).map((s) => this.#drop(s.id, ROOM_FADE_MS));
+    this.#rooms = this.#rooms.filter((x) => x !== r);
+    if (this.#monitor === id) this.#monitor = null;
+    this.#saveRooms();
+    this.#sendAll([...cmds, this.#audienceCmd()]);
+    this.#emitView();
+  }
+
+  /** Move a player into a room, or back to the table (null). */
+  movePlayer(userId: string, roomId: string | null) {
+    if (typeof userId !== 'string' || !userId) return;
+    this.#place(userId, roomId ? this.#roomOf(roomId) : null);
+    this.#roomsChanged();
+  }
+
+  /** The game master listens to a room (null: the table). */
+  setMonitor(roomId: string | null) {
+    this.#monitor = roomId ? this.#roomOf(roomId).id : null;
+    this.#roomsChanged();
+  }
+
+  /** A player is in one room at most. */
+  #place(userId: string, room: RoomSlot | null) {
+    const u = String(userId).slice(0, 64);
+    for (const r of this.#rooms) r.players = r.players.filter((p) => p !== u);
+    if (room && u) room.players.push(u);
+  }
+
+  #audienceCmd(): AudioCommand {
+    return { op: 'audience', audience: this.audience(), fadeMs: ROOM_FADE_MS };
+  }
+
+  #saveRooms() {
+    clearTimeout(this.#saveTimer);
+    this.roomStore.save({ rooms: this.#rooms.map(({ id, name, mode, players, volume }) => ({ id, name, mode, players: [...players], volume })), monitor: this.#monitor });
+  }
+
+  #roomsChanged() {
+    this.#saveRooms();
+    this.#send(this.#audienceCmd());
     this.#emitView();
   }
 }

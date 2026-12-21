@@ -8,12 +8,32 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { IMPORT_METHODS, type ImportMethod } from '@skald/shared';
 import { ImportError, MAX_SOUND_BYTES, type FoundryImport } from '../foundry/import.ts';
+import { installModule, localModule } from '../foundry/module.ts';
 import type { Hub } from '../ws/hub.ts';
 
 const ImportBody = z.object({
   ids: z.array(z.string().min(1).max(64)).min(1).max(1000),
   method: z.enum(IMPORT_METHODS as [ImportMethod, ...ImportMethod[]]).default('skip'),
 });
+
+/**
+ * The desktop app with Foundry on the same computer: put the app's module into Foundry's Data/modules/skald.
+ * `foundryData` is empty when Foundry is elsewhere (upload mode); `moduleDir` is absent outside the desktop app.
+ */
+export function registerModuleRoutes(app: FastifyInstance, foundryData: string, moduleDir: string | undefined) {
+  app.post('/api/foundry/module/install', async (_req, reply) => {
+    if (!moduleDir || !localModule(foundryData, moduleDir)) {
+      return reply.code(409).send({ error: 'Модуль можно поставить только в Foundry на этом же компьютере: укажите папку Data в настройках.' });
+    }
+    try {
+      const version = installModule(foundryData, moduleDir);
+      app.log.warn(`Модуль Skald ${version} записан в ${localModule(foundryData, moduleDir)?.dir}`);
+      return { version };
+    } catch (err) {
+      return reply.code(500).send({ error: `Не удалось записать модуль: ${(err as Error).message}` });
+    }
+  });
+}
 
 export async function registerFoundryRoutes(app: FastifyInstance, foundryImport: FoundryImport, hub: Hub) {
   /** The world's playlists and which of their sounds the library has. */

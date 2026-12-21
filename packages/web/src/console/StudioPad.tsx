@@ -5,6 +5,7 @@ import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import type { PadStatus } from '../padState.ts';
 import { LAYER_MAX, usePadVolume } from '../padVolume.ts';
 import { fmtDb } from './controls.tsx';
+import { dragPad } from '../dnd.ts';
 import { tr } from '../i18n.ts';
 
 const SHORT: Record<PadType, string> = { track: tr('Трек'), tag_pool: tr('Пул'), playlist: tr('Плейлист'), ambience_layer: tr('Слой'), ambience_scene: tr('Сцена'), sfx: tr('Звук') };
@@ -32,7 +33,7 @@ export function StudioPad({ pad, status, subtitle, missing, editing, sound, onPr
   return (
     <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onContextMenu={onMenu} onKeyDown={key} aria-pressed={on}
       title={`${SHORT[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr`. Громкость ${fmtDb(vol.value)}, крутите колёсиком` : ''}`}
-      draggable={editing} onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; }}
+      draggable onDragStart={(e) => { if (editing) { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; } else dragPad(e, pad.id, pad.label); }}
       className={`st-pad ${on ? 'on' : ''} ${status === 'cued' ? 'cued' : ''} ${missing ? 'missing' : ''} ${vol.value !== null ? 'withvol' : ''}`}
       style={{ '--k': studioPadColor(pad) } as CSSProperties}>
       <span className="t" style={pad.type === 'tag_pool' && !editing ? { paddingRight: 24 } : undefined}>{on ? '● ' : ''}{status === 'cued' ? tr('в деке') : SHORT[pad.type]}</span>

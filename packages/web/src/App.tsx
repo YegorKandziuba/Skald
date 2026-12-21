@@ -6,21 +6,25 @@ import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { Library } from './Library.tsx';
 import { Playlists } from './Playlists.tsx';
+
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { Setup } from './Setup.tsx';
 import { Soundboard } from './Soundboard.tsx';
 import { ContextMenuHost } from './ContextMenu.tsx';
 import { TrackPanel } from './TrackPanel.tsx';
-import { usePref } from './util.ts';
+import { useMedia, usePref } from './util.ts';
 import { useHelp, useHotkeys } from './hotkeys.tsx';
 import { Guide } from './Guide.tsx';
-import { carriesTracks, droppedTracks } from './dnd.ts';
+import { UpdateDialog } from './UpdateDialog.tsx';
+import { useModuleAfterUpdate } from './updates.ts';
+import { carriesPad, carriesPlaylist, carriesTracks, droppedTracks } from './dnd.ts';
 import { addTracksToPlaylist } from './Playlists.tsx';
 import { padInputFor } from './TrackPanel.tsx';
-import { useTheme } from './theme.ts';
+import { useStudio } from './theme.ts';
 import { KnobDefs } from './console/controls.tsx';
 import { ConsoleHeader, MasterPanel } from './console/Header.tsx';
 import { Decks, Layers, Mixer } from './console/Decks.tsx';
+import { Rooms } from './console/Rooms.tsx';
 import { tr } from './i18n.ts';
 
 /** How long a dragged track hovers over a tab before the tab opens (as in file managers). */
@@ -82,8 +86,21 @@ function ErrorToast() {
   );
 }
 
-type Screen = 'pads' | 'console' | 'library' | 'playlists';
-const SCREENS: [Screen, string][] = [['pads', tr('Пэды')], ['console', tr('Пульт')], ['playlists', tr('Плейлисты')], ['library', tr('Библиотека')]];
+// On a phone every part is a screen of its own; on a wide screen the left column shows the decks or the rooms,
+// and the right one the pads, playlists or library.
+type Screen = 'pads' | 'console' | 'library' | 'playlists' | 'players';
+const SCREENS: [Screen, string][] = [['pads', tr('Пэды')], ['console', tr('Пульт')], ['playlists', tr('Плейлисты')], ['library', tr('Библиотека')], ['players', tr('Комнаты')]];
+const RIGHT_TABS = SCREENS.filter(([id]) => id !== 'console' && id !== 'players');
+type Side = 'decks' | 'rooms';
+/** What a track dragged onto a tab does: pads and playlists take it right there. */
+const tabHint = (id: Screen) => id === 'library' ? undefined : tr('Перетащите сюда трек: вкладка откроется, или отпустите прямо здесь — трек добавится');
+
+// Stable functions (outside the component): the hook runs again only when the server's info changes.
+const moduleUpdated = (version: string) => {
+  useStore.setState({ notice: tr`Модуль Skald в Foundry обновлён до ${version}. Перезагрузите мир в Foundry (F5), чтобы он заработал.` });
+  void api.info().then((info) => useStore.setState({ info }));
+};
+const moduleUpdateFailed = (message: string) => useStore.setState({ lastError: tr`Не удалось обновить модуль в Foundry: ${message}` });
 
 export function App() {
   const tracks = useStore((s) => s.tracks);
@@ -93,11 +110,17 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const updateOpen = useStore((s) => s.updateOpen);
+  useModuleAfterUpdate(info, moduleUpdated, moduleUpdateFailed);
   // Phones show one screen at a time; wide screens keep the DJ column and show pads or the library next to it.
   const [screen, setScreen] = usePref<Screen>('skald.screen', 'pads');
-  const right: Screen = screen === 'console' ? 'pads' : screen;
+  const right: Screen = screen === 'console' || screen === 'players' ? 'pads' : screen;
+  const wide = useMedia('(min-width: 1024px)');
+  const [side, setSide] = usePref<Side>('skald.aside', 'decks');
+  const roomsCount = useStore((s) => s.playback?.rooms.length ?? 0);
+  const roomsHere = wide && side === 'rooms';
   const help = useHelp();
-  const studio = useTheme((s) => s.theme) === 'studio';
+  const studio = useStudio();
   const openSearch = useCallback(() => {
     setScreen('library');
     window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-library-search]')?.focus(), 50);
@@ -134,6 +157,17 @@ export function App() {
       else if (id === 'playlists') dropOnPlaylists(ids);
     },
   });
+  // Something to play dragged over "Комнаты": the rooms open after a moment, ready to take it.
+  const sideSpring = useRef<number | null>(null);
+  const sideDrag = (id: Side) => ({
+    onDragEnter: (e: DragEvent) => {
+      if (!(carriesTracks(e) || carriesPad(e) || carriesPlaylist(e)) || side === id) return;
+      e.preventDefault();
+      if (sideSpring.current) window.clearTimeout(sideSpring.current);
+      sideSpring.current = window.setTimeout(() => { sideSpring.current = null; setSide(id); }, SPRING_MS);
+    },
+    onDragLeave: () => { if (sideSpring.current) { window.clearTimeout(sideSpring.current); sideSpring.current = null; } },
+  });
   const [autoOpened, setAutoOpened] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   // First run: the setup steps. Later, a folder that went missing: the settings, once.
@@ -144,6 +178,8 @@ export function App() {
   }, [info, autoOpened]);
 
   const current = tracks.find((t) => t.id === previewId) ?? null;
+  /** A right-side screen: on a phone the one chosen, on a wide screen the tab chosen. */
+  const shown = (id: Screen) => (wide ? right === id : screen === id) ? 'flex' : 'hidden';
 
   /** Show a track in the panel, ready to listen from its start point. */
   const select = (t: Track, play = false) => {
@@ -172,25 +208,34 @@ export function App() {
       {help.open && <Guide onClose={help.hide} start={help.section} />}
       {settingsOpen && <SettingsDialog info={info} onClose={() => setSettingsOpen(false)} onSetup={() => { setSettingsOpen(false); setSetupOpen(true); }} />}
       {setupOpen && <Setup onClose={() => setSetupOpen(false)} onGuide={() => help.show()} />}
+      {updateOpen && <UpdateDialog onClose={() => useStore.setState({ updateOpen: false })} />}
       <ErrorToast />
       <ContextMenuHost />
       <div className="st-row3 flex min-h-0 min-w-0 flex-1">
         {/* The decks and the layers scroll; the mixer under them stays in reach. */}
         <aside className={`st-aside min-h-0 w-full min-w-0 flex-col lg:flex lg:w-[min(586px,44vw)] xl:w-[min(680px,40vw)] lg:shrink-0 ${screen === 'console' ? 'flex' : 'hidden'}`}>
+          {wide && (
+            <div className={`st-side st-modes ${studio ? 'st-module' : ''}`} role="tablist" aria-label={tr('Левая панель')}>
+              {([['decks', tr('Деки')], ['rooms', tr('Комнаты')]] as [Side, string][]).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={side === id} onClick={() => setSide(id)} {...sideDrag(id)}
+                  className="st-btn st-mode" title={id === 'rooms' ? tr('Игроки за столом и в комнатах; перетащите сюда трек, чтобы открыть') : undefined}>
+                  <span className="st-dot" />{label}{id === 'rooms' && roomsCount > 0 && <small>{roomsCount}</small>}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="st-scroll">
-            <MasterPanel />
-            <Decks />
-            <Layers />
+            {roomsHere ? <Rooms /> : <><MasterPanel /><Decks /><Layers /></>}
           </div>
-          <Mixer />
+          {!roomsHere && <Mixer />}
         </aside>
         {/* min-w-0: without it a long track title widens the whole window. */}
         <main className={`min-h-0 w-full min-w-0 flex-1 flex-col lg:flex ${screen !== 'console' ? 'flex' : 'hidden'} ${studio ? 'st-module' : ''}`}>
           {studio && (
             <div className="st-modes st-desk" role="tablist" aria-label={tr('Правая панель')}>
-              {SCREENS.filter(([id]) => id !== 'console').map(([id, label]) => (
+              {RIGHT_TABS.map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={right === id} onClick={() => setScreen(id)} {...tabDrag(id)}
-                  title={id === 'library' ? undefined : tr('Перетащите сюда трек: вкладка откроется, или отпустите прямо здесь — трек добавится')}
+                  title={tabHint(id)}
                   className="st-btn st-mode" style={springOver === id ? { ['--d' as string]: 'var(--color-ok)', color: 'var(--color-ok)' } : undefined}>
                   <span className="st-dot" />{label}
                 </button>
@@ -199,24 +244,25 @@ export function App() {
           )}
           {!studio && (
             <div className="hidden gap-1 border-b border-line px-3 pt-3 lg:flex" role="tablist" aria-label={tr('Правая панель')}>
-              {SCREENS.filter(([id]) => id !== 'console').map(([id, label]) => (
+              {RIGHT_TABS.map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={right === id} onClick={() => setScreen(id)} {...tabDrag(id)}
-                  title={id === 'library' ? undefined : tr('Перетащите сюда трек: вкладка откроется, или отпустите прямо здесь — трек добавится')}
+                  title={tabHint(id)}
                   className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-semibold transition ${springOver === id ? 'border-ok bg-ok/15 text-ink' : right === id ? 'border-line border-b-bg bg-bg text-ink' : 'border-transparent text-ink-3 hover:text-ink-2'}`}>{label}</button>
               ))}
             </div>
           )}
-          <div className={`min-h-0 min-w-0 flex-1 flex-col ${right === 'pads' ? 'flex' : 'hidden'}`}><Soundboard preview={{ previewId, previewing: playing, onPreview: togglePreview }} /></div>
-          <div className={`min-h-0 min-w-0 flex-1 flex-col ${right === 'playlists' ? 'flex' : 'hidden'}`}><Playlists previewId={previewId} previewing={playing} onPreview={togglePreview} /></div>
-          <div className={`min-h-0 min-w-0 flex-1 flex-col ${right === 'library' ? 'flex' : 'hidden'}`}><Library previewId={previewId} previewing={playing} onOpen={(t) => select(t)} onPreview={togglePreview} /></div>
+          <div className={`min-h-0 min-w-0 flex-1 flex-col ${shown('pads')}`}><Soundboard preview={{ previewId, previewing: playing, onPreview: togglePreview }} /></div>
+          <div className={`min-h-0 min-w-0 flex-1 flex-col ${shown('playlists')}`}><Playlists previewId={previewId} previewing={playing} onPreview={togglePreview} /></div>
+          <div className={`min-h-0 min-w-0 flex-1 flex-col ${shown('library')}`}><Library previewId={previewId} previewing={playing} onOpen={(t) => select(t)} onPreview={togglePreview} /></div>
+          {!wide && screen === 'players' && <div className="st-scroll"><Rooms /></div>}
         </main>
       </div>
       <audio ref={audioRef} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
       {current && audioRef.current && <TrackPanel audio={audioRef.current} track={current} playing={playing} onClose={closePanel} />}
-      <nav className={`grid grid-cols-4 pb-[env(safe-area-inset-bottom)] lg:hidden ${studio ? 'st-nav' : 'border-t border-line bg-panel'}`} aria-label={tr('Экраны')}>
+      <nav className={`grid grid-cols-5 pb-[env(safe-area-inset-bottom)] lg:hidden ${studio ? 'st-nav' : 'border-t border-line bg-panel'}`} aria-label={tr('Экраны')}>
         {SCREENS.map(([id, label]) => (
           <button key={id} type="button" aria-pressed={screen === id} onClick={() => setScreen(id)}
-            className={`py-3.5 text-[13px] font-semibold ${screen === id ? 'text-ink' : 'text-ink-3'}`}>{label}</button>
+            className={`min-w-0 truncate px-0.5 py-3.5 text-[12px] font-semibold sm:text-[13px] ${screen === id ? 'text-ink' : 'text-ink-3'}`}>{label}</button>
         ))}
       </nav>
     </div>

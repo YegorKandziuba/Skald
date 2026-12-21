@@ -33,10 +33,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.os }}
+          # latest*.yml and the blockmap: what the app's own updater reads (the newest release, its files and sha512).
           path: |
             packages/desktop/release-*/Skald-Setup-*.exe
+            packages/desktop/release-*/Skald-Setup-*.exe.blockmap
+            packages/desktop/release-*/latest.yml
             packages/desktop/release-*/Skald-*.AppImage
             packages/desktop/release-*/skald_*.deb
+            packages/desktop/release-*/latest-linux.yml
           if-no-files-found: error
           compression-level: 0
 
@@ -75,4 +79,5 @@ jobs:
         run: |
           dir="release-assets/v$V"
           gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Skald $V" --notes-file "$dir/notes.md" \
-            "$dir/module.json" "$dir/module.zip" "$dir/Skald-Setup-$V.exe" "$dir/Skald-$V.AppImage" "$dir/skald_${V}_amd64.deb"
+            "$dir/module.json" "$dir/module.zip" "$dir/Skald-Setup-$V.exe" "$dir/Skald-$V.AppImage" "$dir/skald_${V}_amd64.deb" \
+            "$dir/latest.yml" "$dir/latest-linux.yml" "$dir/Skald-Setup-$V.exe.blockmap"

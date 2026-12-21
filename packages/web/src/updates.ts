@@ -1,7 +1,8 @@
 // Once a day the console asks GitHub whether a newer Skald is out. It can be switched off in the settings;
 // nothing else ever leaves the computer.
 import { useEffect, useState } from 'react';
-import { newerVersion, PROJECT } from '@skald/shared';
+import { newerVersion, PROJECT, type ServerInfo } from '@skald/shared';
+import { api } from './api.ts';
 
 const OFF_KEY = 'skald.updates';
 const CACHE_KEY = 'skald.latestRelease';
@@ -47,4 +48,52 @@ export function useNewerRelease(current: string | undefined): { version: string;
     return () => ctrl.abort();
   }, [current]);
   return latest && current && newerVersion(latest.tag, current) ? { version: latest.tag.replace(/^v/i, ''), url: latest.url } : null;
+}
+
+// "The app and the module": the choice is remembered, and the module goes into Foundry once the new version runs.
+const WITH_MODULE_KEY = 'skald.updateWithModule';
+const MODULE_AFTER_KEY = 'skald.moduleAfterUpdate';
+const WEEK = 7 * DAY;
+
+export function updateWithModule(): boolean {
+  try { return localStorage.getItem(WITH_MODULE_KEY) !== 'no'; } catch { return true; }
+}
+
+export function setUpdateWithModule(on: boolean) {
+  try { localStorage.setItem(WITH_MODULE_KEY, on ? 'yes' : 'no'); } catch { /* private mode */ }
+}
+
+/** Remember to put the module into Foundry when version `version` starts (the restart clears the page). */
+export function moduleAfterUpdate(version: string | null) {
+  try {
+    if (version) localStorage.setItem(MODULE_AFTER_KEY, JSON.stringify({ version, at: Date.now() }));
+    else localStorage.removeItem(MODULE_AFTER_KEY);
+  } catch { /* private mode */ }
+}
+
+/**
+ * After an update with "the app and the module": once the new version answers, its module goes into the Foundry on
+ * this computer. Waits while the old version still runs (the installer may be slow); forgets the wish after a week.
+ */
+function readWish(): { version: string; at: number } | null {
+  try {
+    const w = JSON.parse(localStorage.getItem(MODULE_AFTER_KEY) ?? 'null') as { version?: unknown; at?: unknown } | null;
+    return w && typeof w.version === 'string' && typeof w.at === 'number' ? { version: w.version, at: w.at } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useModuleAfterUpdate(info: ServerInfo | null, done: (version: string) => void, failed: (message: string) => void) {
+  useEffect(() => {
+    if (!info) return;
+    const wish = readWish();
+    if (!wish) return;
+    if (Date.now() - wish.at > WEEK) { moduleAfterUpdate(null); return; }
+    if (newerVersion(wish.version, info.version)) return;
+    moduleAfterUpdate(null);
+    const m = info.foundryModule;
+    if (!m || m.installed === m.bundled) return;
+    api.installModule().then((r) => done(r.version), (e: Error) => failed(e.message));
+  }, [info, done, failed]);
 }

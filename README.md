@@ -12,6 +12,7 @@
 - **Плейлисты** сами ведут обе деки: каждая смена трека — настоящий переход. Режимы «вручную» и «автомикс», папки в три уровня, перенос плейлистов из мира Foundry вместе с музыкой, которой ещё нет в библиотеке: её можно перекодировать в Skald или играть файлы Foundry как есть.
 - **Эмбиент и звуки.** До шести фоновых слоёв со своей громкостью, разовые звуки, приглушение музыки на время звука или речи мастера («Голос мастера»).
 - **Пэды** для живой игры: трек, случайный трек по тегу, плейлист, слой или сцена эмбиента, звук. Страницы и проекты, экспорт и импорт.
+- **Комнаты и шёпот.** Отдельные игроки уходят в комнату со своей музыкой, плейлистом и эмбиентом — вместо общего стола или поверх него. Игроки — фишки с токенами их персонажей: их перетаскивают между столом и комнатами, а на фишку можно перетащить звук или пэд, чтобы шепнуть его одному игроку. Переход между комнатами плавный, мастер может послушать любую.
 - **Библиотека** из ваших папок с музыкой: альбомы, теги, поиск, обложки. Файлы на диске не меняются.
 - **Ровная громкость.** Каждый трек один раз приводится к −14 LUFS и переводится в лёгкий Opus.
 - **Звук у всех одновременно.** Модуль запускает звук у мастера и игроков синхронно, по часам сервера Foundry.
@@ -19,9 +20,9 @@
 - **Панель в Foundry**: что играет, пауза, переход, стоп — прямо во вкладке «Плейлисты».
 - **Видно, кто слышит.** Мастер видит, слышит ли звук каждый игрок, а если нет — почему.
 - **Foundry на этом компьютере или на сервере.** Для своего сервера и The Forge модуль сам загружает треки в Foundry.
-- **Две темы и два языка.** «Студия» в виде диджейского оборудования или спокойная «Классика»; интерфейс на русском или английском.
+- **Три темы и два языка.** «Студия» в виде диджейского оборудования, «Фэнтези» из тёмной и бронзовой кожи с латунью или спокойная «Классика»; интерфейс на русском или английском.
 
-На снимке вверху — тема «Студия». Тема выбирается в настройках, и на каждом устройстве она своя; ниже есть снимки обеих.
+На снимке вверху — тема «Студия». Тема выбирается в настройках, и на каждом устройстве она своя; ниже есть снимки «Студии» и «Классики».
 
 | «Классика»: пульт и плейлист | «Студия»: библиотека с обложками |
 |---|---|
@@ -47,6 +48,8 @@
 3. Включите модуль **Skald: Foundry Audio Deck** в мире («Управление модулями»).
 4. Запустите Skald. Мастер первого запуска спросит, где ваша музыка и где работает Foundry. Папку Data Foundry на этом компьютере он найдёт сам.
 5. Откройте мир под мастером в браузере **на этом же компьютере** — модуль подключится сам, и в шапке пульта загорится зелёная плашка с названием мира.
+
+**Обновления.** Когда выходит новая версия, в шапке пульта появляется кнопка с её номером: Skald скачает и поставит её сам, а модуль в Foundry на этом же компьютере может обновить вместе с собой. Модуль в Foundry на сервере обновляется в самом Foundry.
 
 Подробная инструкция есть в самой программе (кнопка «Инструкция») и в Foundry (кнопка с книгой на панели Skald и пункт «Инструкция» в настройках модуля).
 
@@ -77,7 +80,7 @@ Skald ставится на компьютер мастера, а не на се
 - Пульт открывается только с этого компьютера и из домашней сети. Из интернета и через VPN он недоступен, а чужие сайты не могут им управлять.
 - Папки с музыкой программа только читает.
 - Библиотека, теги, плейлисты и пэды хранятся у вас (`%APPDATA%\Skald` на Windows, `~/.config/Skald` на Linux). Раз в день программа сама делает копию базы, а в настройках можно сохранить копию в файл.
-- Раз в день пульт спрашивает у GitHub, не вышла ли новая версия. Это можно выключить в настройках. Больше программа никуда ничего не отправляет.
+- Раз в день пульт спрашивает у GitHub, не вышла ли новая версия. Это можно выключить в настройках. Новую версию программа скачивает только по вашей кнопке. Больше программа никуда ничего не отправляет.
 
 ## Для разработчиков
 
@@ -116,8 +119,10 @@ Skald — независимый проект, не связанный с Foundr
 
 ## In English
 
-Skald is a sound desk for Foundry VTT v14 game masters. An app for Windows and Linux (beta) scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks (in nested folders, and importable from your Foundry world along with music Skald doesn't have yet: converted into Skald, or Foundry's own files played as they are), ambience layers, sound effects and pads. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
+Skald is a sound desk for Foundry VTT v14 game masters. An app for Windows and Linux (beta) scans your music folders, normalizes every track to −14 LUFS, and runs the console: two decks with crossfade, filter and cut transitions, playlists that drive both decks (in nested folders, and importable from your Foundry world along with music Skald doesn't have yet: converted into Skald, or Foundry's own files played as they are), ambience layers, sound effects and pads. Rooms take some players away from the table to their own music, playlist and ambience (players are their characters' tokens, dragged from room to room), and a sound can be whispered to a single player. Use it in the app window, in a browser or on a phone on your home network. The Foundry module plays everything in sync for the GM and all players through Foundry's own audio engine and volume sliders. It also adds a small panel to the Playlists tab and can upload tracks to a Foundry hosted on a server or The Forge.
 
 **Install:** get `Skald-Setup-<version>.exe` (Windows), `skald_<version>_amd64.deb` (Ubuntu, Debian) or `Skald-<version>.AppImage` (other Linux) from [Releases](https://github.com/YegorKandziuba/skald/releases/latest). Skald runs on the GM's computer, so a Foundry server on any system works. In Foundry, install the module with the manifest URL `https://github.com/YegorKandziuba/skald/releases/latest/download/module.json`, enable it in your world, and open the world as GM on the same computer.
 
-The interface speaks English or Russian (Settings → Language), and the panel in Foundry follows Foundry's own language. Two looks to choose from: Studio, styled like DJ hardware, and the calmer Classic.
+**Updates:** when a new version is out, a button with its number appears in the console's header; Skald downloads and installs it on your click, and can update the module of a Foundry on the same computer along with itself.
+
+The interface speaks English or Russian (Settings → Language), and the panel in Foundry follows Foundry's own language. Three looks to choose from: Studio, styled like DJ hardware; Fantasy, in dark and bronze leather with brass; and the calmer Classic.

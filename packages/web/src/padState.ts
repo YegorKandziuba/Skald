@@ -1,5 +1,5 @@
 // Which pads are "on" right now, worked out from the playback state, and how pads describe themselves.
-import { DECKS, type Pad, type PadType, type PlaybackView, type Playlist, type Tag, type Track } from '@skald/shared';
+import { DECKS, type Pad, type PadType, type PadWhere, type PlaybackView, type PlayingView, type Playlist, type Tag, type Track } from '@skald/shared';
 import { liveDeck, xfadeNow } from '@skald/shared';
 import { plural, tr } from './i18n.ts';
 
@@ -31,6 +31,12 @@ export const PAD_DEFAULT_COLOR: Record<PadType, string> = {
 
 export type PadStatus = 'on' | 'cued' | 'off';
 
+/** A sound plays where the pad plays: the same room, the same whisper, or the table. */
+export function samePlace(p: PlayingView, where: PadWhere | undefined) {
+  if (where && 'to' in where) return !!p.to && [...p.to].sort().join() === [...where.to].sort().join();
+  return !p.to && (p.room ?? null) === (where && 'room' in where ? where.room : null);
+}
+
 export function padStatus(pad: Pad, pb: PlaybackView | null, tracks: Map<string, Track>, serverNow: number): PadStatus {
   if (!pb) return 'off';
   const live = liveDeck(pb, xfadeNow(pb, serverNow));
@@ -38,6 +44,7 @@ export function padStatus(pad: Pad, pb: PlaybackView | null, tracks: Map<string,
   const outside = pb.playing.filter((p) => !p.deck);
   switch (pad.type) {
     case 'track': {
+      if (pad.config.where) return outside.some((p) => p.trackId === pad.config.trackId && samePlace(p, pad.config.where)) ? 'on' : 'off';
       if (liveTrack === pad.config.trackId) return 'on';
       return DECKS.some((d) => pb.decks[d].trackId === pad.config.trackId && pb.decks[d].status !== 'idle') ? 'cued' : 'off';
     }
@@ -46,24 +53,34 @@ export function padStatus(pad: Pad, pb: PlaybackView | null, tracks: Map<string,
         const t = id ? tracks.get(id) : undefined;
         return !!t && t.kind === pad.config.kind && pad.config.tags.every((n) => t.tags.includes(n));
       };
-      if (pad.config.kind === 'music') return fits(liveTrack) ? 'on' : 'off';
-      return outside.some((p) => fits(p.trackId)) ? 'on' : 'off';
+      const where = pad.config.where;
+      if (pad.config.kind === 'music' && !where) return fits(liveTrack) ? 'on' : 'off';
+      return outside.some((p) => fits(p.trackId) && samePlace(p, where)) ? 'on' : 'off';
     }
-    case 'playlist':
+    case 'playlist': {
+      const where = pad.config.where;
+      if (where && 'room' in where) return pb.rooms.some((r) => r.id === where.room && r.queue?.playlistId === pad.config.playlistId) ? 'on' : 'off';
       return pb.queue?.active && pb.queue.playlistId === pad.config.playlistId ? 'on' : 'off';
+    }
     case 'ambience_layer':
     case 'sfx':
-      return outside.some((p) => p.trackId === pad.config.trackId) ? 'on' : 'off';
+      return outside.some((p) => p.trackId === pad.config.trackId && samePlace(p, pad.config.where)) ? 'on' : 'off';
     case 'ambience_scene': {
-      const layers = new Set(outside.filter((p) => p.bus === 'environment').map((p) => p.trackId));
+      const layers = new Set(outside.filter((p) => p.bus === 'environment' && samePlace(p, pad.config.where)).map((p) => p.trackId));
       const want = pad.config.layers.map((l) => l.trackId);
       return want.length > 0 && want.every((id) => layers.has(id)) && layers.size === new Set(want).size ? 'on' : 'off';
     }
   }
 }
 
-/** A short second line for the pad: what it plays. */
-export function padSubtitle(pad: Pad, tracks: Map<string, Track>, poolSize: (pad: Pad) => number, playlists: Playlist[] = []): string {
+/** A short second line for the pad: what it plays, and where when not at the table ("Видение · …", "→ Илья · …"). */
+export function padSubtitle(pad: Pad, tracks: Map<string, Track>, poolSize: (pad: Pad) => number, playlists: Playlist[] = [], place?: (w: PadWhere) => string): string {
+  const where = 'where' in pad.config ? pad.config.where : undefined;
+  const line = padLine(pad, tracks, poolSize, playlists);
+  return where && place ? `${place(where)} · ${line}` : line;
+}
+
+function padLine(pad: Pad, tracks: Map<string, Track>, poolSize: (pad: Pad) => number, playlists: Playlist[]): string {
   const title = (id: string) => tracks.get(id)?.title ?? tr('трек не найден');
   switch (pad.type) {
     case 'track': return pad.config.mode === 'cue' ? tr`в деку · ${title(pad.config.trackId)}` : title(pad.config.trackId);

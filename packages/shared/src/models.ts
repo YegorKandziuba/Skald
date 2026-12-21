@@ -137,6 +137,17 @@ export interface ServerInfo {
   problems: string[];
   /** The system the server runs on (Node's process.platform: win32, linux, darwin): paths are written its way. */
   platform: string;
+  /** The Skald module of a Foundry on this computer (the desktop app with Foundry on the same computer), else null. */
+  foundryModule?: FoundryModuleInfo | null;
+}
+
+/** The module in Foundry's Data/modules/skald next to the one the app carries (the app's own version). */
+export interface FoundryModuleInfo {
+  bundled: string;
+  /** Null when the module is not there. */
+  installed: string | null;
+  /** That folder. */
+  dir: string;
 }
 
 /** Settings the user can change from the console. */
