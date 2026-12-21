@@ -13,6 +13,7 @@ import { LibraryRepo } from '../src/library/repo.ts';
 import { Scanner } from '../src/library/scanner.ts';
 import { Limiter } from '../src/media/queue.ts';
 import { tracks } from '../src/db/schema.ts';
+import { eq } from 'drizzle-orm';
 import type { Hub } from '../src/ws/hub.ts';
 import { CACHE, FakeHub, tempDb, type TestDb } from './helpers.ts';
 
@@ -118,6 +119,25 @@ describe('scanner, one file twice at once', () => {
 });
 
 describe('limiter', () => {
+  it('does not try a failed track again on its own, but prepares it again when asked (the retry in the library)', async () => {
+    const repo = new LibraryRepo(t.db, CACHE);
+    const scanner = new Scanner(cfg, t.db, repo, new FakeHub() as unknown as Hub);
+    await scanner.upsert(file);
+    await until(() => repo.list().some((x) => x.cacheStatus === 'ready'));
+    const id = repo.list()[0]!.id;
+    // As if the conversion had failed (a locked file, a full disk) for this very file.
+    t.db.update(tracks).set({ cacheStatus: 'error', cacheError: 'Диск переполнен' }).where(eq(tracks.id, id)).run();
+    const before = scanner.status.done + scanner.status.failed;
+    await scanner.upsert(file, { force: true });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(repo.get(id)!.cacheStatus, 'error', 'not retried on a rescan of the same file');
+    assert.equal(scanner.status.done + scanner.status.failed, before);
+
+    scanner.queueTranscode(id);
+    await until(() => repo.get(id)!.cacheStatus === 'ready');
+    assert.equal(repo.get(id)!.cacheError, null);
+  });
+
   it('runs at most the limit at once, in order, and says when all are done', async () => {
     const limit = new Limiter(3);
     let now = 0;

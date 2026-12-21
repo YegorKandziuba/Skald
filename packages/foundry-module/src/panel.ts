@@ -6,6 +6,7 @@ import { flagsPage } from './access.ts';
 import type { Bridge } from './bridge.ts';
 import type { AudioEngine } from './engine.ts';
 import { guideSection, openGuide } from './guide.ts';
+import { PadsWindow } from './pads.ts';
 import { tr } from './i18n.ts';
 
 const COLOR: Record<DeckId, string> = { A: '#6e9bd8', B: '#d49a5e' };
@@ -29,8 +30,12 @@ export class DeckPanel {
   #collapsed = readCollapsed();
   /** What was drawn last: the panel is rebuilt only when this changes (positions tick on their own). */
   #drawn = '';
+  /** The pads window that slides out from the panel's "Пэды" button. */
+  readonly pads: PadsWindow;
 
   constructor(private readonly bridge: Bridge, private readonly engine: AudioEngine, private readonly consoleUrl: () => string) {
+    this.pads = new PadsWindow(bridge, consoleUrl);
+    this.pads.onToggle = () => this.render();
     this.el.className = 'skald-panel';
     this.el.addEventListener('click', (e) => this.#onClick(e));
     injectStyle();
@@ -124,6 +129,8 @@ export class DeckPanel {
           : '<span></span>'}
         <button type="button" data-ad-action="fade" ${anything ? '' : 'disabled'} data-tooltip="${tr('Всё затихает за 2,5 секунды')}"><i class="fa-solid fa-volume-low"></i>${tr('Плавный стоп')}</button>
         <button type="button" class="ad-danger" data-ad-action="hard" ${anything ? '' : 'disabled'} data-tooltip="${tr('Полная тишина сразу')}"><i class="fa-solid fa-stop"></i>${tr('Стоп')}</button>
+        <button type="button" class="ad-pads" data-ad-action="pads" aria-expanded="${this.pads.isOpen}" data-tooltip="${this.pads.isOpen ? tr('Закрыть пэды') : tr('Пэды с пульта: окно под кнопкой')}">
+          <i class="fa-solid fa-table-cells-large"></i>${tr('Пэды')}<i class="fa-solid ${this.pads.isOpen ? 'fa-chevron-down' : 'fa-chevron-up'}"></i></button>
       </div>`;
   }
 
@@ -217,6 +224,10 @@ export class DeckPanel {
         if (view) send({ type: view.decks[d].status === 'playing' ? 'cmd.deck.pause' : 'cmd.deck.play', deck: d });
         return;
       }
+      case 'pads':
+        this.pads.toggle(el);
+        this.render();
+        return;
       case 'transition': send({ type: 'cmd.transition' }); return;
       case 'next': send({ type: 'cmd.queue.next' }); return;
       case 'resume': send({ type: 'cmd.queue.resume' }); return;
@@ -274,6 +285,12 @@ function injectStyle() {
 .skald-panel .ad-head button.ad-icon { flex-basis: 22px; width: 22px; height: 22px; font-size: 11px; }
 .skald-panel .ad-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .skald-panel .ad-actions button, .skald-panel .ad-wide { height: 28px; min-height: 0; padding: 0 6px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden; }
+/* The pads: the one bright button, under the deck controls, so the stops stay where the hand expects them. */
+.skald-panel .ad-actions .ad-pads { grid-column: 1 / -1; height: 34px; margin-top: 4px; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #1d1508;
+  border: 1px solid #f0c66a; background: linear-gradient(180deg, #f3cf7c, #d6a23c); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 8px rgba(214,162,60,.25); }
+.skald-panel .ad-actions .ad-pads:hover { background: linear-gradient(180deg, #f8da94, #e0ae4a); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 12px rgba(214,162,60,.45); }
+.skald-panel .ad-actions .ad-pads i:last-child { margin-left: auto; opacity: .7; }
+.skald-panel .ad-actions .ad-pads i:first-child { margin-left: auto; }
 .skald-panel .ad-danger { color: #f4b0a8; border-color: rgba(208,87,77,.65); background: rgba(208,87,77,.16); }
 .skald-panel .ad-note, .skald-panel .ad-queue { margin: 0; font-size: 12px; opacity: .85; }
 .skald-panel .ad-hint { margin: 6px 0; padding: 6px 8px; border: 1px solid rgba(214,168,74,.55); border-radius: 5px; background: rgba(214,168,74,.12); font-size: 12px; line-height: 1.4; user-select: text; }

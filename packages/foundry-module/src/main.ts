@@ -90,7 +90,10 @@ Hooks.once('ready', () => {
     bridge.start();
     // The game master's deck panel in the Playlists sidebar (drawn again with the sidebar).
     panel = new DeckPanel(bridge, engine, consoleUrl);
-    bridge.onChange = () => panel?.render();
+    const pads = panel.pads;
+    bridge.onChange = () => { panel?.render(); pads.update(); };
+    bridge.onPads = (page) => pads.show(page);
+    bridge.onBoardChanged = () => pads.boardChanged();
     Hooks.on('renderPlaylistDirectory', (_app: unknown, html: HTMLElement | { 0?: HTMLElement }) => panel?.mount(html instanceof HTMLElement ? html : html[0]));
     panel.mount(ui.playlists?.element);
   } else {
@@ -106,6 +109,8 @@ Hooks.once('ready', () => {
     if (!connected) bridge?.clientGone(user.id);
     else if (bridge) window.setTimeout(report, 2000);
   });
+  // Scenes: one activated, added, renamed or removed, or a player pulled to another one.
+  for (const hook of ['createScene', 'updateScene', 'deleteScene', 'canvasReady', 'renderSceneNavigation', 'userConnected']) Hooks.on(hook, () => window.setTimeout(() => bridge?.sendScenes(), 50));
   // The console's rooms show the world's users with their names, colours and their characters' tokens.
   for (const hook of ['createUser', 'updateUser', 'deleteUser']) Hooks.on(hook, () => bridge?.sendStatus());
   // A character's picture or token changed (not its hit points: those change all through a fight).

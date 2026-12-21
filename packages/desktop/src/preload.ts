@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('desktop', {
   isDesktop: true,
   pickFolder: (title: string, defaultPath?: string) => ipcRenderer.invoke('desktop:pickFolder', title, defaultPath) as Promise<string | null>,
   openExternal: (url: string) => ipcRenderer.invoke('desktop:openExternal', url) as Promise<void>,
-  openFolder: (kind: 'data' | 'logs' | 'backups') => ipcRenderer.invoke('desktop:openFolder', kind) as Promise<void>,
+  openFolder: (kind: 'data' | 'logs' | 'backups' | 'themes' | 'languages') => ipcRenderer.invoke('desktop:openFolder', kind) as Promise<void>,
   setLang: (lang: 'ru' | 'en') => ipcRenderer.invoke('desktop:setLang', lang) as Promise<void>,
   update: {
     get: () => ipcRenderer.invoke('desktop:update:get') as Promise<AppUpdate>,

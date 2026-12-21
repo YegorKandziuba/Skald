@@ -16,8 +16,12 @@ import type { Client } from './ws/hub.ts';
 import { loadConfig, type AppConfig } from './config.ts';
 import { openDb } from './db/index.ts';
 import { BoardRepo } from './board/repo.ts';
+import { SceneDirector } from './board/scenes.ts';
 import { PadRunner } from './board/pads.ts';
+import { foundryPadPage } from './board/foundryPads.ts';
 import { registerBoardRoutes } from './http/board.ts';
+import { registerAddonRoutes } from './http/addons.ts';
+import { AddonStore } from './addons/store.ts';
 import { registerPlaylistRoutes } from './http/playlists.ts';
 import { registerFoundryRoutes, registerModuleRoutes } from './http/foundry.ts';
 import { FoundryImport } from './foundry/import.ts';
@@ -34,7 +38,7 @@ import { loadRooms, saveRooms } from './playback/rooms.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.16.0';
+export const VERSION = '0.16.1';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -114,6 +118,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const queue = new QueueService(playlists, playback, repo);
   const roomQueues = new RoomQueues(playlists, playback, repo);
   const board = new BoardRepo(db);
+  // Community themes and languages: a saved file reaches every console and the Foundry module at once.
+  const addons = new AddonStore(cfg.dataDirAbs, (kind, id) => hub.broadcast({ type: 'addons.changed', kind, id }));
   const foundryImport = new FoundryImport({
     db, hub, playlists, cacheFolder: cfg.cacheFolder,
     foundryData: localFoundryData,
@@ -128,6 +134,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   }) : null;
   if (uploads) scanner.onTranscoded = () => uploads.pump();
   const pads = new PadRunner(board, repo, playback, queue, roomQueues);
+  // Foundry scenes start their pads: at the table when activated, in a room of their own for players pulled there.
+  const scenes = new SceneDirector({
+    board, pads, playback, queue,
+    problem: (message) => { app.log.warn(message); hub.broadcast({ type: 'error', message }, 'console'); },
+  });
   /** Music the user puts on the decks by hand: the playlist steps aside first. */
   const manualMusic = (cmd: ConsoleCommand): boolean => {
     switch (cmd.type) {
@@ -188,6 +199,19 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (report.type === 'foundry.playlists') return foundryImport.receive(report.requestId, report.playlists);
       if (report.type === 'foundry.sounds.ack') return foundryImport.ack(report.token);
       if (report.type === 'foundry.sounds.failed') return foundryImport.failed(report.token, report.key, report.error);
+      if (report.type === 'foundry.lang') {
+        hub.send(client, { type: 'lang.pack', pack: addons.languageFor(report.lang) });
+        return;
+      }
+      if (report.type === 'foundry.scenes') {
+        if (client.scenes) scenes.report(client.foundry?.world ?? '', client.scenes);
+        return;
+      }
+      if (report.type === 'foundry.pads') {
+        const page = foundryPadPage(board, repo, playlists, report.page);
+        if (page) hub.send(client, { type: 'pads.page', page });
+        return;
+      }
       if (report.type === 'foundry.state') {
         clearTimeout(awaitingState.get(client));
         awaitingState.delete(client);
@@ -221,6 +245,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         case 'cmd.transition': playback.transition(cmd.preset, cmd.ms); break;
         case 'cmd.mix.settings': playback.updateSettings(cmd.settings); break;
         case 'cmd.pad': pads.trigger(cmd.padId, cmd.action, cmd.where); break;
+        case 'cmd.pad.move':
+          if (!Number.isInteger(cmd.padId) || !Number.isInteger(cmd.slot)) throw new Error('Неверная ячейка');
+          board.movePad(cmd.padId, cmd.slot);
+          hub.broadcast({ type: 'board.changed' });
+          break;
         case 'cmd.queue.start': queue.start(cmd.playlistId, cmd.index); break;
         case 'cmd.queue.next': queue.next(); break;
         case 'cmd.queue.stop': queue.stop(); break;
@@ -280,15 +309,20 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     cacheFolder: cfg.cacheFolder, lanUrls: lanUrls(cfg.port), problems: cfg.problems,
     foundryModule: localModule(localFoundryData, opts.moduleDir),
   });
-  registerRoutes(app, { repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged });
+  registerRoutes(app, {
+    repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged,
+    onKindsChanged: (kinds) => { if (board.followKinds(kinds)) hub.broadcast({ type: 'board.changed' }); },
+  });
   registerBoardRoutes(app, board, hub);
   registerPlaylistRoutes(app, playlists, queue, hub);
   await registerFoundryRoutes(app, foundryImport, hub);
   registerModuleRoutes(app, localFoundryData, opts.moduleDir);
   registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner });
   registerSetupRoutes(app, { cfg });
+  registerAddonRoutes(app, addons);
 
   await app.listen({ port: cfg.port, host: cfg.host });
+  addons.watch();
   if (!cfg.problems.length) await scanner.start();
 
   return {
@@ -296,6 +330,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     port: cfg.port,
     lanUrls: lanUrls(cfg.port),
     stop: async () => {
+      addons.close();
       await scanner.stop();
       // Consoles and the Foundry module reconnect by themselves once the server is back.
       hub.closeAll();

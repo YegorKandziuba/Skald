@@ -3,7 +3,7 @@
 // playlist, a fader for the music's volume, the players' tokens (their characters' tokens from Foundry) in a well
 // below, and the room's ambience and sounds. Tracks, playlists and pads dropped on a room play there; dropped on a
 // player, they are whispered to that player only. Without dragging (on a phone) "Включить" picks what to play.
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { deckPosition, liveDeck, type PlayingView, type RoomMode, type RoomView, type Track } from '@skald/shared';
 import { api } from '../api.ts';
 import { useMenu, type MenuEntry } from '../ContextMenu.tsx';
@@ -13,10 +13,11 @@ import { useStore } from '../store.ts';
 import { useFantasy, usePalette, useStudio } from '../theme.ts';
 import { fmtTime, setPref, useNow, useThrottledSlider } from '../util.ts';
 import { Waveform } from '../Waveform.tsx';
-import { LayerRow } from './Decks.tsx';
+import { LayerRow, usePlayhead, useProgressAt } from './Decks.tsx';
 import { Bracket, Jog, Screws, Seg, VFader } from './controls.tsx';
 import { RoomPicker, type PickPlace } from './RoomPicker.tsx';
 import { tr } from '../i18n.ts';
+import { Icon } from '../ui.tsx';
 
 /** Each room has a colour of its own, by its place in the list: its jog, its display, its fader. */
 const ROOM_COLORS = ['#e07a5f', '#3fb5a3', '#9b8cf0', '#e6b44c', '#5aa9e6', '#d46a9c', '#8fc25a', '#c9915e'];
@@ -217,6 +218,7 @@ function TableModule({ list, rooms, playing, monitor, serverNow, onWhisper }: {
   const color = on && live ? pal.deck[live] : fantasy ? '#e6c47e' : studio ? '#b8d8ff' : '#c9d3dd';
   const pos = deck ? deckPosition(deck, serverNow) : 0;
   const left = on && deck?.duration ? Math.max(0, deck.duration - pos) : null;
+  const tableProgress = useProgressAt(usePlayhead(deck), deck?.duration);
   const q = pb?.queue?.active ? pb.queue : null;
   const sub = [
     q ? tr`Плейлист «${q.name}» · ${q.index + 1}/${q.total}` : '',
@@ -228,7 +230,7 @@ function TableModule({ list, rooms, playing, monitor, serverNow, onWhisper }: {
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog">
-          <Jog color={color} progress={deck?.duration ? pos / deck.duration : 0} playing={on} letter={live ?? '·'} cover={track?.hasCover ? coverSrc(track) : null} />
+          <Jog color={color} progress={deck?.duration ? pos / deck.duration : 0} progressAt={tableProgress} playing={on} letter={live ?? '·'} cover={track?.hasCover ? coverSrc(track) : null} />
         </div>
         <div className="st-display">
           <div className="st-rname">
@@ -285,6 +287,14 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
     if (music.loop && music.duration) pos %= music.duration;
   }
   const left = music?.duration ? Math.max(0, music.duration - pos) : null;
+  // The waveform's playhead moves on the GPU (motion.ts); the room itself redraws once a second.
+  const skew = useStore((s) => s.clockSkew);
+  const { offset, since, loop, duration } = music ?? { offset: 0, since: 0, loop: false, duration: null };
+  const playhead = useMemo(() => (music ? (ms: number) => {
+    const at = offset + Math.max(0, ms + skew - since) / 1000;
+    return loop && duration ? at % duration : at;
+  } : null), [!!music, offset, since, loop, duration, skew]); // eslint-disable-line react-hooks/exhaustive-deps
+  const progressAt = useProgressAt(playhead, duration);
   const rename = (name: string) => { const v = name.trim(); if (v && v !== room.name) send({ type: 'cmd.room.update', room: room.id, name: v }); setRenaming(false); };
   const pick = () => onPick({ room: room.id, name: room.name });
   const menu = (): MenuEntry[] => [
@@ -306,7 +316,7 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog">
-          <Jog color={color} progress={music?.duration ? pos / music.duration : 0} playing={!!music} letter={String(index + 1)}
+          <Jog color={color} progress={music?.duration ? pos / music.duration : 0} progressAt={progressAt} playing={!!music} letter={String(index + 1)}
             cover={track?.hasCover ? coverSrc(track) : null} />
         </div>
         <div className="st-display">
@@ -315,6 +325,10 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
               ? <input autoFocus defaultValue={room.name} maxLength={40} aria-label={tr('Название комнаты')} className="st-rinput" onBlur={(e) => rename(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value); if (e.key === 'Escape') setRenaming(false); }} />
               : <h3 onDoubleClick={() => setRenaming(true)} title={tr('Дважды щёлкните, чтобы переименовать')} aria-label={room.name}>{room.name}</h3>}
+            {room.scene && (
+              <span className="shrink-0 opacity-70" title={tr('Комната сцены Foundry: Skald завёл её сам для игроков на этой сцене и уберёт, когда они вернутся')}
+                aria-label={tr('Комната сцены Foundry')}><Icon name="scene" className="size-3.5" /></span>
+            )}
             <span className={`st-state ${music ? 'on' : ''}`}>{music ? tr('Играет') : tr('Тишина')}</span>
           </div>
           <div className="st-dhead">
@@ -325,7 +339,7 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
             <div className="st-time"><div className="st-cap">{music ? tr('Осталось') : tr('Время')}</div><Seg text={left === null ? '-:--' : `-${fmtTime(left)}`} /></div>
           </div>
           {music && music.duration
-            ? <div className="st-dwave"><Waveform trackId={music.trackId} duration={music.duration} position={pos} cue={0} hotCues={[]} region={null} accent={color} bare disabled height={studio ? 32 : 28} onSeek={() => {}} /></div>
+            ? <div className="st-dwave"><Waveform trackId={music.trackId} duration={music.duration} position={pos} playhead={playhead} cue={0} hotCues={[]} region={null} accent={color} bare disabled height={studio ? 32 : 28} onSeek={() => {}} /></div>
             : null}
         </div>
         <div className="st-strip">
@@ -406,9 +420,8 @@ export function Rooms() {
   const rooms = pb?.rooms ?? [];
   const playing = pb?.playing ?? [];
   const monitor = pb?.monitor ?? null;
-  // The music's time and waveform move: a few times a second while something plays, rarely otherwise.
-  const moving = rooms.some((r) => r.music) || (!!pb && (pb.decks.A.status === 'playing' || pb.decks.B.status === 'playing'));
-  const serverNow = useNow(moving ? 250 : 1000) + skew;
+  // The music's time changes once a second; the waveforms' playheads move on their own, on the GPU.
+  const serverNow = useNow(1000) + skew;
   const [pick, setPick] = useState<PickPlace | null>(null);
   const whisper = (p: Person) => setPick({ to: [p.id], name: p.name });
   return (

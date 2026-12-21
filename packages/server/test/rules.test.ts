@@ -117,6 +117,10 @@ describe('versions', () => {
     const { newerVersion } = await import('@skald/shared');
     assert.equal(newerVersion('v0.13.1', '0.13.0'), true);
     assert.equal(newerVersion('0.10.0', '0.9.9'), true, '10 is more than 9, not less');
+    assert.equal(newerVersion('0.16.1', '0.16.1-test.1'), true, 'the release is newer than its test build');
+    assert.equal(newerVersion('0.16.1-test.1', '0.16.0'), true);
+    assert.equal(newerVersion('0.16.0', '0.16.1-test.1'), false);
+    assert.equal(newerVersion('0.16.1-test.10', '0.16.1-test.9'), true);
     assert.equal(newerVersion('v1.0.0', '0.13.0'), true);
     assert.equal(newerVersion('0.13.0', '0.13.0'), false);
     assert.equal(newerVersion('0.12.9', '0.13.0'), false);

@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { ServerInfo, Settings } from '@skald/shared';
+import type { ServerInfo, Settings, TrackKind } from '@skald/shared';
 import { cacheDirFor, readStoredConfig, saveSettings, type AppConfig } from '../config.ts';
 import { originOf } from './guard.ts';
 import { pathKey } from '../library/paths.ts';
@@ -120,6 +120,8 @@ interface RouteDeps {
   /** The running config: where the local copies are now. */
   cfg: AppConfig;
   onSettingsChanged?: () => void;
+  /** Tracks changed their type (music, ambience, sound): the pads that play them follow. */
+  onKindsChanged?: (kinds: ReadonlyMap<string, TrackKind>) => void;
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
@@ -186,6 +188,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     const before = repo.row(req.params.id);
     const t = repo.patch(req.params.id, body.data);
     if (!t) return reply.code(404).send({ error: 'Трек не найден' });
+    if (body.data.kind && before?.kind !== body.data.kind) deps.onKindsChanged?.(new Map([[t.id, t.kind]]));
     // A Foundry sound now plays another way: make its copy, or measure its loudness, anew.
     if (before && t.playOriginal !== playsOriginal(before)) scanner.queueTranscode(t.id);
     hub.broadcast({ type: 'library.track', track: t }, 'console');
@@ -197,6 +200,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     if (!body.success) return reply.code(400).send({ error: body.error.issues });
     const switching = repo.switching(body.data);
     const updated = repo.batch(body.data);
+    if (body.data.kind) deps.onKindsChanged?.(new Map(updated.map((t) => [t.id, t.kind])));
     // Foundry sounds now played another way: make their copies, or measure their loudness, anew.
     for (const id of switching) scanner.queueTranscode(id);
     // Only what changed goes out: consoles patch their list instead of downloading the whole library.

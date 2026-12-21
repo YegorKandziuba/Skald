@@ -4,7 +4,7 @@
 // - manual mode: the playing track loops; "next" (or the console's transition button) moves on;
 // - auto mode: each track plays once and the next one mixes in just before it ends.
 // When the user takes the decks over (loads another track, plays a pad), the queue lets go and remembers its place.
-import { otherDeck, type DeckId, type Playlist, type QueueView } from '@skald/shared';
+import { otherDeck, type DeckId, type Playlist, type QueueView, type Track } from '@skald/shared';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { PlaybackService } from '../playback/service.ts';
 import { PlaylistError, type PlaylistRepo } from './repo.ts';
@@ -35,12 +35,18 @@ export function shuffled<T>(list: T[], avoidFirst?: T): T[] {
 }
 
 /**
- * The order a playlist plays in: only tracks ready for Foundry, shuffled if the playlist says so,
- * starting from track `index` of its list. Throws when nothing is ready.
+ * The order a playlist plays in: only music tracks ready for Foundry (sounds and ambience in a playlist are passed
+ * over: a playlist plays on the decks), shuffled if the playlist says so, starting from track `index` of its list.
+ * Throws when nothing is ready.
  */
-export function playOrder(playlist: Playlist, index: number, ready: (trackId: string) => boolean): { order: string[]; at: number } {
-  const ok = playlist.trackIds.filter(ready);
-  if (!ok.length) throw new PlaylistError(playlist.trackIds.length ? 'В плейлисте нет треков, готовых для Foundry' : 'Плейлист пуст: добавьте в него треки');
+export function playOrder(playlist: Playlist, index: number, track: (trackId: string) => Track | null): { order: string[]; at: number } {
+  const ok = playlist.trackIds.filter((id) => { const t = track(id); return !!t?.foundryPath && !t.missing && t.kind === 'music'; });
+  if (!ok.length) {
+    const music = playlist.trackIds.some((id) => track(id)?.kind === 'music');
+    throw new PlaylistError(!playlist.trackIds.length ? 'Плейлист пуст: добавьте в него треки'
+      : music ? 'В плейлисте нет треков, готовых для Foundry'
+      : 'В плейлисте нет музыки: плейлисты играют только треки с типом «Музыка», звуки и эмбиент пропускаются');
+  }
   const first = playlist.trackIds[index];
   let order = playlist.shuffle ? shuffled(ok) : ok;
   // Starting from a chosen track: it goes first, the shuffle (if any) follows.
@@ -81,7 +87,7 @@ export class QueueService {
   start(playlistId: number, index = 0) {
     const playlist = this.playlists.get(playlistId);
     if (!playlist) throw new PlaylistError('Плейлист не найден');
-    const { order, at } = playOrder(playlist, index, (id) => { const t = this.repo.get(id); return !!t?.foundryPath && !t.missing; });
+    const { order, at } = playOrder(playlist, index, (id) => this.repo.get(id));
     this.#s = { playlist, order, index: at, deck: null, soundId: null, active: true, finished: false, lastLap: false, endedSoundId: null, autoAt: null };
     this.#playCurrent();
   }

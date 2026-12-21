@@ -74,6 +74,8 @@ interface RoomSlot {
   music: string | null;
   /** The room's music volume, 0..1: the next track starts at it. */
   volume: number;
+  /** A room of a Foundry scene (made and removed by the scene director). */
+  scene?: string;
 }
 
 /** Where a sound goes: the table (null), a room, or a whisper to some players. */
@@ -312,7 +314,7 @@ export class PlaybackService {
         settings: { ...this.settings },
       },
       queue: this.queueView(),
-      rooms: this.#rooms.map((r) => ({ id: r.id, name: r.name, mode: r.mode, players: [...r.players], music: r.music, volume: r.volume, queue: this.roomQueueView(r.id) })),
+      rooms: this.#rooms.map((r) => ({ id: r.id, name: r.name, mode: r.mode, players: [...r.players], music: r.music, volume: r.volume, queue: this.roomQueueView(r.id), ...(r.scene && { scene: r.scene }) })),
       monitor: this.#monitor,
     };
   }
@@ -953,12 +955,13 @@ export class PlaybackService {
     return Math.max(0, s.duration - this.#positionNow(s) + Math.max(0, s.since - Date.now()) / 1000);
   }
 
-  /** A new room; the players given move into it at once. Returns its id. */
-  createRoom(name: string, mode: RoomMode = 'replace', players: string[] = []): string {
+  /** A new room; the players given move into it at once. Returns its id. `scene`: a room of a Foundry scene. */
+  createRoom(name: string, mode: RoomMode = 'replace', players: string[] = [], scene?: string): string {
     if (this.#rooms.length >= MAX_ROOMS) throw new Error(`Комнат уже ${MAX_ROOMS}: сначала уберите одну`);
     const room: RoomSlot = {
       id: newId(), name: String(name ?? '').trim().slice(0, ROOM_NAME_MAX) || `Комната ${this.#rooms.length + 1}`,
       mode: ROOM_MODES.includes(mode) ? mode : 'replace', players: [], music: null, volume: 1,
+      ...(typeof scene === 'string' && scene && { scene: scene.slice(0, 64) }),
     };
     this.#rooms.push(room);
     for (const u of Array.isArray(players) ? players : []) this.#place(u, room);
@@ -1029,7 +1032,7 @@ export class PlaybackService {
 
   #saveRooms() {
     clearTimeout(this.#saveTimer);
-    this.roomStore.save({ rooms: this.#rooms.map(({ id, name, mode, players, volume }) => ({ id, name, mode, players: [...players], volume })), monitor: this.#monitor });
+    this.roomStore.save({ rooms: this.#rooms.map(({ id, name, mode, players, volume, scene }) => ({ id, name, mode, players: [...players], volume, ...(scene && { scene }) })), monitor: this.#monitor });
   }
 
   #roomsChanged() {

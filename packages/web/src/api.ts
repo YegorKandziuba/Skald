@@ -56,7 +56,7 @@ export const api = {
   /** Put the app's Foundry module into the Foundry on this computer (Data/modules/skald). */
   installModule: () => fetch('/api/foundry/module/install', send('POST', {})).then((r) => json<{ version: string }>(r)),
   cleanCache: (includeMissing: boolean) => fetch('/api/maintenance/clean-cache', send('POST', { includeMissing })).then((r) => json<{ removed: number; bytes: number }>(r)),
-  libraryExportUrl: () => `/api/library/export?lang=${lang}`,
+  libraryExportUrl: () => `/api/library/export?lang=${lang === 'ru' ? 'ru' : 'en'}`,
   importLibrary: (data: unknown) => fetch('/api/library/import', send('POST', data)).then((r) => json<{ restored: number; notFound: number; playlistsAdded: number; projectsAdded: string[] }>(r)),
   board: () => fetch('/api/board').then((r) => json<Board>(r)),
   createProject: (name: string) => fetch('/api/projects', send('POST', { name })).then((r) => json<{ id: number }>(r)),
@@ -69,7 +69,7 @@ export const api = {
   addPad: (pageId: number, pad: PadInput) => fetch(`/api/pages/${pageId}/pads`, send('POST', pad)).then((r) => json<Pad>(r)),
   movePad: (id: number, slot: number) => fetch(`/api/pads/${id}`, send('PATCH', { slot })).then((r) => json<unknown>(r)),
   deletePad: (id: number) => fetch(`/api/pads/${id}`, send('DELETE')).then((r) => json<unknown>(r)),
-  exportUrl: (projectId?: number) => `/api/export?lang=${lang}${projectId ? `&project=${projectId}` : ''}`,
+  exportUrl: (projectId?: number) => `/api/export?lang=${lang === 'ru' ? 'ru' : 'en'}${projectId ? `&project=${projectId}` : ''}`,
   importBoard: (data: BoardExport) => fetch('/api/import', send('POST', data)).then((r) => json<ImportResult>(r)),
   /**
    * The cover; with `size`, a thumbnail of about that many pixels (sharp at that size, light to load).

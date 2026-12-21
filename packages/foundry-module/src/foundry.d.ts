@@ -33,6 +33,10 @@ declare const game: {
     activeGM: { id: string; isSelf: boolean } | null;
     contents: {
       id: string; name: string; isGM: boolean; color?: unknown; avatar?: string | null;
+      /** Online now. */
+      active?: boolean;
+      /** The scene the user looks at. */
+      viewedScene?: string | null;
       character?: { id: string; img?: string | null; prototypeToken?: { texture?: { src?: string | null } } } | null;
     }[];
   };
@@ -55,6 +59,8 @@ declare const game: {
   modules: { get(id: string): { api?: unknown } | undefined };
   /** The world's playlists (read for the import into the deck). */
   playlists: { contents: unknown[] };
+  /** The world's scenes; `active` is the one the players are on. */
+  scenes?: { contents: { id: string; name: string; navName?: string; playlist?: { name?: string } | null }[]; active?: { id: string } | null };
 };
 
 declare const foundry: {

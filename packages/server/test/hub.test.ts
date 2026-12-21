@@ -22,7 +22,7 @@ function connect(hub: Hub, role: 'console' | 'foundry') {
 }
 
 describe('commands by role', () => {
-  it('Foundry may play, pause, mix and stop, but not load tracks or change settings', () => {
+  it('Foundry may play, pause, mix, stop and press pads, but not load tracks or change settings', () => {
     const hub = new Hub('test');
     const seen: string[] = [];
     hub.handlers = { onConsoleCommand: (cmd: ConsoleCommand) => seen.push(cmd.type) };
@@ -36,7 +36,7 @@ describe('commands by role', () => {
       { type: 'cmd.mix.settings', settings: {} },
       { type: 'cmd.pad', padId: 1 },
     ]) gm.say(msg);
-    assert.deepEqual(seen, ['cmd.deck.pause', 'cmd.transition', 'cmd.queue.next', 'cmd.hardStop']);
+    assert.deepEqual(seen, ['cmd.deck.pause', 'cmd.transition', 'cmd.queue.next', 'cmd.hardStop', 'cmd.pad']);
   });
 
   it('the console may send anything; a client that never said hello may send nothing', () => {

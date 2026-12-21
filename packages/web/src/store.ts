@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import type { Board, ConsoleCommand, Playlist, PlaylistFolder, FoundryImportProgress, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
 import { api } from './api.ts';
 import { tr, translate } from './i18n.ts';
+import { addonsChanged } from './addons.ts';
+import { useTheme } from './theme.ts';
 
 type Link = 'connecting' | 'online' | 'offline';
 
@@ -149,6 +151,7 @@ export function connect() {
         case 'playback.state': useStore.setState({ playback: msg.state, clockSkew: msg.serverTime - Date.now() }); break;
         case 'foundry.link': useStore.setState({ foundry: msg.link }); break;
         case 'board.changed': void s.reloadBoard(); break;
+        case 'addons.changed': addonsChanged(msg.kind, msg.id, useTheme.getState().skin?.id ?? null, (skin) => useTheme.getState().skinChanged(skin)); break;
         case 'playlists.changed': void s.reloadPlaylists(); break;
         case 'error': useStore.setState({ lastError: translate(msg.message) }); break;
       }

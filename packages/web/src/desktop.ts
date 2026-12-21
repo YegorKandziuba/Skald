@@ -5,8 +5,8 @@ export interface DesktopBridge {
   isDesktop: true;
   pickFolder: (title: string, defaultPath?: string) => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
-  /** Open one of the app's folders in Explorer (absent in older app versions). */
-  openFolder?: (kind: 'data' | 'logs' | 'backups') => Promise<void>;
+  /** Open one of the app's folders in Explorer (absent in older app versions; themes and languages since 0.16.1). */
+  openFolder?: (kind: 'data' | 'logs' | 'backups' | 'themes' | 'languages') => Promise<void>;
   /** The console's language, for the tray menu and the app's dialogs (absent in older app versions). */
   setLang?: (lang: 'ru' | 'en') => Promise<void>;
   /** Updating the app in place (absent before 0.15.4). */

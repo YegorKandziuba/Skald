@@ -112,11 +112,13 @@ What a pad can do:
 - **Ambience layer** and **Ambience scene**: turn on one layer or a whole set of layers.
 - **Sound**: play a sound.
 
-To add, change and rearrange pads, press "Edit". You can simply drag a track onto a cell. Projects are saved to a file and loaded from a file through the "⋮" menu.
+To add and change pads, press "Edit". To move a pad you don't need it: drag the pad onto another cell, and if that one is taken, the two pads swap places. You can simply drag a track onto a cell. Projects are saved to a file and loaded from a file through the "⋮" menu.
 
 **A right click** on a pad: start or stop it, edit, listen yourself, rename, copy, move to another page, remove. On an empty cell: add a pad there. On a page tab: name, grid size, new page, delete.
 
 Every pad has a **"Plays"** setting: at the table, in a room, or whispered to one player (see "Rooms and whispers"). Music and playlists aren't whispered: they can only go to a room. To play a pad in a room once without changing it, drag the pad onto the room or onto a player.
+
+**Pressing again.** What pressing a pad does while it plays is chosen with the "Press again" button above the pads (or "⋮" → "Pressing a pad again…"), separately for music, ambience and sounds: **"Restart"** ("Once more" for sounds), **"Stop"** ("Turn off" for ambience) or **"Nothing"**. By default music starts over, ambience turns off, and a sound plays once more. A single pad can have its own choice in its window. A track's type — music, ambience or sound — can also be changed in a pad's right-click menu; the pad changes its look by itself.
 
 ## Rooms and whispers
 
@@ -142,6 +144,20 @@ You can send sound to some players instead of everyone. Above the decks on the l
 
 Rooms and whispers need the Skald module 0.16 or newer in every client of the world. An older module would play such sounds to everyone, so Skald won't start them until the module is updated.
 
+## Foundry scenes
+
+Pads can be tied to Foundry scenes: a scene's sound then starts by itself.
+
+- **To tie a pad.** "Edit" above the pads → the pad → the line **"Start with a Foundry scene"** → choose the scene. A pad may have several scenes, and a scene several pads: music, an ambience scene and a door creak, say. Such a pad shows a small hills icon.
+- **The GM activates a scene** — its pads start for everyone. A scene changes only what is prepared for it: with a music pad, the music changes through the usual transition on the decks (with several, the first one plays); with ambience, the table's ambience changes to the scene's layers; its sounds play once. Music that already plays does not start over.
+- **A scene with no pads** changes nothing: the table plays on.
+- **A player is pulled to another scene** while the old one stays active. If that scene has pads, Skald makes a room named after it, moves the player there and starts the scene's pads in it; more players on that scene join the same room. A player back on the active scene is back at the table, and a room with no players goes away. If that scene is later activated for everyone, its room goes away too and the scene plays at the table. Players in rooms you made yourself are never moved.
+- **When the world has just opened** or the console reconnects, nothing starts by itself — only a change of the active scene does.
+- The hills button above the pads (or "⋮" → "Foundry scenes…") opens a window where this can be turned off, with which pads each scene starts.
+- If a scene's settings in Foundry name a playlist of its own, Foundry starts it too. To keep two playlists from playing at once, clear the scene's Playlist field — Skald warns about it.
+
+Needs the Skald module 0.16.1 or newer.
+
 ## The panel in Foundry
 
 The GM has a **Skald** panel in Foundry's Playlists tab:
@@ -149,6 +165,7 @@ The GM has a **Skald** panel in Foundry's Playlists tab:
 - what is playing on the decks, the time and the playlist;
 - pause and play for each deck, transition, "Next" in the playlist, fade out and stop;
 - the ambience layers, each removable with its cross;
+- the gold **"Pads"** button under the controls: a window with the whole grid of a pad page and a list of pages opens right under it, and the pads play as on the console (pressing again follows the same rules) and move when dragged onto another cell;
 - a button that opens the console in a browser, and a button with this guide.
 
 If the app isn't running, the panel says "offline". If sound is still playing then, you can stop it for everyone with the **"Stop sound for everyone"** button.
@@ -185,6 +202,12 @@ Open on your phone the address from the app's settings, section "Console on a ph
 - Volume is set in Foundry's Playlists tab: **Music** is the music from the decks, **Environment** is the ambience, **Interface** is the one-shot sounds.
 - The GM sees on the console whether each player hears the sound. If someone doesn't, the reason is shown there too.
 
+## Your own themes and languages
+
+Themes and translations made by other GMs install in **Settings → Your own themes and languages**: "Install from .zip…" for an archive you were sent, or "Install from a folder…". A theme turns on at once and joins the theme list; a translation joins the Language list. Whatever a translation lacks shows in English.
+
+Your own theme or translation needs no programming: "Make a theme" or "Make a translation" creates a folder from the template and opens it. A theme's colours are in theme.json, the rest in theme.css; a translation's texts are in strings.json. The console shows each change the moment you save the file. If something is wrong in a theme or translation, the settings say so under it. In detail on GitHub: docs/themes.md and docs/languages.md.
+
 ## Updates
 
 Once a day the console asks GitHub whether a new version is out. You can switch this off in the settings. When there is one, a button with its number appears in the console's header.
@@ -208,7 +231,7 @@ Once a day the console asks GitHub whether a new version is out. You can switch 
 - **Foundry opens over `http://` from a server.** The browser keeps such sites away from apps on the computer. How to let it through: see the section "Foundry over http:// on a server". The module notices this itself and says so in the Skald panel.
 - **A track is "uploading to Foundry".** It is ready but not yet uploaded to the Foundry server. Uploading goes on while the world is open for the GM. If a track takes a long time, look at the log: usually the server is short of space.
 - **"Can't hear: …"**: a player hasn't clicked in the Foundry window yet, or has an error, and its text is shown next to the name.
-- **A track is "queued" or shows "error".** Wait until it is prepared. If the error stays, hover over it to see the reason. The file may be damaged.
+- **A track is "queued" or shows "error".** Wait until it is prepared. For a track with an error, press **"error, retry"** (or "Prepare again" in the track's menu): the app tries once more. If the error stays, hover over it to see the reason. The file may be damaged.
 - **You moved the Data folder.** Enter the new one in the settings: the ready tracks move by themselves, nothing is converted again.
 - **Backup and log** are in the app's settings. A copy of the database is saved by itself once a day. The log helps find out what went wrong.
 

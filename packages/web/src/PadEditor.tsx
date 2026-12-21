@@ -1,28 +1,74 @@
-// Pad editor: what the pad plays, its name and colour, and where it sits on the page. Like the playlist
-// builder it is two sides: the pad on the left, the library on the right (a click on a track puts it on
+// Pad editor: what the pad plays, how it plays, its name and colour, and where it sits on the page. Like the
+// playlist builder it is two sides: the pad on the left, the library on the right (a click on a track puts it on
 // the pad, or adds it to a scene as a layer). For a pool or a playlist the right side shows what will play.
-import { useMemo, useState } from 'react';
+// On top of the left side the pad itself is drawn as it will look on the board, and changes as you edit.
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  dbToGain, PAD_TYPES, playGainDb,
-  type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PadWhere, type PoolPadConfig, type ScenePadConfig,
+  dbToGain, PAD_TYPES, padFamily, playGainDb, type PadKindOf,
+  type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PadWhere, type PoolPadConfig, type SceneRef, type ScenePadConfig,
   type SfxPadConfig, type Track, type TrackKind, type TrackPadConfig, type TransitionPreset,
 } from '@skald/shared';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import { iconBtn, LibraryPicker, PreviewButton, TrackRows, type PickWords, type Preview } from './LibraryPicker.tsx';
-import { PAD_DEFAULT_COLOR, PAD_HINT, PAD_LABEL } from './padState.ts';
+import { PAD_DEFAULT_COLOR, PAD_HINT, PAD_LABEL, padSubtitle, padTracksMissing } from './padState.ts';
+import { PadTile } from './PadTile.tsx';
+import { StudioPad } from './console/StudioPad.tsx';
 import { PlaylistOptions } from './PlaylistShelf.tsx';
 import { useStore } from './store.ts';
-import { Cover, fmt, Icon, KIND_LABEL, TAG_COLORS, tagStyle, TRANSITION_LABEL } from './ui.tsx';
+import { useStudio } from './theme.ts';
+import { Cover, fmt, Icon, KIND_LABEL, TAG_COLORS, tagStyle, TRANSITION_LABEL, type IconName } from './ui.tsx';
 import { tr } from './i18n.ts';
-import { usePeople } from './players.ts';
+import { usePadPlace, usePeople } from './players.ts';
+import { repressHint, RepressSelect, useRepressDefaults } from './repress.tsx';
+import { ScenePicker } from './scenes.tsx';
 
 const PRESET_LABEL = TRANSITION_LABEL;
 
-/** Pads that can play in a room; layers and sounds can also be whispered to one player. */
+/** Every control of the pad window: one height, one look. */
+const BOX = 'h-10 min-w-0 rounded-lg border border-line bg-bg px-3 text-sm text-ink outline-none focus:border-ink-3';
+const FIELD = `${BOX} w-full`;
+/** The width of the labels on the left, and of the pad drawn above them. */
+const LEFT = 'sm:grid-cols-[11.5rem_minmax(0,1fr)]';
 
+const TYPE_ICON: Record<PadType, IconName> = { track: 'note', tag_pool: 'shuffle', playlist: 'list', ambience_layer: 'waves', ambience_scene: 'layers', sfx: 'bolt' };
 
-/** Where the pad plays: at the table, in a room, or whispered to a player (rooms are made on the "Игроки" tab). */
+/** A part of the left side: a heading and what is under it. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4 py-5 first:pt-0 last:pb-0">
+      <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** One setting: its name on the left (above it, on a phone), the control and a note on the right. */
+function Row({ label, htmlFor, note, children }: { label: string; htmlFor?: string; note?: ReactNode; children: ReactNode }) {
+  const name = 'text-sm text-ink-2 sm:pt-2.5';
+  return (
+    <div className={`grid gap-1.5 sm:gap-4 ${LEFT}`}>
+      {htmlFor ? <label htmlFor={htmlFor} className={name}>{label}</label> : <span className={name}>{label}</span>}
+      <div className="min-w-0 space-y-1.5">
+        {children}
+        {note && <p className="text-[13px] leading-snug text-ink-3">{note}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Two or three choices side by side. */
+function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-lg border border-line bg-bg p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map(([v, l]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
+          className={`rounded-md px-2 py-1.5 text-sm leading-tight ${value === v ? 'bg-panel-2 font-semibold text-ink shadow' : 'text-ink-3 hover:text-ink'}`}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
 /** Where a pad plays: at the table, in a room, or (sounds and layers, not music) whispered to a player. */
 function WhereSelect({ type, whisper, value, onChange }: { type: PadType; whisper: boolean; value: PadWhere | undefined; onChange: (w: PadWhere | undefined) => void }) {
   const rooms = useStore((s) => s.playback?.rooms) ?? [];
@@ -31,21 +77,20 @@ function WhereSelect({ type, whisper, value, onChange }: { type: PadType; whispe
   if (!value && !rooms.length && !players.length) return null;
   const key = !value ? '' : 'room' in value ? `room:${value.room}` : `to:${value.to.join(',')}`;
   const known = !value || ('room' in value ? rooms.some((r) => r.id === value.room) : value.to.length === 1 && players.some((p) => p.id === value.to[0]));
+  const room = !!value && 'room' in value;
+  const note = room && type === 'track' ? tr('Трек станет музыкой комнаты.') : room && type === 'playlist' ? tr('Плейлист станет музыкой комнаты.') : undefined;
   return (
-    <label className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-      {tr('Где звучит')}
-      <select value={key} onChange={(e) => {
+    <Row label={tr('Где звучит')} htmlFor="pad-where" note={note}>
+      <select id="pad-where" value={key} onChange={(e) => {
         const v = e.target.value;
         onChange(!v ? undefined : v.startsWith('room:') ? { room: v.slice(5) } : { to: v.slice(3).split(',') });
-      }} className="min-w-0 rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink">
+      }} className={FIELD}>
         <option value="">{type === 'track' || type === 'playlist' || (type === 'tag_pool' && !whisper) ? tr('за общим столом, через деки') : tr('за общим столом')}</option>
         {rooms.length > 0 && <optgroup label={tr('В комнате')}>{rooms.map((r) => <option key={r.id} value={`room:${r.id}`}>{r.name}</option>)}</optgroup>}
         {players.length > 0 && <optgroup label={tr('Шёпотом игроку')}>{players.map((p) => <option key={p.id} value={`to:${p.id}`}>{p.name}</option>)}</optgroup>}
         {!known && <option value={key}>{value && 'room' in value ? tr('комната убрана') : tr('игроки не найдены')}</option>}
       </select>
-      {value && 'room' in value && type === 'track' && <span>{tr('— трек станет музыкой комнаты')}</span>}
-      {value && 'room' in value && type === 'playlist' && <span>{tr('— плейлист станет музыкой комнаты')}</span>}
-    </label>
+    </Row>
   );
 }
 
@@ -60,7 +105,11 @@ function initialDrafts(pad: Pad | null): Drafts {
     ambience_scene: { layers: [] },
     sfx: { trackId: '', duck: null },
   };
-  if (pad) (d as Record<PadType, unknown>)[pad.type] = structuredClone(pad.config);
+  if (pad) {
+    // The scenes are the pad's whatever its type: kept apart (see PadEditor).
+    const { scenes: _scenes, ...config } = structuredClone(pad.config);
+    (d as Record<PadType, unknown>)[pad.type] = config;
+  }
   return d;
 }
 
@@ -73,43 +122,43 @@ const SCENE_WORDS: PickWords = { on: tr('Добавить слоем в сцен
 /** The track the pad plays, with its cover; on a phone a button leads to the library to pick another. */
 function Chosen({ t, id, kind, preview, onFind }: { t?: Track; id: string; kind: TrackKind; preview?: Preview; onFind: () => void }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-bg/40 p-2">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-bg/40 p-2.5">
       {t
-        ? <Cover t={t} px={56} className="size-14 shrink-0 rounded-lg border border-line" />
-        : <span className="grid size-14 shrink-0 place-items-center rounded-lg border border-dashed border-line text-ink-3"><Icon name="note" className="size-5" /></span>}
+        ? <Cover t={t} px={64} className="size-16 shrink-0 rounded-lg border border-line" />
+        : <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line text-ink-3"><Icon name="note" className="size-6" /></span>}
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-sm font-semibold ${t ? 'text-ink' : id ? 'text-err' : 'text-ink-2'}`}>{t ? t.title : id ? tr('Трек не найден в библиотеке') : tr('Трек не выбран')}</span>
-        <span className="block truncate text-xs text-ink-3">
+        <span className={`block truncate text-base font-semibold ${t ? 'text-ink' : id ? 'text-err' : 'text-ink-2'}`}>{t ? t.title : id ? tr('Трек не найден в библиотеке') : tr('Трек не выбран')}</span>
+        <span className="block truncate text-[13px] text-ink-3">
           {t ? `${fmt(t.durationSec)} · ${t.album ?? t.artist ?? KIND_LABEL[t.kind]}` : <>{kind === 'music' ? tr('Выберите трек в библиотеке') : kind === 'ambience' ? tr('Выберите эмбиент в библиотеке') : tr('Выберите звук в библиотеке')}<span className="hidden md:inline"> {tr('справа')}</span></>}
         </span>
       </span>
       {t && preview && <PreviewButton t={t} p={preview} className={iconBtn} />}
-      <button type="button" onClick={onFind} className="shrink-0 rounded-md border border-line px-3 py-1.5 text-xs text-ink-2 hover:text-ink md:hidden">{t ? tr('Другой') : tr('Выбрать')}</button>
+      <button type="button" onClick={onFind} className="shrink-0 rounded-lg border border-line px-3 py-2 text-sm text-ink-2 hover:text-ink md:hidden">{t ? tr('Другой') : tr('Выбрать')}</button>
     </div>
   );
 }
 
 function PresetSelect({ value, onChange }: { value: TransitionPreset | null; onChange: (v: TransitionPreset | null) => void }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-ink-3">
-      {tr('Переход')}
-      <select value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as TransitionPreset | null)} className="rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink">
+    <Row label={tr('Переход')} htmlFor="pad-preset">
+      <select id="pad-preset" value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as TransitionPreset | null)} className={FIELD}>
         <option value="">{tr('как выбрано на пульте')}</option>
         {(Object.keys(PRESET_LABEL) as TransitionPreset[]).map((p) => <option key={p} value={p}>{PRESET_LABEL[p]}</option>)}
       </select>
-    </label>
+    </Row>
   );
 }
 
-function Volume({ value, onChange, label = tr('Громкость') }: { value: number; onChange: (v: number) => void; label?: string }) {
+function Volume({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-ink-3">
-      <span className="w-20 shrink-0">{label}</span>
+    <span className="flex h-10 items-center gap-3">
       <input type="range" min={0} max={1.5} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-[#4b7a5a]" aria-label={label} />
-      <span className="w-10 text-right tabular-nums">{Math.round(value * 100)}%</span>
-    </label>
+      <span className="w-11 text-right text-sm tabular-nums text-ink-2">{Math.round(value * 100)}%</span>
+    </span>
   );
 }
+
+const noop = () => {};
 
 export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   pageId: number; slot: number; pad: Pad | null; cells: number; onClose: () => void; preview?: Preview;
@@ -123,12 +172,13 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   const [label, setLabel] = useState(pad?.label ?? '');
   const [color, setColor] = useState<string | null>(pad?.color ?? null);
   const [cell, setCell] = useState(slot + 1);
+  const [scenes, setScenes] = useState<SceneRef[]>(pad?.config.scenes ?? []);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Phones show one side at a time.
   const [side, setSide] = useState<'pad' | 'more'>('pad');
-  const [initial] = useState(() => JSON.stringify({ type, drafts, label, color, cell }));
-  const dirty = JSON.stringify({ type, drafts, label, color, cell }) !== initial;
+  const [initial] = useState(() => JSON.stringify({ type, drafts, label, color, cell, scenes }));
+  const dirty = JSON.stringify({ type, drafts, label, color, cell, scenes }) !== initial;
 
   const set = <K extends PadType>(k: K, v: Partial<PadConfigFor[K]>) => setDrafts((d) => ({ ...d, [k]: { ...d[k], ...v } }));
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
@@ -170,7 +220,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
 
   const save = async () => {
     setError(null);
-    const config = drafts[type];
+    const config = { ...drafts[type], ...(scenes.length ? { scenes } : {}) };
     if ('trackId' in config && !config.trackId) return setError(tr('Выберите трек'));
     if (type === 'tag_pool' && !pool.tags.length) return setError(tr('Выберите хотя бы один тег'));
     if (type === 'playlist' && !playlists.some((p) => p.id === drafts.playlist.playlistId)) return setError(tr('Выберите плейлист'));
@@ -205,152 +255,193 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
     setError(null);
   };
 
-  const field = 'rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3';
-  const tab = (on: boolean) => `flex-1 truncate rounded-md px-3 py-1.5 text-sm ${on ? 'bg-panel-2 font-semibold text-ink' : 'text-ink-3'}`;
+  // The pad as it will look on the board.
+  const studio = useStudio();
+  const place = usePadPlace();
+  const repressDefaults = useRepressDefaults();
+  const pageName = useStore((st) => st.board?.projects.flatMap((p) => p.pages).find((g) => g.id === pageId)?.name);
+  const family = padFamily({ type, config: drafts[type] } as PadKindOf);
+  const shown = { id: pad?.id ?? 0, pageId, slot, type, label: label.trim() || autoLabel() || PAD_LABEL[type], color, config: { ...drafts[type], ...(scenes.length ? { scenes } : {}) } } as Pad;
+  const unset = one ? !drafts[one].trackId : type === 'playlist' ? !list : type === 'tag_pool' ? !pool.tags.length : !scene.layers.length;
+  const subtitle = unset ? tr('ещё не выбрано') : padSubtitle(shown, byId, () => poolList.length, playlists, place);
+  const missing = !unset && padTracksMissing(shown, byId, playlists);
+  const accent = color ?? PAD_DEFAULT_COLOR[type];
+
+  const tab = (on: boolean) => `flex-1 truncate rounded-md px-3 py-2 text-sm ${on ? 'bg-panel-2 font-semibold text-ink' : 'text-ink-3'}`;
   return (
-    <Dialog onClose={onClose} dirty={dirty} labelledBy="pad-title" panelClass="flex h-[min(860px,100%)] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-          <h2 id="pad-title" className="min-w-0 flex-1 truncate text-sm font-semibold uppercase tracking-wider text-ink-2">{pad ? tr`Пэд «${pad.label}» · ячейка ${slot + 1}` : tr`Новый пэд · ячейка ${slot + 1}`}</h2>
+    <Dialog onClose={onClose} dirty={dirty} labelledBy="pad-title" panelClass="flex h-[min(880px,100%)] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
+        <div className="flex items-center gap-3 border-b border-line px-5 py-3">
+          <div className="min-w-0 flex-1">
+            <h2 id="pad-title" className="truncate text-base font-semibold text-ink">{pad ? tr`Пэд «${pad.label}»` : tr('Новый пэд')}</h2>
+            <p className="truncate text-[13px] text-ink-3">{pageName ? tr`Страница «${pageName}», ячейка ${slot + 1}` : tr`Ячейка ${slot + 1}`}</p>
+          </div>
           <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}><Icon name="close" /></button>
         </div>
         <div className="flex gap-1 border-b border-line p-1.5 md:hidden" role="tablist" aria-label={tr('Что показывать')}>
           <button type="button" role="tab" aria-selected={side === 'pad'} onClick={() => setSide('pad')} className={tab(side === 'pad')}>{tr('Пэд')}</button>
           <button type="button" role="tab" aria-selected={side === 'more'} onClick={() => setSide('more')} className={tab(side === 'more')}>{moreLabel}</button>
         </div>
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(340px,5fr)_minmax(0,7fr)]">
-        <div className={`min-h-0 space-y-4 overflow-y-auto px-4 py-4 md:block md:border-r md:border-line ${side === 'pad' ? 'block' : 'hidden'}`}>
-          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={tr('Тип пэда')}>
-            {PAD_TYPES.map((t) => (
-              <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => setType(t)} title={PAD_HINT[t]}
-                className={`rounded-lg border px-2 py-2 text-xs transition ${type === t ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`}>
-                <span className="mx-auto mb-1 block size-2 rounded-full" style={{ background: PAD_DEFAULT_COLOR[t] }} />{PAD_LABEL[t]}
-              </button>
-            ))}
-          </div>
-          <p className="-mt-2 text-xs text-ink-3">{PAD_HINT[type]}</p>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(420px,1fr)_minmax(0,1fr)]">
+        <div className={`min-h-0 divide-y divide-line overflow-y-auto px-5 py-5 md:block md:border-r md:border-line ${side === 'pad' ? 'block' : 'hidden'}`}>
 
-          {type === 'track' && (
-            <div className="space-y-3">
-              <Chosen t={byId.get(drafts.track.trackId)} id={drafts.track.trackId} kind="music" preview={preview} onFind={() => setSide('more')} />
-              {!drafts.track.where && <div className="flex flex-wrap gap-2 text-xs" role="radiogroup" aria-label={tr('Что делает пэд')}>
-                {([['transition', tr('Запустить переходом')], ['cue', tr('Только загрузить в свободную деку')]] as const).map(([m, l]) => (
-                  <button key={m} type="button" role="radio" aria-checked={drafts.track.mode === m} onClick={() => set('track', { mode: m } as Partial<TrackPadConfig>)}
-                    className={`rounded-lg border px-3 py-1.5 ${drafts.track.mode === m ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3'}`}>{l}</button>
-                ))}
-              </div>}
-              {!drafts.track.where && drafts.track.mode === 'transition' && <PresetSelect value={drafts.track.preset} onChange={(v) => set('track', { preset: v })} />}
+          <div className={`grid gap-4 pb-5 ${LEFT}`}>
+            <div inert aria-hidden="true" className="pointer-events-none w-full max-w-[11.5rem] self-start">
+              {studio
+                ? <div className="st-padzone"><div className="st-cell"><StudioPad pad={shown} status="off" subtitle={subtitle} missing={missing} editing={false} sound={null} onPress={noop} onNext={noop} onMenu={noop} /></div></div>
+                : <div className="rounded-xl bg-bg/60 p-2"><PadTile pad={shown} scenes={scenes.map((x) => x.name)} status="off" subtitle={subtitle} missing={missing} editing={false} tall sound={null} onPress={noop} onNext={noop} onMenu={noop} /></div>}
             </div>
-          )}
-
-          {type === 'tag_pool' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-1.5" aria-label={tr('Теги пула')}>
-                {tags.map((t) => {
-                  const on = pool.tags.includes(t.name);
-                  return (
-                    <button key={t.id} type="button" aria-pressed={on} onClick={() => set('tag_pool', { tags: on ? pool.tags.filter((n) => n !== t.name) : [...pool.tags, t.name] } as Partial<PoolPadConfig>)}
-                      style={on ? tagStyle(t.color ?? '#a9b3be') : undefined} className={`rounded-full border px-2.5 py-1 text-xs ${on ? 'text-ink' : 'border-line text-ink-3'}`}>{t.name}</button>
-                  );
-                })}
-                {!tags.length && <p className="text-xs text-ink-3">{tr('Тегов пока нет: создайте их в библиотеке («Теги»).')}</p>}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-xs text-ink-3">
-                  {tr('Тип')}
-                  <select value={pool.kind} onChange={(e) => set('tag_pool', { kind: e.target.value as TrackKind })} className="rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink">
-                    {(['music', 'ambience', 'sfx'] as const).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-                  </select>
-                </label>
-                {pool.kind === 'music' && <PresetSelect value={pool.preset} onChange={(v) => set('tag_pool', { preset: v })} />}
-              </div>
-              <p className={`text-xs ${poolCount ? 'text-ink-3' : 'text-warn'}`}>{tr`Подходит треков: ${poolCount}. Нажатие играет случайный из них, повторное — следующий.`}</p>
-            </div>
-          )}
-
-          {type === 'playlist' && (
-            <div className="space-y-2">
-              <select value={drafts.playlist.playlistId || ''} onChange={(e) => { const id = Number(e.target.value); set('playlist', { playlistId: id }); const p = playlists.find((x) => x.id === id); if (p && !label.trim()) setLabel(p.name.slice(0, 60)); }}
-                aria-label={tr('Плейлист')} className="w-full rounded-md border border-line bg-bg px-3 py-2 text-sm text-ink">
-                <option value="">{tr('— выберите плейлист —')}</option>
-                <PlaylistOptions withCount />
-              </select>
-              {!playlists.length && <p className="text-xs text-warn">{tr('Плейлистов пока нет: создайте их на вкладке «Плейлисты».')}</p>}
-            </div>
-          )}
-
-          {type === 'ambience_layer' && (
-            <div className="space-y-3">
-              <Chosen t={byId.get(drafts.ambience_layer.trackId)} id={drafts.ambience_layer.trackId} kind="ambience" preview={preview} onFind={() => setSide('more')} />
-              <Volume value={drafts.ambience_layer.volume} onChange={(v) => set('ambience_layer', { volume: v } as Partial<LayerPadConfig>)} />
-            </div>
-          )}
-
-          {type === 'ambience_scene' && (
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between text-xs text-ink-3"><span>{tr('Слои сцены')}</span><span>{scene.layers.length} {tr('из')} {MAX_SCENE_LAYERS}</span></div>
-              {scene.layers.map((l, i) => {
-                const t = byId.get(l.trackId);
-                return (
-                  <div key={l.trackId || i} className="space-y-1.5 rounded-lg border border-line p-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {t ? <Cover t={t} px={32} className="size-8 shrink-0 rounded-md border border-line" /> : <span className="size-8 shrink-0 rounded-md border border-dashed border-line" />}
-                      <span className={`min-w-0 flex-1 truncate text-sm ${t ? 'text-ink' : 'text-err'}`}>{t?.title ?? tr('Трек не найден в библиотеке')}</span>
-                      {t && preview && <PreviewButton t={t} p={preview} className={iconBtn} />}
-                      <button type="button" onClick={() => set('ambience_scene', { layers: scene.layers.filter((_, j) => j !== i) })} aria-label={tr`Убрать слой: ${t?.title ?? ''}`} title={tr('Убрать слой')} className={`${iconBtn} hover:text-err`}><Icon name="close" className="size-3.5" /></button>
-                    </div>
-                    <Volume value={l.volume} onChange={(v) => set('ambience_scene', { layers: scene.layers.map((x, j) => (j === i ? { ...x, volume: v } : x)) } as Partial<ScenePadConfig>)} />
+            <div className="min-w-0 space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm text-ink-2">{tr('Надпись')}</span>
+                <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={autoLabel() ?? PAD_LABEL[type]} className={`${FIELD} text-base`} />
+              </label>
+              <div>
+                <span id="pad-color" className="mb-1.5 block text-sm text-ink-2">{tr('Цвет')}</span>
+                {/* The type's own colour, and beside it the eight others in two rows of four. */}
+                <div className="flex items-center gap-3" role="radiogroup" aria-labelledby="pad-color">
+                  <button type="button" role="radio" aria-checked={color === null} onClick={() => setColor(null)}
+                    className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm ${color === null ? 'border-ink text-ink' : 'border-line text-ink-3 hover:text-ink'}`}>
+                    <span className="size-3 rounded-full" style={{ background: PAD_DEFAULT_COLOR[type] }} />{tr('по типу')}
+                  </button>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {TAG_COLORS.map((c) => (
+                      <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={tr`Цвет ${c}`} onClick={() => setColor(c)}
+                        className={`size-8 rounded-full border-2 transition-transform hover:scale-110 ${color === c ? 'border-ink' : 'border-transparent'}`} style={{ background: c }} />
+                    ))}
                   </div>
+                </div>
+              </div>
+              {pad && (
+                <label className="flex items-center gap-2 text-sm text-ink-2">
+                  {tr('Ячейка')}
+                  <input type="number" min={1} max={cells} value={cell} onChange={(e) => setCell(Number(e.target.value))} className={`${BOX} w-20 shrink-0`} />
+                  <span className="whitespace-nowrap text-ink-3">{tr('из')} {cells}</span>
+                </label>
+              )}
+            </div>
+          </div>
+
+          <Section title={tr('Что играет')}>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={tr('Тип пэда')}>
+              {PAD_TYPES.map((t) => {
+                const c = PAD_DEFAULT_COLOR[t];
+                const on = type === t;
+                // Studio and Fantasy: a key of the theme, its light lit in the type's colour when chosen.
+                if (studio) return (
+                  <button key={t} type="button" role="radio" aria-checked={on} onClick={() => setType(t)} title={PAD_HINT[t]}
+                    style={{ '--d': c } as CSSProperties} className={`st-btn st-ptype ${on ? 'on' : ''}`}>
+                    <span className="st-dot" />
+                    <span style={{ color: c }}><Icon name={TYPE_ICON[t]} className="size-5" /></span>
+                    <span className="max-w-full text-center leading-tight [overflow-wrap:anywhere]">{PAD_LABEL[t]}</span>
+                  </button>
+                );
+                return (
+                  <button key={t} type="button" role="radio" aria-checked={on} onClick={() => setType(t)} title={PAD_HINT[t]}
+                    style={on ? { borderColor: c, background: `${c}2b`, boxShadow: `inset 0 0 0 1px ${c}` } : undefined}
+                    className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-sm transition-colors ${on ? 'font-semibold text-ink' : 'border-line text-ink-2 hover:border-ink-3 hover:text-ink'}`}>
+                    <span style={{ color: c }}><Icon name={TYPE_ICON[t]} className="size-5" /></span>
+                    <span className="max-w-full text-center leading-tight [overflow-wrap:anywhere]">{PAD_LABEL[t]}</span>
+                  </button>
                 );
               })}
-              {!scene.layers.length && (
-                <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-ink-3">
-                  {tr('Нажмите на эмбиент в библиотеке')}<span className="hidden md:inline"> {tr('справа')}</span> {tr('— он станет слоем сцены.')}
-                  <button type="button" onClick={() => setSide('more')} className="mt-2 block w-full text-ink-2 underline md:hidden">{tr('Открыть библиотеку')}</button>
-                </p>
-              )}
-              <button type="button" onClick={fromCurrent} className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-2 hover:text-ink">{tr('Взять то, что играет сейчас')}</button>
-              {!ambienceTracks.length && <p className="text-xs text-warn">{tr('В библиотеке нет треков типа «Эмбиент»: отметьте нужные треки как эмбиент.')}</p>}
             </div>
-          )}
+            <p className="text-sm leading-snug text-ink-3" style={{ borderLeft: `2px solid ${accent}`, paddingLeft: 10 }}>{PAD_HINT[type]}</p>
 
-          {type === 'sfx' && (
-            <div className="space-y-3">
-              <Chosen t={byId.get(drafts.sfx.trackId)} id={drafts.sfx.trackId} kind="sfx" preview={preview} onFind={() => setSide('more')} />
-              <label className="flex items-center gap-2 text-xs text-ink-3">
-                {tr('Приглушать музыку и эмбиент')}
-                <select value={drafts.sfx.duck === null ? '' : drafts.sfx.duck ? 'yes' : 'no'} onChange={(e) => set('sfx', { duck: e.target.value === '' ? null : e.target.value === 'yes' } as Partial<SfxPadConfig>)}
-                  className="rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink">
-                  <option value="">{tr('как у трека')}</option>
-                  <option value="yes">{tr('да')}</option>
-                  <option value="no">{tr('нет')}</option>
-                </select>
-              </label>
-            </div>
-          )}
+            {one && <Chosen t={byId.get(drafts[one].trackId)} id={drafts[one].trackId} kind={PICK_KIND[one]!} preview={preview} onFind={() => setSide('more')} />}
 
-          <WhereSelect type={type} whisper={type === 'ambience_layer' || type === 'sfx' || (type === 'tag_pool' && drafts.tag_pool.kind !== 'music')}
-            value={drafts[type].where} onChange={(w) => set(type, { where: w } as Partial<Drafts[typeof type]>)} />
-
-          <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-[1fr_auto]">
-            <label className="block text-xs text-ink-3">
-              {tr('Надпись')}
-              <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={autoLabel() ?? PAD_LABEL[type]} className={`${field} mt-1 w-full`} />
-            </label>
-            {pad && (
-              <label className="block text-xs text-ink-3">
-                {tr`Ячейка (1–${cells})`}
-                <input type="number" min={1} max={cells} value={cell} onChange={(e) => setCell(Number(e.target.value))} className={`${field} mt-1 w-24`} />
-              </label>
+            {type === 'tag_pool' && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5" aria-label={tr('Теги пула')}>
+                  {tags.map((t) => {
+                    const on = pool.tags.includes(t.name);
+                    return (
+                      <button key={t.id} type="button" aria-pressed={on} onClick={() => set('tag_pool', { tags: on ? pool.tags.filter((n) => n !== t.name) : [...pool.tags, t.name] } as Partial<PoolPadConfig>)}
+                        style={on ? tagStyle(t.color ?? '#a9b3be') : undefined} className={`rounded-full border px-3 py-1.5 text-sm ${on ? 'text-ink' : 'border-line text-ink-3 hover:text-ink'}`}>{t.name}</button>
+                    );
+                  })}
+                  {!tags.length && <p className="text-[13px] text-ink-3">{tr('Тегов пока нет: создайте их в библиотеке («Теги»).')}</p>}
+                </div>
+                <p className={`text-[13px] leading-snug ${poolCount ? 'text-ink-3' : 'text-warn'}`}>{tr`Подходит треков: ${poolCount}. Нажатие играет случайный из них, повторное — следующий.`}</p>
+              </div>
             )}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={tr('Цвет пэда')}>
-            <button type="button" role="radio" aria-checked={color === null} onClick={() => setColor(null)}
-              className={`h-7 rounded-full border px-2.5 text-xs ${color === null ? 'border-ink text-ink' : 'border-line text-ink-3'}`}>{tr('по типу')}</button>
-            {TAG_COLORS.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={tr`Цвет ${c}`} onClick={() => setColor(c)}
-                className={`size-7 rounded-full border-2 ${color === c ? 'border-ink' : 'border-transparent'}`} style={{ background: c }} />
-            ))}
-          </div>
+
+            {type === 'playlist' && (
+              <div className="space-y-2">
+                <select value={drafts.playlist.playlistId || ''} onChange={(e) => { const id = Number(e.target.value); set('playlist', { playlistId: id }); const p = playlists.find((x) => x.id === id); if (p && !label.trim()) setLabel(p.name.slice(0, 60)); }}
+                  aria-label={tr('Плейлист')} className={`${FIELD} h-11 text-base`}>
+                  <option value="">{tr('— выберите плейлист —')}</option>
+                  <PlaylistOptions withCount />
+                </select>
+                {!playlists.length && <p className="text-[13px] text-warn">{tr('Плейлистов пока нет: создайте их на вкладке «Плейлисты».')}</p>}
+              </div>
+            )}
+
+            {type === 'ambience_scene' && (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between text-sm text-ink-2"><span>{tr('Слои сцены')}</span><span className="text-ink-3">{scene.layers.length} {tr('из')} {MAX_SCENE_LAYERS}</span></div>
+                {scene.layers.map((l, i) => {
+                  const t = byId.get(l.trackId);
+                  return (
+                    <div key={l.trackId || i} className="rounded-xl border border-line bg-bg/40 px-2.5 pt-2.5 pb-0.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {t ? <Cover t={t} px={36} className="size-9 shrink-0 rounded-md border border-line" /> : <span className="size-9 shrink-0 rounded-md border border-dashed border-line" />}
+                        <span className={`min-w-0 flex-1 truncate text-sm font-medium ${t ? 'text-ink' : 'text-err'}`}>{t?.title ?? tr('Трек не найден в библиотеке')}</span>
+                        {t && preview && <PreviewButton t={t} p={preview} className={iconBtn} />}
+                        <button type="button" onClick={() => set('ambience_scene', { layers: scene.layers.filter((_, j) => j !== i) })} aria-label={tr`Убрать слой: ${t?.title ?? ''}`} title={tr('Убрать слой')} className={`${iconBtn} hover:text-err`}><Icon name="close" className="size-3.5" /></button>
+                      </div>
+                      <Volume value={l.volume} label={tr`Громкость: ${t?.title ?? ''}`} onChange={(v) => set('ambience_scene', { layers: scene.layers.map((x, j) => (j === i ? { ...x, volume: v } : x)) } as Partial<ScenePadConfig>)} />
+                    </div>
+                  );
+                })}
+                {!scene.layers.length && (
+                  <p className="rounded-xl border border-dashed border-line px-3 py-5 text-center text-sm text-ink-3">
+                    {tr('Нажмите на эмбиент в библиотеке')}<span className="hidden md:inline"> {tr('справа')}</span> {tr('— он станет слоем сцены.')}
+                    <button type="button" onClick={() => setSide('more')} className="mt-2 block w-full text-ink-2 underline md:hidden">{tr('Открыть библиотеку')}</button>
+                  </p>
+                )}
+                <button type="button" onClick={fromCurrent} className="h-9 rounded-lg border border-line px-3 text-sm text-ink-2 hover:text-ink">{tr('Взять то, что играет сейчас')}</button>
+                {!ambienceTracks.length && <p className="text-[13px] text-warn">{tr('В библиотеке нет треков типа «Эмбиент»: отметьте нужные треки как эмбиент.')}</p>}
+              </div>
+            )}
+          </Section>
+
+          <Section title={tr('Как играет')}>
+            {type === 'track' && !drafts.track.where && (
+              <Row label={tr('Что делает пэд')}>
+                <Segmented label={tr('Что делает пэд')} value={drafts.track.mode} onChange={(m) => set('track', { mode: m } as Partial<TrackPadConfig>)}
+                  options={[['transition', tr('Запустить переходом')], ['cue', tr('Только загрузить в свободную деку')]] as const} />
+              </Row>
+            )}
+            {type === 'track' && !drafts.track.where && drafts.track.mode === 'transition' && <PresetSelect value={drafts.track.preset} onChange={(v) => set('track', { preset: v })} />}
+            {type === 'tag_pool' && (
+              <Row label={tr('Тип')}>
+                <Segmented label={tr('Тип')} value={pool.kind} onChange={(k) => set('tag_pool', { kind: k })}
+                  options={(['music', 'ambience', 'sfx'] as const).map((k) => [k, KIND_LABEL[k]] as const)} />
+              </Row>
+            )}
+            {type === 'tag_pool' && pool.kind === 'music' && <PresetSelect value={pool.preset} onChange={(v) => set('tag_pool', { preset: v })} />}
+            {type === 'ambience_layer' && (
+              <Row label={tr('Громкость')}>
+                <Volume value={drafts.ambience_layer.volume} label={tr('Громкость')} onChange={(v) => set('ambience_layer', { volume: v } as Partial<LayerPadConfig>)} />
+              </Row>
+            )}
+            {type === 'sfx' && (
+              <Row label={tr('Приглушать музыку и эмбиент')}>
+                <Segmented label={tr('Приглушать музыку и эмбиент')} value={drafts.sfx.duck === null ? 'track' : drafts.sfx.duck ? 'yes' : 'no'}
+                  onChange={(v) => set('sfx', { duck: v === 'track' ? null : v === 'yes' } as Partial<SfxPadConfig>)}
+                  options={[['track', tr('как у трека')], ['yes', tr('да')], ['no', tr('нет')]] as const} />
+              </Row>
+            )}
+            <WhereSelect type={type} whisper={type === 'ambience_layer' || type === 'sfx' || (type === 'tag_pool' && drafts.tag_pool.kind !== 'music')}
+              value={drafts[type].where} onChange={(w) => set(type, { where: w } as Partial<Drafts[typeof type]>)} />
+            <Row label={tr('Нажатие, пока играет')} htmlFor="pad-repress" note={repressHint(family, drafts[type].repress ?? repressDefaults[family])}>
+              <RepressSelect id="pad-repress" className={FIELD} family={family} value={drafts[type].repress}
+                onChange={(r) => set(type, { repress: r } as Partial<Drafts[typeof type]>)} />
+            </Row>
+            <Row label={tr('Включать со сценой Foundry')} htmlFor="pad-scenes">
+              <ScenePicker id="pad-scenes" className={FIELD} value={scenes} onChange={setScenes} />
+            </Row>
+          </Section>
         </div>
         <div className={`min-h-0 flex-col md:flex ${side === 'more' ? 'flex' : 'hidden'}`}>
           {(one || type === 'ambience_scene') && (
@@ -359,7 +450,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
           )}
           {type === 'tag_pool' && (
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-              <p className="mb-2 px-1 text-xs text-ink-3">
+              <p className="mb-2 px-1 text-[13px] text-ink-3">
                 {pool.tags.length ? tr`Пэд играет случайный из этих треков (${KIND_LABEL[pool.kind].toLowerCase()} с тегами ${pool.tags.join(' + ')}).` : tr('Выберите теги слева: здесь появятся треки, из которых пэд берёт случайный.')}
               </p>
               <TrackRows list={poolList} preview={preview} empty={pool.tags.length ? tr('Таких треков нет: попробуйте другие теги или тип.') : ''} />
@@ -367,17 +458,17 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
           )}
           {type === 'playlist' && (
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-              <p className="mb-2 px-1 text-xs text-ink-3">{list ? tr`Плейлист «${list.name}» по порядку.` : tr('Выберите плейлист слева: здесь появятся его треки.')}</p>
+              <p className="mb-2 px-1 text-[13px] text-ink-3">{list ? tr`Плейлист «${list.name}» по порядку.` : tr('Выберите плейлист слева: здесь появятся его треки.')}</p>
               <TrackRows list={listTracks} preview={preview} empty={list ? tr('Плейлист пуст.') : ''} />
             </div>
           )}
         </div>
         </div>
-        {error && <p className="mx-4 mb-0 mt-3 rounded-md border border-err/40 bg-err/10 px-3 py-2 text-sm text-[#f2a8a1]">{error}</p>}
-        <div className="flex items-center gap-2 border-t border-line px-4 py-3">
-          {pad && <button type="button" onClick={remove} className="rounded-md px-3 py-2 text-sm text-ink-3 hover:text-err">{tr('Убрать пэд')}</button>}
-          <button type="button" onClick={onClose} className="ml-auto rounded-md border border-line px-4 py-2 text-sm text-ink-2 hover:text-ink">{tr('Отмена')}</button>
-          <button type="button" disabled={saving} onClick={save} className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-bg disabled:opacity-40">{saving ? tr('Сохраняю…') : tr('Сохранить')}</button>
+        {error && <p className="mx-5 mb-0 mt-3 rounded-md border border-err/40 bg-err/10 px-3 py-2 text-sm text-[#f2a8a1]">{error}</p>}
+        <div className="flex items-center gap-2 border-t border-line px-5 py-3">
+          {pad && <button type="button" onClick={remove} className="h-10 rounded-lg px-3 text-sm text-ink-3 hover:bg-err/10 hover:text-err">{tr('Убрать пэд')}</button>}
+          <button type="button" onClick={onClose} className="ml-auto h-10 rounded-lg border border-line px-4 text-sm text-ink-2 hover:text-ink">{tr('Отмена')}</button>
+          <button type="button" disabled={saving} onClick={save} className="h-10 rounded-lg bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-40">{saving ? tr('Сохраняю…') : tr('Сохранить')}</button>
         </div>
     </Dialog>
   );

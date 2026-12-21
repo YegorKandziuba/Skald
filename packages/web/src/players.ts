@@ -64,6 +64,15 @@ function listPeople(f: FoundryLink): Person[] {
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
 }
 
+/** Where a pad plays when not at the table: the room's name, or "→ Илья". */
+export function usePadPlace(): (w: PadWhere) => string {
+  const rooms = useStore((s) => s.playback?.rooms);
+  const people = usePeople();
+  return (w) => ('room' in w
+    ? rooms?.find((r) => r.id === w.room)?.name ?? tr('комната убрана')
+    : `→ ${w.to.map((id) => nameOf(people, id)).join(', ')}`);
+}
+
 export function usePeople(): Person[] {
   return people(useStore((s) => s.foundry));
 }

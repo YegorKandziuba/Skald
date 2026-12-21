@@ -212,7 +212,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
     }
     d.hub.broadcast({ type: 'library.changed' }, 'console');
     d.hub.broadcast({ type: 'playlists.changed' }, 'console');
-    d.hub.broadcast({ type: 'board.changed' }, 'console');
+    d.hub.broadcast({ type: 'board.changed' });
     return { restored, notFound, playlistsAdded, projectsAdded };
   });
 }

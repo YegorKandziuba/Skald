@@ -28,11 +28,29 @@ const PATHS = {
   back: 'M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z',
   edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z',
   plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z',
+  /** The pad types, in the pad editor. */
+  shuffle: 'M10.59 9.17 5.41 4 4 5.41l5.17 5.17zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z',
+  waves: 'M2 8.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2v2c-2.5 0-2.5-2-5-2s-2.5 2-5 2-2.5-2-5-2-2.5 2-5 2zm0 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2v2c-2.5 0-2.5-2-5-2s-2.5 2-5 2-2.5-2-5-2-2.5 2-5 2z',
+  layers: 'm12 18.54-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27z',
+  bolt: 'M7 2v11h3v9l7-12h-4l4-8z',
+  /** A Foundry scene: hills under a sun. */
+  scene: 'M2 19.5 8.5 10l4.6 6.2 3.1-4.1 5.8 7.4zM17 3.5a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2',
 } as const;
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, className = 'size-4' }: { name: IconName; className?: string }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" className={className}><path d={PATHS[name]} fill="currentColor" /></svg>;
+}
+
+/** A folder on disk: its own name large, the whole path under it in small print, wrapped so all of it can be read. */
+export function FolderPath({ path }: { path: string }) {
+  const name = path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate font-medium text-ink">{name}</span>
+      <span className="block text-xs break-all text-ink-3 select-text">{path}</span>
+    </span>
+  );
 }
 
 export const fmt = (sec: number | null | undefined) => {

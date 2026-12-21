@@ -2,9 +2,10 @@
 // the jog wheel and the segment clock. Every control answers a drag (also with a finger), the mouse wheel, the
 // arrow keys and a double click that sets it back; Shift makes any move finer.
 // Studio and Fantasy share the hardware parts; Fantasy gives them brass and leather (and the jog becomes an astrolabe).
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useFantasy, useStudio } from '../theme.ts';
 import { runeOnRing } from './runes.ts';
+import { usePlannedMotion, type Part } from '../motion.ts';
 import { holdPointer, useWheel } from '../util.ts';
 import { decimal, tr } from '../i18n.ts';
 
@@ -351,21 +352,6 @@ export function VFader({ s, color, lit, label, height = 150 }: { s: Slider; colo
   );
 }
 
-/** A peak meter: 0..1 linear amplitude, 40 dB tall; amber from −9, red from −3 dB. */
-export function Meter({ level, segments = 16, label }: { level: number; segments?: number; label: string }) {
-  const db = level > 0 ? 20 * Math.log10(level) : -Infinity;
-  return (
-    <div className="st-meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.round(level * 100) / 100}>
-      {Array.from({ length: segments }, (_, i) => {
-        const at = -40 + (40 * i) / segments;
-        const on = db > at;
-        const tone = i >= segments - 2 ? 'r' : i >= segments - 5 ? 'y' : 'g';
-        return <b key={i} className={on ? tone : ''} data-t={tone} />;
-      })}
-    </div>
-  );
-}
-
 /** Where the scale of the fantasy level meter stands: −40 dB at y 164 (the bottom of the tube), 0 dB at y 18. */
 const vialY = (dB: number) => 164 - ((dB + 40) / 40) * 146;
 
@@ -405,70 +391,70 @@ const VIAL_FRONT = (
   </svg>
 );
 
-/** How often the vial's course is worked out (ms), how far ahead, and how finely: the GPU glides between the points. */
-const VIAL_REPLAN = 6000, VIAL_AHEAD = 8000, VIAL_STEP = 1000 / 30;
+/** A level, 0..1 linear amplitude, in decibels from −40 (silence) to 0. */
+const dbOf = (level: number) => clamp(level > 0 ? 20 * Math.log10(level) : -40, -40, 0);
 
 /**
  * The fantasy theme's level meter: a graduated tube of potion on a brass plate. The potion stands at the level (−40…0 dB,
  * the same scale as the other themes' meters) and takes the colour of its zone: violet mana, amber elixir from −9 dB,
- * crimson from −3 dB; a little always rests in the round bottom.
- *
- * The level of a deck is known in advance (the track's peaks at the playhead × volume), so instead of redrawing the vial
- * many times a second the console works out its course for the next 8 seconds, 30 points a second, and hands it to the
- * browser as an animation of the potion's position and of its amber and crimson layers' opacity. The GPU plays it at the
- * screen's own rate, gliding between the points; the main thread only plans again every 6 seconds and whenever
- * `levelAt` changes (play, pause, a seek, a fader or the crossfader moving). The brass and the glass are painted once.
+ * crimson from −3 dB; a little always rests in the round bottom. The level of a deck is known ahead (the track's peaks
+ * at the playhead × volume), so the potion's course and its amber and crimson layers are played by the GPU (motion.ts).
+ * The brass and the glass are painted once.
  */
 export function Vial({ levelAt, on, label }: { levelAt: ((ms: number) => number) | null; on: boolean; label: string }) {
-  const box = useRef<HTMLDivElement>(null);
   const liq = useRef<HTMLDivElement>(null);
   const amber = useRef<HTMLElement>(null);
   const red = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const [el, liquid, y, r] = [box.current, liq.current, amber.current, red.current];
-    if (!el || !liquid || !y || !r) return;
-    let anims: Animation[] = [];
-    let timer = 0;
-    const frame = (level: number) => {
-      const db = level > 0 ? 20 * Math.log10(level) : -Infinity;
-      return { level, at: `translateY(${(vialY(clamp(db, -40, 0)) - 14).toFixed(1)}px)`, y: db > -9 ? 1 : 0, r: db > -3 ? 1 : 0 };
-    };
-    const plan = () => {
-      for (const a of anims) a.cancel();
-      anims = [];
-      clearTimeout(timer);
-      const t0 = Date.now();
-      const now = frame(levelAt ? levelAt(t0) : 0);
-      liquid.style.transform = now.at;
-      y.style.opacity = String(now.y);
-      r.style.opacity = String(now.r);
-      el.setAttribute('aria-valuenow', String(Math.round(now.level * 100) / 100));
-      if (!levelAt || document.hidden) return;
-      const course = Array.from({ length: Math.round(VIAL_AHEAD / VIAL_STEP) + 1 }, (_, i) => frame(levelAt(t0 + i * VIAL_STEP)));
-      const how: KeyframeAnimationOptions = { duration: (course.length - 1) * VIAL_STEP, fill: 'forwards' };
-      // A layer that stays the same all the way is left alone: Chrome will not hand an animation that changes nothing to
-      // the GPU and would play it on the main thread instead.
-      const animate = (target: HTMLElement, frames: Keyframe[]) => {
-        if (frames.some((k) => k.transform !== frames[0]!.transform || k.opacity !== frames[0]!.opacity)) anims.push(target.animate(frames, how));
-      };
-      animate(liquid, course.map((f) => ({ transform: f.at })));
-      animate(y, course.map((f) => ({ opacity: f.y })));
-      animate(r, course.map((f) => ({ opacity: f.r })));
-      timer = window.setTimeout(plan, VIAL_REPLAN);
-    };
-    plan();
-    document.addEventListener('visibilitychange', plan);
-    return () => {
-      clearTimeout(timer);
-      for (const a of anims) a.cancel();
-      document.removeEventListener('visibilitychange', plan);
-    };
+  const parts = useMemo((): Part[] => {
+    const db = (ms: number) => dbOf(levelAt ? levelAt(ms) : 0);
+    return [
+      { ref: liq, at: (ms) => [vialY(db(ms)) - 14], css: ([y]) => ({ transform: `translateY(${y!.toFixed(1)}px)` }) },
+      { ref: amber, at: (ms) => [db(ms) > -9 ? 1 : 0], css: ([o]) => ({ opacity: String(o) }), steps: true },
+      { ref: red, at: (ms) => [db(ms) > -3 ? 1 : 0], css: ([o]) => ({ opacity: String(o) }), steps: true },
+    ];
   }, [levelAt]);
+  usePlannedMotion(parts, levelAt !== null);
   return (
-    <div ref={box} className={`st-meter st-glass ${on ? 'on' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1}>
+    <div className={`st-meter st-glass ${on ? 'on' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1}>
       {VIAL_BACK}
       <div className="tube"><div ref={liq} className="liq"><i ref={amber} className="y" /><i ref={red} className="r" /></div></div>
       {VIAL_FRONT}
+    </div>
+  );
+}
+
+/** How tall one LED of the hardware meter is with the gap above it (px): see .st-meter in console.css. */
+const LED_PITCH = 6.6 + 2.6;
+
+/**
+ * The hardware console's peak meter: a column of LEDs, 40 dB tall; amber from −9, red from −3 dB. The lit LEDs are a
+ * copy of the column over the dark one, shown through a window that moves a whole LED at a time; the GPU plays its
+ * course (motion.ts), so a playing deck does not redraw the meter at all.
+ */
+export function LedMeter({ levelAt, label, segments = 16 }: { levelAt: ((ms: number) => number) | null; label: string; segments?: number }) {
+  const win = useRef<HTMLDivElement>(null);
+  const col = useRef<HTMLDivElement>(null);
+  const parts = useMemo((): Part[] => {
+    const dark = (ms: number) => {
+      const db = levelAt ? 20 * Math.log10(Math.max(1e-9, levelAt(ms))) : -Infinity;
+      let lit = 0;
+      while (lit < segments && db > -40 + (40 * lit) / segments) lit++;
+      return (segments - lit) * LED_PITCH;
+    };
+    return [
+      { ref: win, at: (ms) => [dark(ms)], css: ([d]) => ({ transform: `translateY(${d}px)` }), steps: true },
+      { ref: col, at: (ms) => [-dark(ms)], css: ([d]) => ({ transform: `translateY(${d}px)` }), steps: true },
+    ];
+  }, [levelAt, segments]);
+  usePlannedMotion(parts, levelAt !== null);
+  const leds = (lit: boolean) => Array.from({ length: segments }, (_, i) => {
+    const tone = i >= segments - 2 ? 'r' : i >= segments - 5 ? 'y' : 'g';
+    return <b key={i} className={lit ? tone : ''} data-t={tone} />;
+  });
+  return (
+    <div className="st-meter st-leds" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1}>
+      {leds(false)}
+      <div ref={win} className="st-lit" aria-hidden="true"><div ref={col} className="st-meter">{leds(true)}</div></div>
     </div>
   );
 }
@@ -537,6 +523,47 @@ export function LevelBar({ s, color, max, label, segments = 20 }: { s: Slider; c
 }
 
 /**
+ * The track's progress round a jog: a lit ring from twelve o'clock to the playhead, with a mark at its head. The
+ * ring is drawn once, whole; two halves of it turn into view (each in its own window, one for each side of the
+ * dial), and the head turns with them. Only rotations, so while the track plays the GPU turns them (motion.ts) and
+ * the jog is not redrawn at all.
+ */
+function ProgressRing({ id, progress, progressAt, ring, head, dim }: {
+  id: string; progress: number; progressAt: ((ms: number) => number) | null;
+  /** The whole lit ring and the head mark (at twelve o'clock), in a 100 × 100 box. */
+  ring: ReactNode; head: ReactNode; dim: boolean;
+}) {
+  const right = useRef<HTMLDivElement>(null);
+  const left = useRef<HTMLDivElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const parts = useMemo((): Part[] => {
+    const deg = (ms: number) => 360 * clamp(progressAt ? progressAt(ms) : progress, 0, 1);
+    const turn = ([d]: number[]) => ({ transform: `rotate(${d!.toFixed(2)}deg)` });
+    return [
+      { ref: right, at: (ms) => [Math.min(180, deg(ms))], css: turn, jump: 90 },
+      { ref: left, at: (ms) => [Math.max(0, deg(ms) - 180)], css: turn, jump: 90 },
+      { ref: tip, at: (ms) => [deg(ms)], css: turn, jump: 90 },
+    ];
+  }, [progress, progressAt]);
+  usePlannedMotion(parts, progressAt !== null);
+  if (!progressAt && progress <= 0) return null;
+  // Each window shows one side of the dial; the half of the ring turning into it starts on the other side.
+  const half = (side: 'l' | 'r') => (
+    <svg viewBox="0 0 100 100">
+      <defs><clipPath id={`h${side}${id}`}><rect x={side === 'l' ? -10 : 50} y={-10} width={60} height={120} /></clipPath></defs>
+      <g clipPath={`url(#h${side}${id})`}>{ring}</g>
+    </svg>
+  );
+  return (
+    <div className="st-ring" style={{ opacity: dim ? 0.6 : 1 }}>
+      <div className="h r"><div ref={right} className="t">{half('l')}</div></div>
+      <div className="h l"><div ref={left} className="t">{half('r')}</div></div>
+      <div ref={tip} className="t"><svg viewBox="0 0 100 100">{head}</svg></div>
+    </div>
+  );
+}
+
+/**
  * The jog wheel: the ring shows how much of the track has played, the platter turns while it plays.
  * With a cover (`cover`: its address) the track's art sits in the middle like a record's label, held by a small
  * hub with the deck's letter; it stays still so it can be read, only the strobe ring turns around it.
@@ -544,15 +571,18 @@ export function LevelBar({ s, color, max, label, segments = 20 }: { s: Slider; c
  * Three stacked layers: the still body, the turning strobe ring and the label on top. Only the ring's own small
  * layer turns (the graphics card rotates it, in 25 steps a second), so nothing else is redrawn while a track plays.
  */
-export function Jog({ color, progress, playing, letter, cover }: {
-  color: string; progress: number; playing: boolean; letter: string; cover?: string | null;
+export function Jog({ color, progress, progressAt = null, playing, letter, cover }: {
+  color: string; progress: number;
+  /** While the track plays: how much of it has played at a moment (`Date.now()` time), for the GPU to follow. */
+  progressAt?: ((ms: number) => number) | null;
+  playing: boolean; letter: string; cover?: string | null;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const studio = useStudio();
   const fantasy = useFantasy();
   const [broken, setBroken] = useState<string | null>(null);
   const art = cover && broken !== cover ? cover : null;
-  if (fantasy) return <Astrolabe id={id} color={color} progress={progress} playing={playing} letter={letter} art={art} onBroken={setBroken} />;
+  if (fantasy) return <Astrolabe id={id} color={color} progress={progress} progressAt={progressAt} playing={playing} letter={letter} art={art} onBroken={setBroken} />;
   if (!studio) {
     return (
       <div className={`st-tile ${art ? 'art' : ''}`} style={{ ['--c' as string]: color }} aria-hidden="true">
@@ -561,9 +591,8 @@ export function Jog({ color, progress, playing, letter, cover }: {
       </div>
     );
   }
-  const c = 50, r = 40, C = 2 * Math.PI * r;
-  const p = clamp(progress, 0, 1);
-  const end = -Math.PI / 2 + p * Math.PI * 2;
+  const c = 50, r = 40;
+  const glow = playing ? `url(#gl${id})` : undefined;
   return (
     <div className="st-jogw" aria-hidden="true">
       <svg viewBox="0 0 100 100" className="st-jogbody">
@@ -580,16 +609,12 @@ export function Jog({ color, progress, playing, letter, cover }: {
         })}
         <circle cx={c} cy={c} r={r} fill="none" stroke="#060708" strokeWidth={6} />
         <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.14} strokeWidth={4} />
-        {p > 0 && (
-          <>
-            <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${C * p} ${C}`}
-              transform={`rotate(-90 ${c} ${c})`} filter={playing ? `url(#gl${id})` : undefined} opacity={playing ? 1 : 0.6} />
-            <circle cx={c + Math.cos(end) * r} cy={c + Math.sin(end) * r} r={2.8} fill="#fff" filter={playing ? `url(#gl${id})` : undefined} opacity={playing ? 1 : 0.6} />
-          </>
-        )}
         <circle cx={c} cy={c} r={35} fill={`url(#pl${id})`} stroke="#050607" />
         <circle cx={c} cy={c} r={34} fill="none" stroke="rgba(255,255,255,.06)" />
       </svg>
+      <ProgressRing id={id} progress={progress} progressAt={progressAt} dim={!playing}
+        ring={<circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={4} filter={glow} />}
+        head={<circle cx={c} cy={c - r} r={2.8} fill="#fff" filter={glow} />} />
       <div className={`st-spin ${playing ? 'on' : ''}`}>
         <svg viewBox="0 0 100 100">
           {Array.from({ length: 20 }, (_, i) => {
@@ -634,19 +659,17 @@ export function Jog({ color, progress, playing, letter, cover }: {
  * an obsidian plate with a magic circle that turns slowly while the music plays, and a brass boss with the letter
  * (or the cover in the middle, held by a small boss). Same three layers as the Studio jog: only the circle turns.
  */
-function Astrolabe({ id, color, progress, playing, letter, art, onBroken }: {
-  id: string; color: string; progress: number; playing: boolean; letter: string; art: string | null; onBroken: (src: string) => void;
+function Astrolabe({ id, color, progress, progressAt, playing, letter, art, onBroken }: {
+  id: string; color: string; progress: number; progressAt: ((ms: number) => number) | null; playing: boolean; letter: string; art: string | null; onBroken: (src: string) => void;
 }) {
-  const c = 50, r = 40, C = 2 * Math.PI * r;
-  const p = clamp(progress, 0, 1);
-  const end = -Math.PI / 2 + p * Math.PI * 2;
+  const c = 50, r = 40;
   const pt = (rad: number, a: number) => [c + Math.cos(a) * rad, c + Math.sin(a) * rad] as const;
   // The magic circle: a ring of runes between two circles, and inside it a seven-pointed star (every third point of
   // seven, drawn in one line). Each deck has its own runes.
   const star = Array.from({ length: 7 }, (_, i) => pt(25.4, -Math.PI / 2 + (i * 3 * 2 * Math.PI) / 7).join(',')).join(' ');
   const seed = letter.charCodeAt(0) * 5;
-  const [ex, ey] = pt(r, end);
-  const lit = playing ? 1 : 0.6;
+  const glow = playing ? `url(#gl${id})` : undefined;
+  const ey = c - r;
   return (
     <div className="st-jogw" aria-hidden="true">
       <svg viewBox="0 0 100 100" className="st-jogbody">
@@ -667,16 +690,11 @@ function Astrolabe({ id, color, progress, playing, letter, art, onBroken }: {
         })}
         <circle cx={c} cy={c} r={44.4} fill="#07050a" />
         <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.12} strokeWidth={4} />
-        {p > 0 && (
-          <>
-            <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={3.6} strokeLinecap="round" strokeDasharray={`${C * p} ${C}`}
-              transform={`rotate(-90 ${c} ${c})`} filter={playing ? `url(#gl${id})` : undefined} opacity={lit} />
-            <path d={`M${ex} ${ey - 3.6} L${ex + 3} ${ey} L${ex} ${ey + 3.6} L${ex - 3} ${ey} Z`} fill={color} stroke="#fff6dc" strokeWidth={0.7}
-              filter={playing ? `url(#gl${id})` : undefined} opacity={lit} />
-          </>
-        )}
         <circle cx={c} cy={c} r={35.4} fill={`url(#ob${id})`} stroke="#6e5224" strokeWidth={0.8} />
       </svg>
+      <ProgressRing id={id} progress={progress} progressAt={progressAt} dim={!playing}
+        ring={<circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={3.6} filter={glow} />}
+        head={<path d={`M${c} ${ey - 3.6} L${c + 3} ${ey} L${c} ${ey + 3.6} L${c - 3} ${ey} Z`} fill={color} stroke="#fff6dc" strokeWidth={0.7} filter={glow} />} />
       <div className={`st-spin ${playing ? 'on' : ''}`}>
         <svg viewBox="0 0 100 100">
           <defs><filter id={`rg${id}`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.9" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>

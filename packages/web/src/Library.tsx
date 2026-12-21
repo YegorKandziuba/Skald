@@ -5,7 +5,7 @@ import { albumOf } from './albums.ts';
 import { Dialog } from './Dialog.tsx';
 import { useMenu } from './ContextMenu.tsx';
 import { dragTracks } from './dnd.ts';
-import { folderMenu, trackMenu } from './menus.ts';
+import { folderMenu, retryTracks, trackMenu } from './menus.ts';
 import { TrackInfo } from './TrackInfo.tsx';
 import type { DeckId, Track, TrackKind } from '@skald/shared';
 import { api } from './api.ts';
@@ -72,7 +72,14 @@ function StatusBadge({ t }: { t: Track }) {
   if (t.missing) return <span className="text-xs text-err">{tr('файл пропал')}</span>;
   const map = { ready: ['text-ok', tr('готов')], processing: ['text-warn', tr('конвертируется…')], uploading: ['text-warn', tr('загружается в Foundry')], pending: ['text-ink-3', tr('в очереди')], error: ['text-err', tr('ошибка')] } as const;
   const [cls, text] = map[t.cacheStatus];
-  return <span className={`text-xs ${cls}`} title={t.cacheError ?? undefined}>{text}</span>;
+  if (t.cacheStatus === 'error') {
+    return (
+      <button type="button" onClick={(e) => { e.stopPropagation(); retryTracks([t.id]); }}
+        title={tr`Не удалось подготовить трек: ${t.cacheError ?? '?'}\nНажмите, чтобы попробовать ещё раз.`}
+        className="rounded text-xs text-err underline decoration-dotted underline-offset-2 hover:text-ink">{tr('ошибка, повторить')}</button>
+    );
+  }
+  return <span className={`text-xs ${cls}`}>{text}</span>;
 }
 
 interface ItemProps {

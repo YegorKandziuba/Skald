@@ -1,6 +1,6 @@
 // Keeps track of connected WebSocket clients, routes their messages and broadcasts server messages.
 import type { WebSocket } from 'ws';
-import { FOUNDRY_COMMANDS, type ClientMessage, type ClientRole, type ConsoleCommand, type FoundryLink, type FoundryReport, type PlayerAudioStatus, type ServerMessage, type WorldUser } from '@skald/shared';
+import { FOUNDRY_COMMANDS, type ClientMessage, type ClientRole, type ConsoleCommand, type FoundryLink, type FoundryReport, type FoundryScene, type PlayerAudioStatus, type ServerMessage, type WorldUser } from '@skald/shared';
 
 export interface Client {
   socket: WebSocket;
@@ -9,6 +9,27 @@ export interface Client {
   foundry?: { world: string; user: string; version: string; module?: string; users?: WorldUser[]; features?: string[] };
   /** For the Foundry link: who is in the world and whether they hear the deck. */
   players?: PlayerAudioStatus[];
+  /** The world's scenes, the active one, and which scene each player online looks at. */
+  scenes?: SceneReport;
+}
+
+export interface SceneReport { scenes: FoundryScene[]; active: string | null; viewers: Record<string, string | null> }
+
+const sceneId = (v: unknown): string | null => (typeof v === 'string' && v ? v.slice(0, 64) : null);
+
+/** The scenes as the module reports them, kept to sane sizes. */
+export function cleanScenes(msg: { scenes?: unknown; active?: unknown; viewers?: unknown }): SceneReport {
+  const scenes: FoundryScene[] = (Array.isArray(msg.scenes) ? msg.scenes : []).slice(0, 1000).flatMap((x) => {
+    const o = x as Partial<FoundryScene> | null;
+    const id = sceneId(o?.id);
+    if (!id || typeof o?.name !== 'string') return [];
+    return [{ id, name: o.name.slice(0, 200), ...(typeof o.playlist === 'string' && o.playlist ? { playlist: o.playlist.slice(0, 200) } : {}) }];
+  });
+  const viewers: Record<string, string | null> = {};
+  if (msg.viewers && typeof msg.viewers === 'object') {
+    for (const [user, scene] of Object.entries(msg.viewers as Record<string, unknown>).slice(0, 200)) viewers[user.slice(0, 64)] = sceneId(scene);
+  }
+  return { scenes, active: sceneId(msg.active), viewers };
 }
 
 export interface HubHandlers {
@@ -97,7 +118,15 @@ export class Hub {
       case 'foundry.playlists':
       case 'foundry.sounds.ack':
       case 'foundry.sounds.failed':
+      case 'foundry.pads':
+      case 'foundry.lang':
         if (client.role === 'foundry') this.handlers.onFoundryReport?.(msg, client);
+        return;
+      case 'foundry.scenes':
+        if (client.role !== 'foundry') return;
+        client.scenes = cleanScenes(msg);
+        this.#emitLink();
+        this.handlers.onFoundryReport?.(msg, client);
         return;
       case 'foundry.clients':
         if (client.role !== 'foundry') return;
@@ -118,7 +147,9 @@ export class Hub {
 
   get foundryLink(): FoundryLink {
     const f = this.foundryClient;
-    return f?.foundry ? { connected: true, ...f.foundry, players: f.players ?? [] } : { connected: false };
+    if (!f?.foundry) return { connected: false };
+    const s = f.scenes;
+    return { connected: true, ...f.foundry, players: f.players ?? [], ...(s && { scenes: s.scenes, activeScene: s.active, viewers: s.viewers }) };
   }
 
   #emitLink() {

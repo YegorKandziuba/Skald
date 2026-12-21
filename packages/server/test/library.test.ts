@@ -5,7 +5,7 @@ import { BoardRepo } from '../src/board/repo.ts';
 import { LibraryRepo } from '../src/library/repo.ts';
 import { caseInsensitiveFs } from '../src/library/paths.ts';
 import { tracks } from '../src/db/schema.ts';
-import { QueueService } from '../src/playlists/queue.ts';
+import { playOrder, QueueService } from '../src/playlists/queue.ts';
 import { PlaylistRepo } from '../src/playlists/repo.ts';
 import { addTrack, playbackFor, tempDb, type TestDb } from './helpers.ts';
 
@@ -166,6 +166,20 @@ describe('playlist queue', () => {
     const p = playlists.create('Пусто');
     assert.throws(() => queue.start(p.id), /пуст/);
   });
+
+  it('plays only music: sounds and ambience in a playlist are passed over', () => {
+    const env = playbackFor(t.db);
+    const playlists = new PlaylistRepo(t.db);
+    const repo = env.repo;
+    const sound = addTrack(t.db, { kind: 'sfx' });
+    const music = addTrack(t.db);
+    const wind = addTrack(t.db, { kind: 'ambience' });
+    const p = playlists.create('Смесь', [sound, music, wind]);
+    assert.deepEqual(playOrder(playlists.get(p.id)!, 0, (id) => repo.get(id)).order, [music]);
+    const only = playlists.create('Звуки', [sound, wind]);
+    const queue = new QueueService(playlists, env.playback, env.repo);
+    assert.throws(() => queue.start(only.id), /нет музыки/);
+  });
 });
 
 describe('pads board', () => {
@@ -182,6 +196,27 @@ describe('pads board', () => {
     assert.equal(board.pad(p1.id)!.slot, 1);
     assert.equal(board.pad(p2.id)!.slot, 0);
     assert.throws(() => board.putPad(page.id, page.cols * page.rows, p1), /ячейки нет/);
+  });
+
+  it('pads follow their track when its type changes', () => {
+    const board = new BoardRepo(t.db);
+    board.ensureDefault();
+    const page = board.board().projects[0]!.pages[0]!;
+    const heli = addTrack(t.db, { title: 'Вертолёт' });
+    const other = addTrack(t.db);
+    const deck = board.putPad(page.id, 0, { type: 'track', label: 'Вертолёт', color: '#c0574c', config: { trackId: heli, mode: 'transition', preset: null, where: { room: 'r1' } } });
+    const keep = board.putPad(page.id, 1, { type: 'track', label: 'Марш', color: null, config: { trackId: other, mode: 'cue', preset: null } });
+    assert.equal(board.followKinds(new Map([[heli, 'sfx'], [other, 'music']])), 1, 'only the pad whose track changed type');
+    const now = board.pad(deck.id)!;
+    assert.equal(now.type, 'sfx');
+    assert.deepEqual(now.config, { trackId: heli, duck: null, where: { room: 'r1' } });
+    assert.equal(now.label, 'Вертолёт');
+    assert.equal(now.color, '#c0574c');
+    assert.equal(board.pad(keep.id)!.type, 'track');
+    board.followKinds(new Map([[heli, 'ambience']]));
+    assert.deepEqual(board.pad(deck.id)!.config, { trackId: heli, volume: 1, where: { room: 'r1' } });
+    board.followKinds(new Map([[heli, 'music']]));
+    assert.equal(board.pad(deck.id)!.type, 'track');
   });
 
   it('exports a project and imports it back with its tracks found again', () => {

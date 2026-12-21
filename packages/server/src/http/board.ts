@@ -1,7 +1,7 @@
 // REST API of the soundboard: projects, pages, pads, export and import.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { BoardExport, PadInput } from '@skald/shared';
+import { MAX_PAD_SCENES, type BoardExport, type PadInput } from '@skald/shared';
 import { BoardError, type BoardRepo } from '../board/repo.ts';
 import type { Hub } from '../ws/hub.ts';
 import { askedLang, words } from '../i18n.ts';
@@ -13,15 +13,19 @@ const Volume = z.number().min(0).max(2);
 const Label = z.string().max(60);
 const Color = z.string().max(20).nullable();
 /** At the table (absent), in a room, or whispered to some players. */
+/** Foundry scenes that start the pad. */
+const Scenes = z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(200) })).max(MAX_PAD_SCENES).optional();
 const Where = z.union([z.object({ room: Id }), z.object({ to: z.array(Id).min(1).max(32) })]).optional();
+/** What pressing the pad again does; absent — the default for its kind. */
+const Again = z.enum(['again', 'stop', 'ignore']).optional();
 
 const PadBody = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('track'), label: Label, color: Color, config: z.object({ trackId: Id, mode: z.enum(['transition', 'cue']), preset: Preset, where: Where }) }),
-  z.object({ type: z.literal('tag_pool'), label: Label, color: Color, config: z.object({ tags: z.array(z.string().min(1).max(60)).max(20), kind: Kind, preset: Preset, where: Where }) }),
-  z.object({ type: z.literal('playlist'), label: Label, color: Color, config: z.object({ playlistId: z.number().int().min(1), where: z.object({ room: Id }).optional() }) }),
-  z.object({ type: z.literal('ambience_layer'), label: Label, color: Color, config: z.object({ trackId: Id, volume: Volume, where: Where }) }),
-  z.object({ type: z.literal('ambience_scene'), label: Label, color: Color, config: z.object({ layers: z.array(z.object({ trackId: Id, volume: Volume })).max(6), where: Where }) }),
-  z.object({ type: z.literal('sfx'), label: Label, color: Color, config: z.object({ trackId: Id, duck: z.boolean().nullable(), where: Where }) }),
+  z.object({ type: z.literal('track'), label: Label, color: Color, config: z.object({ trackId: Id, mode: z.enum(['transition', 'cue']), preset: Preset, where: Where, repress: Again, scenes: Scenes }) }),
+  z.object({ type: z.literal('tag_pool'), label: Label, color: Color, config: z.object({ tags: z.array(z.string().min(1).max(60)).max(20), kind: Kind, preset: Preset, where: Where, repress: Again, scenes: Scenes }) }),
+  z.object({ type: z.literal('playlist'), label: Label, color: Color, config: z.object({ playlistId: z.number().int().min(1), where: z.object({ room: Id }).optional(), repress: Again, scenes: Scenes }) }),
+  z.object({ type: z.literal('ambience_layer'), label: Label, color: Color, config: z.object({ trackId: Id, volume: Volume, where: Where, repress: Again, scenes: Scenes }) }),
+  z.object({ type: z.literal('ambience_scene'), label: Label, color: Color, config: z.object({ layers: z.array(z.object({ trackId: Id, volume: Volume })).max(6), where: Where, repress: Again, scenes: Scenes }) }),
+  z.object({ type: z.literal('sfx'), label: Label, color: Color, config: z.object({ trackId: Id, duck: z.boolean().nullable(), where: Where, repress: Again, scenes: Scenes }) }),
 ]);
 
 const Name = z.object({ name: z.string().trim().min(1).max(60) });
@@ -54,7 +58,8 @@ const ExportBody = z.object({
 });
 
 export function registerBoardRoutes(app: FastifyInstance, board: BoardRepo, hub: Hub) {
-  const changed = () => hub.broadcast({ type: 'board.changed' }, 'console');
+  // To Foundry too: its pads window shows the new pads.
+  const changed = () => hub.broadcast({ type: 'board.changed' });
   /** Run a change: a BoardError becomes a 400 with its message; anything else stays a server error. */
   const act = <T>(reply: FastifyReply, fn: () => T) => {
     try {

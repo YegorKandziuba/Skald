@@ -2,7 +2,8 @@
 // with a level meter), the playlist that feeds them, the list of ambience layers and sounds, and the mixer with
 // the crossfader and the big transition key.
 import { AUTOMIX_SECONDS, DECKS, deckPosition, liveDeck, otherDeck, xfadeGain, type DeckId, type DeckStatus, type DeckView, type PlayingView, type QueueView, type Track } from '@skald/shared';
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { usePlannedMotion, type Part } from '../motion.ts';
 import { api } from '../api.ts';
 import { useMenu } from '../ContextMenu.tsx';
 import { CueEditor, fmtFine } from '../CueEditor.tsx';
@@ -13,8 +14,8 @@ import { useFantasy, usePalette, useStudio } from '../theme.ts';
 import { Cover, TRANSITIONS_INFO } from '../ui.tsx';
 import { fmtTime, useNow, useThrottledSlider } from '../util.ts';
 import { showRooms, usePeople, whisperLabel } from '../players.ts';
-import { CUE_COLORS, peakAt, peakGlide, usePeaks, Waveform } from '../Waveform.tsx';
-import { Bracket, fmtDb, Jog, LevelBar, Meter, Screws, Seg, VFader, Vial, XFader } from './controls.tsx';
+import { CUE_COLORS, peakGlide, usePeaks, Waveform } from '../Waveform.tsx';
+import { Bracket, fmtDb, Jog, LedMeter, LevelBar, Screws, Seg, VFader, Vial, XFader } from './controls.tsx';
 import { layerMenu } from './layerMenu.ts';
 import { tr } from '../i18n.ts';
 
@@ -55,38 +56,52 @@ function HotCue({ index, sec, name, onSet, onJump, onClear, disabled }: { index:
   );
 }
 
-/** The level a deck sends out right now: the track's own peaks at the playhead × deck volume × crossfader. */
+/**
+ * The level a deck sends out: the track's own peaks at the playhead × deck volume × crossfader, as a function of time,
+ * so the meter can work out its course ahead and leave it to the GPU (motion.ts). The fantasy theme shows it as a vial,
+ * the studio one as a column of LEDs.
+ */
 function DeckMeter({ v, gain }: { v: DeckView; gain: number }) {
-  return useFantasy() ? <DeckVial v={v} gain={gain} /> : <DeckBars v={v} gain={gain} />;
-}
-
-/** The fantasy vial: it gets the level as a function of time and plans its own course (see `Vial`). */
-function DeckVial({ v, gain }: { v: DeckView; gain: number }) {
+  const fantasy = useFantasy();
   const peaks = usePeaks(v.trackId);
-  const skew = useStore((s) => s.clockSkew);
-  const { status, offset, since, loop, duration, loopRegion, volume } = v;
-  const playing = status === 'playing';
+  const playhead = usePlayhead(v);
+  const volume = v.volume;
   const levelAt = useMemo(() => {
-    if (!playing || !peaks || volume * gain <= 0) return null;
-    const at: DeckView = { ...v, status, offset, since, loop, duration, loopRegion };
-    return (ms: number) => peakGlide(peaks, deckPosition(at, ms + skew)) * volume * gain;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what moves the playhead or the level
-  }, [playing, peaks, offset, since, loop, duration, loopRegion?.start, loopRegion?.end, volume, gain, skew]);
-  return <Vial levelAt={levelAt} on={levelAt !== null} label={tr`Уровень деки ${v.id}`} />;
+    if (!playhead || !peaks || volume * gain <= 0) return null;
+    return (ms: number) => peakGlide(peaks, playhead(ms)) * volume * gain;
+  }, [playhead, peaks, volume, gain]);
+  const label = tr`Уровень деки ${v.id}`;
+  return fantasy ? <Vial levelAt={levelAt} on={levelAt !== null} label={label} /> : <LedMeter levelAt={levelAt} label={label} />;
 }
 
-/** The LED bars of the other themes, redrawn 14 times a second from the level now. */
-function DeckBars({ v, gain }: { v: DeckView; gain: number }) {
-  const peaks = usePeaks(v.trackId);
-  const playing = v.status === 'playing';
+/** Where a playing deck is at a moment (`Date.now()` time), for what the GPU moves; null while it does not move. */
+export function usePlayhead(v: DeckView | null) {
   const skew = useStore((s) => s.clockSkew);
-  const now = useNow(playing ? 70 : 1000);
-  const level = playing ? peakAt(peaks, deckPosition(v, now + skew)) * v.volume * gain : 0;
-  return <Meter level={level} label={tr`Уровень деки ${v.id}`} />;
+  const { status, offset, since, loop, duration, loopRegion } = v ?? {};
+  return useMemo(() => {
+    if (!v || status !== 'playing') return null;
+    const at: DeckView = { ...v, status, offset: offset!, since: since!, loop: loop!, duration: duration!, loopRegion: loopRegion ?? null };
+    return (ms: number) => deckPosition(at, ms + skew);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what moves the playhead
+  }, [status, offset, since, loop, duration, loopRegion?.start, loopRegion?.end, skew]);
 }
 
-function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: number }) {
+/** How much of the track has played at a moment, for a jog's ring; null while it does not move. */
+export function useProgressAt(playhead: ((ms: number) => number) | null, duration: number | null | undefined) {
+  return useMemo(() => (playhead && duration ? (ms: number) => playhead(ms) / duration : null), [playhead, duration]);
+}
+
+/**
+ * A deck. It redraws once a second while it plays (the time left); the jog's ring, the waveform's playhead and the
+ * level meter move on the GPU (motion.ts).
+ */
+const Deck = memo(function Deck({ v, gain }: { v: DeckView; gain: number }) {
   const send = useStore((s) => s.send);
+  const skew = useStore((s) => s.clockSkew);
+  const now = useNow(v.status === 'playing' ? 1000 : 60_000);
+  const serverNow = now + skew;
+  const playhead = usePlayhead(v);
+  const progressAt = useProgressAt(playhead, v.duration);
   const track = useStore((s) => s.tracks.find((t) => t.id === v.trackId));
   const volume = useThrottledSlider(v.volume, (x) => send({ type: 'cmd.deck.volume', deck: v.id, volume: x }));
   const [editing, setEditing] = useState(false);
@@ -115,7 +130,7 @@ function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: nu
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog" title={v.duration ? tr`Прошло ${fmtTime(pos)} из ${fmtTime(v.duration)}` : undefined}>
-          <Jog color={color} progress={v.duration ? pos / v.duration : 0} playing={playing} letter={v.id} cover={track?.hasCover ? coverSrc(track) : null} />
+          <Jog color={color} progress={v.duration ? pos / v.duration : 0} progressAt={progressAt} playing={playing} letter={v.id} cover={track?.hasCover ? coverSrc(track) : null} />
         </div>
         <div className="st-display">
           <div className="st-dhead">
@@ -131,7 +146,7 @@ function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: nu
           </div>
           <div className="st-dwave">
             {v.trackId && v.duration
-              ? <Waveform trackId={v.trackId} duration={v.duration} position={pos} cue={v.cueStartSec} hotCues={cues} cueNames={track?.cueNames} region={v.loopRegion} accent={color} rest={pal.deckRest[v.id]} bare height={50}
+              ? <Waveform trackId={v.trackId} duration={v.duration} position={pos} playhead={playhead} cue={v.cueStartSec} hotCues={cues} cueNames={track?.cueNames} region={v.loopRegion} accent={color} rest={pal.deckRest[v.id]} bare height={50}
                   onSeek={(sec) => send({ type: 'cmd.deck.seek', deck: v.id, sec })} onLoop={(start, end) => send({ type: 'cmd.deck.loopRegion', deck: v.id, start, end })} />
               : <div className="st-dempty">{idle ? tr('Нет трека') : ''}</div>}
             {v.loopRegion && (
@@ -177,7 +192,7 @@ function Deck({ v, gain, serverNow }: { v: DeckView; gain: number; serverNow: nu
       {editing && track && <CueEditor deck={v.id} track={track} onClose={() => setEditing(false)} />}
     </section>
   );
-}
+});
 
 function Queue({ q, serverNow }: { q: QueueView; serverNow: number }) {
   const send = useStore((s) => s.send);
@@ -204,7 +219,7 @@ export function Decks() {
   if (!pb) return null;
   return (
     <>
-      {DECKS.map((d) => <Deck key={d} v={pb.decks[d]} gain={xfadeGain(d, x)} serverNow={serverNow} />)}
+      {DECKS.map((d) => <Deck key={d} v={pb.decks[d]} gain={xfadeGain(d, x)} />)}
       {pb.queue && <Queue q={pb.queue} serverNow={serverNow} />}
     </>
   );
@@ -218,8 +233,17 @@ export function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }
   const vol = useThrottledSlider(p.volume, (v) => send({ type: 'cmd.volume', id: p.id, volume: v }));
   let pos = p.offset + Math.max(0, serverNow - p.since) / 1000;
   if (p.loop && p.duration) pos %= p.duration;
-  const pct = p.duration ? Math.min(100, (pos / p.duration) * 100) : 0;
   const color = usePalette().bus[p.bus];
+  // The progress of a sound is played by the GPU (motion.ts); the time beside it changes once a second.
+  const skew = useStore((s) => s.clockSkew);
+  const bar = useRef<HTMLElement>(null);
+  const { offset, since, duration, loop } = p;
+  const parts = useMemo((): Part[] | null => (loop || !duration ? null : [{
+    ref: bar,
+    at: (ms) => [Math.min(1, (offset + Math.max(0, ms + skew - since) / 1000) / duration)],
+    css: ([f]) => ({ transform: `scaleX(${f!.toFixed(4)})` }),
+  }]), [offset, since, duration, loop, skew]);
+  usePlannedMotion(parts, true);
   // Music outside the decks: a room's music, or the stinger of a transition at the table.
   const kind = p.kind === 'ambience' ? tr('слой') : p.kind === 'sfx' ? tr('звук') : p.room ? tr('музыка') : tr('стингер');
   const whisper = p.to ? ` ${whisperLabel(list, p.to)}` : '';
@@ -229,7 +253,7 @@ export function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }
       <span className="nm" title={`${p.title}${whisper}`}>{p.title}<small>{kind}{whisper}{p.loop ? '' : `, ${fmtTime(pos)}${p.duration ? ` / ${fmtTime(p.duration)}` : ''}`}{p.duck ? tr(', приглушает') : ''}</small></span>
       {p.loop
         ? <LevelBar s={vol} color={color} max={1.5} label={tr`Громкость: ${p.title}`} />
-        : <div className="st-prog" style={{ ['--k' as string]: color } as CSSProperties}><i style={{ width: `${pct}%` }} /></div>}
+        : <div className="st-prog" style={{ ['--k' as string]: color } as CSSProperties}><i ref={bar} /></div>}
       <span className="st-db">{p.loop ? fmtDb(vol.value) : ''}</span>
       <button type="button" className="st-x" onClick={() => send({ type: 'cmd.stop', id: p.id })}
         title={p.kind === 'ambience' ? tr('Убрать слой') : tr('Остановить звук')} aria-label={`${p.kind === 'ambience' ? tr('Убрать') : tr('Остановить')}: ${p.title}`}>
@@ -242,7 +266,7 @@ export function LayerRow({ p, serverNow }: { p: PlayingView; serverNow: number }
 export function Layers() {
   const playing = useStore((s) => s.playback?.playing);
   const skew = useStore((s) => s.clockSkew);
-  const now = useNow();
+  const now = useNow(1000);
   // The table's layers and sounds, and whispers; what plays in the rooms is shown with the rooms.
   const layers = (playing ?? []).filter((p) => !p.deck && !p.room);
   const ambience = layers.filter((p) => p.bus === 'environment' && !p.to).length;

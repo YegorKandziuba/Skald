@@ -1,26 +1,28 @@
 // Soundboard: projects and pages of pads. On a wide screen the page is a fixed grid (empty cells keep their
 // place for muscle memory); on a phone it is three big tiles per row. Edit mode adds, edits and moves pads.
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import type { BoardExport, Pad, PadWhere, Page, Project } from '@skald/shared';
+import type { BoardExport, Pad, Page, Project } from '@skald/shared';
 import { useMenu } from './ContextMenu.tsx';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
-import { carriesTracks, dragPad, droppedTracks } from './dnd.ts';
+import { carriesPad, carriesTracks, dragPad, droppedPad, droppedTracks } from './dnd.ts';
 import { MiniLibrary } from './MiniLibrary.tsx';
 import { padInputFor } from './TrackPanel.tsx';
 import { PadEditor } from './PadEditor.tsx';
 import type { Preview } from './LibraryPicker.tsx';
 import { padMenu, padMenuTitle, pageMenu } from './padMenus.ts';
-import { PAD_DEFAULT_COLOR, PAD_LABEL, padStatus, padSubtitle, padTracksMissing, type PadStatus } from './padState.ts';
+import { padStatus, padSubtitle, padTracksMissing } from './padState.ts';
+import { PadTile } from './PadTile.tsx';
 import { useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 import { useNow, usePref } from './util.ts';
-import { LAYER_MAX, padSound, usePadVolume } from './padVolume.ts';
+import { padSound } from './padVolume.ts';
 import { useStudio } from './theme.ts';
 import { StudioPad } from './console/StudioPad.tsx';
-import type { PlayingView } from '@skald/shared';
 import { tr } from './i18n.ts';
-import { nameOf, usePeople } from './players.ts';
+import { usePadPlace } from './players.ts';
+import { RepressDialog } from './repress.tsx';
+import { ScenesDialog, useScenes } from './scenes.tsx';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
 const note = (m: string) => useStore.setState({ notice: m });
@@ -130,41 +132,6 @@ function SizeForm({ page, onDone }: { page: Page; onDone: () => void }) {
   );
 }
 
-function PadTile({ pad, status, subtitle, missing, editing, tall, sound, onPress, onNext, onMenu }: {
-  pad: Pad; status: PadStatus; subtitle: string; missing: boolean; editing: boolean; tall: boolean; sound: PlayingView | null; onPress: () => void; onNext: () => void;
-  onMenu: (e: MouseEvent) => void;
-}) {
-  const vol = usePadVolume(sound, !editing);
-  const color = pad.color ?? PAD_DEFAULT_COLOR[pad.type];
-  const on = status === 'on';
-  const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(); } };
-  return (
-    <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onContextMenu={onMenu} onKeyDown={key} aria-pressed={on} title={`${PAD_LABEL[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr('. Колёсико — громкость слоя') : ''}`}
-      draggable onDragStart={(e) => { if (editing) { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; } else dragPad(e, pad.id, pad.label); }}
-      style={{ borderColor: on ? color : `${color}88`, background: on ? `${color}66` : `${color}22`, boxShadow: on ? `0 0 0 2px ${color}, 0 0 18px ${color}55` : undefined }}
-      className={`group relative flex min-w-0 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-xl border p-2 text-left outline-none transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ok ${tall ? 'min-h-[92px]' : 'min-h-[72px]'} ${missing ? 'opacity-50' : ''} ${status === 'cued' ? 'border-dashed' : ''}`}>
-      <span className={`flex min-w-0 items-center gap-1 text-xs uppercase tracking-wide text-ink-2/80 ${pad.type === 'tag_pool' && !editing ? 'pr-7' : ''}`}>
-        {on && <span className="live-dot size-1.5 shrink-0 rounded-full bg-ink" />}
-        <span className="truncate">{status === 'cued' ? tr('в деке') : PAD_LABEL[pad.type]}</span>
-      </span>
-      <span className="my-0.5 line-clamp-2 text-sm font-semibold leading-tight text-ink">{pad.label}</span>
-      <span className="truncate text-xs text-ink-2/70">{missing ? tr('трек не найден') : subtitle}</span>
-      {pad.type === 'tag_pool' && !editing && (
-        <button type="button" onClick={(e) => { e.stopPropagation(); onNext(); }} aria-label={tr`Следующий трек: ${pad.label}`} title={tr('Следующий трек из пула')}
-          className="absolute right-1 top-1 grid size-7 place-items-center rounded-md bg-bg/60 text-ink-2 hover:text-ink">
-          <svg viewBox="0 0 24 24" className="size-3.5" aria-hidden="true"><path fill="currentColor" d="M6 6l8.5 6L6 18zm9 0h2v12h-2z" /></svg>
-        </button>
-      )}
-      {editing && <span className="absolute right-1.5 top-1.5 text-ink-3"><Icon name="flag" className="size-3" /></span>}
-      {vol.value !== null && (
-        <span className="absolute inset-x-2 bottom-1 h-1 overflow-hidden rounded-full bg-bg/50" aria-hidden="true">
-          <span className="block h-full rounded-full bg-ink/80" style={{ width: `${(vol.value / LAYER_MAX) * 100}%` }} />
-        </span>
-      )}
-    </div>
-  );
-}
-
 /** `preview`: listening to a track at the GM's own computer, for the pad editor's library. */
 export function Soundboard({ preview }: { preview?: Preview }) {
   const board = useStore((s) => s.board);
@@ -174,15 +141,16 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   const skew = useStore((s) => s.clockSkew);
   const foundryOn = useStore((s) => s.foundry.connected);
   const playlists = useStore((s) => s.playlists);
-  const people = usePeople();
-  /** Where a pad plays when not at the table: the room's name, or "→ Илья". */
-  const place = (w: PadWhere) => ('room' in w
-    ? playback?.rooms.find((r) => r.id === w.room)?.name ?? tr('комната убрана')
-    : `→ ${w.to.map((id) => nameOf(people, id)).join(', ')}`);
+  const place = usePadPlace();
   const [pagePref, setPagePref] = usePref<string>('skald.page', '');
   const [editing, setEditing] = useState(false);
   const [editor, setEditor] = useState<{ slot: number; pad: Pad | null } | null>(null);
-  const [dialog, setDialog] = useState<'newProject' | 'renameProject' | 'newPage' | 'renamePage' | 'size' | null>(null);
+  const [dialog, setDialog] = useState<'newProject' | 'renameProject' | 'newPage' | 'renamePage' | 'size' | 'repress' | 'scenes' | null>(null);
+  const sceneSound = useStore((s) => s.playback?.mix.settings.sceneSound) ?? true;
+  const { byId: sceneById, active: activeScene } = useScenes();
+  const sceneNames = (pad: Pad) => (pad.config.scenes ?? []).map((r) => sceneById.get(r.id)?.name ?? r.name);
+  const boundScenes = (board?.pads ?? []).some((p) => p.config.scenes?.length);
+  const activeName = activeScene ? sceneById.get(activeScene)?.name : undefined;
   const [menu, setMenu] = useState(false);
   const [dropSlot, setDropSlot] = useState<number | null>(null);
   const [panel, setPanel] = usePref<'on' | 'off'>('skald.padPanel', 'off');
@@ -228,8 +196,17 @@ export function Soundboard({ preview }: { preview?: Preview }) {
     e.preventDefault();
     setDropSlot(null);
     if (carriesTracks(e)) return void dropTracks(slot, droppedTracks(e));
-    const id = Number(e.dataTransfer.getData('text/plain'));
-    if (id) api.movePad(id, slot).catch(fail);
+    // A pad of this page dropped on another cell moves there (a pad already there swaps places with it), with or
+    // without "Изменить".
+    const id = carriesPad(e) ? droppedPad(e) : null;
+    const pad = id === null ? undefined : pads.find((p) => p.id === id);
+    if (pad && pad.slot !== slot) api.movePad(pad.id, slot).catch(fail);
+  };
+  const dragOver = (slot: number, e: DragEvent) => {
+    if (!(carriesTracks(e) || carriesPad(e))) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = carriesPad(e) ? 'move' : 'copy';
+    setDropSlot(slot);
   };
   /**
    * Tracks dropped on a cell: an empty cell gets a new pad (several tracks fill the next empty cells);
@@ -281,6 +258,8 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   }));
   // A narrow panel (a phone, or the pads beside the track list) puts the page tabs on a row of their own.
   const narrow = barWidth > 0 && barWidth < 640;
+  // Room for the re-press button's name without squeezing the page tabs.
+  const roomy = barWidth >= 800;
   const pageTabs = (
     <PageStrip pages={project.pages} current={page.id} onShow={showPage} studio={studio}
       onAdd={editing ? () => setDialog('newPage') : null} onMenu={onPageMenu} short={narrow} />
@@ -301,6 +280,20 @@ export function Soundboard({ preview }: { preview?: Preview }) {
             style={{ ['--d' as string]: 'var(--color-warn)' }} className="st-btn st-editbtn">
             <span className="st-dot" />{editing ? tr('Готово') : tr('Изменить')}
           </button>
+          <button type="button" onClick={() => setDialog('repress')} aria-label={tr('Повторное нажатие пэда')}
+            title={tr('Повторное нажатие пэда: что делает пэд, который ещё играет (запустить заново, остановить или ничего)')} className={`st-btn ${roomy ? '' : 'st-icon'}`}>
+            <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" /><path d="M7.4 7.4a6.5 6.5 0 0 0 0 9.2M16.6 7.4a6.5 6.5 0 0 1 0 9.2" /><path d="M4.6 4.6a10.4 10.4 0 0 0 0 14.8M19.4 4.6a10.4 10.4 0 0 1 0 14.8" opacity=".55" />
+            </svg>
+            {roomy && tr('Повторное нажатие')}
+          </button>
+          <button type="button" onClick={() => setDialog('scenes')} aria-label={tr('Сцены Foundry')} aria-pressed={sceneSound && boundScenes}
+            title={sceneSound
+              ? tr`Сцены Foundry включают свои пэды${activeName ? tr`. Активна: «${activeName}»` : ''}`
+              : tr('Сцены Foundry ничего не включают (выключено)')}
+            className={`st-btn st-icon ${sceneSound ? '' : 'opacity-50'}`}>
+            <Icon name="scene" className="size-4" />
+          </button>
         <div className="relative">
           <button type="button" onClick={() => setMenu(!menu)} aria-label={tr('Меню саундборда')} aria-expanded={menu} className="st-btn st-icon">
             <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true"><path fill="currentColor" d="M12 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4m0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4m0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4" /></svg>
@@ -316,6 +309,8 @@ export function Soundboard({ preview }: { preview?: Preview }) {
                 <button type="button" className={menuItem} onClick={() => setDialog('newPage')}>{tr('Новая страница…')}</button>
                 <button type="button" className={menuItem} onClick={() => setDialog('renamePage')}>{tr('Переименовать страницу…')}</button>
                 <button type="button" className={menuItem} onClick={() => setDialog('size')}>{tr`Размер сетки (${page.cols}×${page.rows})…`}</button>
+                <button type="button" className={menuItem} onClick={() => setDialog('repress')}>{tr('Повторное нажатие пэда…')}</button>
+                <button type="button" className={menuItem} onClick={() => setDialog('scenes')}>{tr('Сцены Foundry…')}</button>
                 <button type="button" className={menuItem} onClick={() => { if (window.confirm(tr`Удалить страницу «${page.name}» и её пэды?`)) api.deletePage(page.id).catch(fail); }}>{tr('Удалить страницу')}</button>
                 <div className="my-1 border-t border-line" />
                 <a className={menuItem} href={api.exportUrl(project.id)} download>{tr('Экспорт проекта в файл')}</a>
@@ -350,11 +345,12 @@ export function Soundboard({ preview }: { preview?: Preview }) {
         <div className={`grid gap-2 ${studio ? 'st-padzone' : ''}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {slots.map((slot) => {
             const pad = bySlot.get(slot);
-            const dropHere = !compact ? {
-              onDragOver: (e: DragEvent) => { if (editing || carriesTracks(e)) { e.preventDefault(); setDropSlot(slot); } },
+            // A narrow panel shows only the pads, in order: a pad dropped on another one swaps places with it.
+            const dropHere = {
+              onDragOver: (e: DragEvent) => dragOver(slot, e),
               onDragLeave: () => setDropSlot((s) => (s === slot ? null : s)),
               onDrop: (e: DragEvent) => drop(slot, e),
-            } : {};
+            };
             if (pad && studio) {
               return (
                 <div key={slot} {...dropHere} className={`st-cell ${dropSlot === slot ? 'drop' : ''}`}>
@@ -375,7 +371,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
             if (pad) {
               return (
                 <div key={slot} {...dropHere} className={`min-w-0 rounded-xl ${dropSlot === slot ? 'ring-2 ring-ok' : ''}`}>
-                  <PadTile pad={pad} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists, place)} missing={padTracksMissing(pad, byId, playlists)}
+                  <PadTile pad={pad} scenes={sceneNames(pad)} status={padStatus(pad, playback, byId, now + skew)} subtitle={padSubtitle(pad, byId, poolSize, playlists, place)} missing={padTracksMissing(pad, byId, playlists)}
                     editing={editing} tall={compact} sound={padSound(pad, playback)} onPress={() => press(pad)} onNext={() => press(pad, 'next')} onMenu={onPadMenu(pad)} />
                 </div>
               );
@@ -402,6 +398,8 @@ export function Soundboard({ preview }: { preview?: Preview }) {
       {dialog === 'newPage' && <Modal title={tr('Новая страница')} onClose={() => setDialog(null)}><NameForm submit={async (n) => { const r = await api.createPage(project.id, n); showPage(r.id); }} onDone={() => setDialog(null)} /></Modal>}
       {dialog === 'renamePage' && <Modal title={tr('Название страницы')} onClose={() => setDialog(null)}><NameForm initial={page.name} submit={(n) => api.updatePage(page.id, { name: n })} onDone={() => setDialog(null)} /></Modal>}
       {dialog === 'size' && <Modal title={tr('Размер сетки')} onClose={() => setDialog(null)}><SizeForm page={page} onDone={() => setDialog(null)} /></Modal>}
+      {dialog === 'repress' && <RepressDialog onClose={() => setDialog(null)} />}
+      {dialog === 'scenes' && <ScenesDialog onClose={() => setDialog(null)} />}
     </div>
   );
 }

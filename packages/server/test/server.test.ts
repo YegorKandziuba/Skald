@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
-import type { FoundryImportPreview, FoundryImportResult, Playlist, PlaylistFolder, ScanStatus, ServerInfo, ServerMessage, Track } from '@skald/shared';
+import type { Board, FoundryImportPreview, FoundryImportResult, Pad, Playlist, PlaylistFolder, ScanStatus, ServerInfo, ServerMessage, Track } from '@skald/shared';
 import { startServer, VERSION, type RunningServer } from '../src/app.ts';
 import { caseInsensitiveFs } from '../src/library/paths.ts';
 
@@ -164,6 +164,43 @@ describe('the Skald module in Foundry', () => {
       assert.equal(state.state.rooms[0]!.name, 'Видение');
       desk.s.send(JSON.stringify({ type: 'cmd.room.remove', room: state.state.rooms[0]!.id }));
       await desk.next((m): m is ServerMessage => m.type === 'playback.state' && m.state.rooms.length === 0);
+
+      // The pads window in Foundry: a page of pads with the console's projects, word when the pads change, and a
+      // press that the app takes as one on the console (here it fails for want of the track, and says so).
+      const board = await get<Board>("/api/board");
+      const page = board.projects[0]!.pages[0]!;
+      const made = await fetch(`${base}/api/pages/${page.id}/pads`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'sfx', label: 'Гром', color: null, config: { trackId: 'nope', duck: null, repress: 'stop' } }),
+      });
+      assert.equal(made.status, 200);
+      const pad = (await made.json()) as Pad;
+      assert.equal(pad.type === 'sfx' && pad.config.repress, 'stop', 'a pad keeps its own choice for pressing again');
+      await foundry.next((m): m is ServerMessage => m.type === 'board.changed');
+      foundry.s.send(JSON.stringify({ type: 'foundry.pads', page: page.id }));
+      const shown = await foundry.next((m): m is Extract<ServerMessage, { type: 'pads.page' }> => m.type === 'pads.page');
+      assert.equal(shown.page.page.id, page.id);
+      assert.ok(shown.page.projects.some((p) => p.pages.some((g) => g.id === page.id)));
+      assert.ok(shown.page.pads.some((p) => p.id === pad.id));
+      assert.deepEqual(shown.page.missing.includes(pad.id), true, 'a pad whose track is gone is marked');
+      foundry.s.send(JSON.stringify({ type: 'cmd.pad', padId: pad.id }));
+      assert.match((await foundry.next(isError)).message, /Трек не найден/);
+      // A pad dragged to another cell in that window moves on the console too.
+      foundry.s.send(JSON.stringify({ type: 'cmd.pad.move', padId: pad.id, slot: 5 }));
+      await desk.next((m): m is ServerMessage => m.type === 'board.changed');
+      assert.equal((await get<Board>('/api/board')).pads.find((p) => p.id === pad.id)?.slot, 5);
+      foundry.s.send(JSON.stringify({ type: 'cmd.pad.move', padId: pad.id, slot: 9999 }));
+      assert.match((await foundry.next(isError)).message, /Такой ячейки нет/);
+
+      // The world's scenes reach the console (for choosing a pad's scenes), kept to sane sizes.
+      foundry.s.send(JSON.stringify({
+        type: 'foundry.scenes', active: 'sc-tavern', viewers: { 'u-ilya': 'sc-road', 'u-big': 42 },
+        scenes: [{ id: 'sc-tavern', name: 'Таверна', playlist: 'Таверна' }, { id: 'sc-road', name: 'Дорога', playlist: null }, { name: 'без id' }],
+      }));
+      const withScenes = await desk.next((m): m is Extract<ServerMessage, { type: 'foundry.link' }> => m.type === 'foundry.link' && !!m.link.scenes);
+      assert.deepEqual(withScenes.link.scenes, [{ id: 'sc-tavern', name: 'Таверна', playlist: 'Таверна' }, { id: 'sc-road', name: 'Дорога' }]);
+      assert.equal(withScenes.link.activeScene, 'sc-tavern');
+      assert.deepEqual(withScenes.link.viewers, { 'u-ilya': 'sc-road', 'u-big': null });
     } finally {
       foundry.s.close();
       desk.s.close();

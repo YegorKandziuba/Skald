@@ -3,6 +3,7 @@ import type { Pad, PadInput, Page, Track } from '@skald/shared';
 import { api } from './api.ts';
 import type { MenuEntry } from './ContextMenu.tsx';
 import { tr } from './i18n.ts';
+import { kindEntries } from './kindMenu.ts';
 import { PAD_LABEL, padStatus } from './padState.ts';
 import { showPlaylist } from './playlistMenus.ts';
 import { onlyForEntries } from './players.ts';
@@ -52,6 +53,8 @@ export function padMenu(padId: number, act: { edit: (pad: Pad) => void; preview?
     if (pad.type === 'tag_pool') entries.push({ label: tr('Следующий трек из пула'), onClick: () => send({ type: 'cmd.pad', padId: pad.id, action: 'next' }) });
     entries.push({ label: tr('Изменить…'), onClick: () => act.edit(pad) });
     if (track && act.preview) entries.push({ label: tr('Прослушать у себя'), disabled: track.cacheStatus !== 'ready', onClick: () => act.preview!(track) });
+    // Changing the track's type changes the pad too: a music pad becomes a sound pad, and so on.
+    if (track && (pad.type === 'track' || pad.type === 'sfx' || pad.type === 'ambience_layer')) entries.push(...kindEntries([track.id]));
     if (pad.type === 'playlist') {
       const p = playlists.find((x) => x.id === pad.config.playlistId);
       entries.push({ label: tr('Открыть плейлист'), disabled: !p, onClick: () => { if (p) showPlaylist(p); } });

@@ -7,6 +7,7 @@ import { desktop } from './desktop.ts';
 import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
 import { useExamplePaths } from './examplePaths.ts';
+import { FolderPath } from './ui.tsx';
 import { useStore } from './store.ts';
 import { tr, trx } from './i18n.ts';
 
@@ -91,7 +92,7 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
             <ul className="space-y-1.5">
               {s.sourceDirs.map((d) => (
                 <li key={d} className="flex items-center gap-2 rounded-md border border-line bg-panel-2 px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate" title={d}>{d}</span>
+                  <FolderPath path={d} />
                   <button type="button" onClick={() => setS({ ...s, sourceDirs: s.sourceDirs.filter((x) => x !== d) })} className="text-xs text-ink-3 hover:text-err">{tr('Убрать')}</button>
                 </li>
               ))}

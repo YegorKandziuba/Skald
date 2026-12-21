@@ -25,6 +25,11 @@
 .st-btn .st-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .st-btn.st-icon { padding: 0; width: 36px; }
 .st-btn svg { width: 16px; height: 16px; }
+/* The pad types in the pad window: tall keys with an icon, the light in a corner. */
+.st-btn.st-ptype { height: auto; min-height: 68px; padding: 12px 8px 10px; flex-direction: column; gap: 6px; white-space: normal; min-width: 0; }
+.st-btn.st-ptype svg { width: 20px; height: 20px; }
+.st-btn.st-ptype .st-dot { position: absolute; top: 7px; right: 7px; }
+.st-btn.st-ptype.on { outline: 1px solid color-mix(in srgb, var(--d) 65%, transparent); outline-offset: -1px; }
 /* A choice in a row: a small light strip above the label. */
 .st-sel { display: flex; gap: 6px; }
 .st-sel .st-btn { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 4px; flex-direction: column; gap: 4px; }
@@ -79,6 +84,16 @@
 /* The jog's three layers (body, turning ring, label) on top of each other. */
 .st-jogw { position: relative; width: 92px; height: 92px; }
 .st-jogw > svg, .st-jogw > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The progress ring (ProgressRing in controls.tsx): two windows, one per side of the dial, each with half of the ring
+   turning into it, and the head turning above them. The GPU turns them; nothing is redrawn while a track plays. */
+.st-ring { pointer-events: none; }
+.st-ring .h { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
+.st-ring .h.r { left: 50%; }
+.st-ring .h.l { left: 0; }
+.st-ring .t { position: absolute; top: 0; left: 0; width: 200%; height: 100%; will-change: transform; }
+.st-ring .h.r .t { left: -100%; }
+.st-ring > .t { width: 100%; }
+.st-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .st-display { grid-area: disp; position: relative; min-width: 0; padding: 8px 10px 6px; }
 .st-dhead { display: flex; align-items: flex-start; gap: 10px; }
 .st-dhead > div:not(.st-time) { flex: 1; min-width: 0; }
@@ -126,6 +141,11 @@
 .st-fader:focus-visible, .st-knob svg:focus-visible, .st-xfader:focus-visible, .st-lvl:focus-visible { outline: 2px solid var(--color-ok); outline-offset: 2px; border-radius: 4px; }
 .st-meter { display: flex; flex-direction: column-reverse; gap: 2.6px; padding-top: 14px; flex: none; }
 .st-meter b { width: 7px; height: 6.6px; border-radius: 1px; }
+/* The lit LEDs: the same column over the dark one, seen through a window the GPU moves a whole LED at a time
+   (LedMeter in controls.tsx). The window is wider than the column so the LEDs' glow is not cut at the sides. */
+.st-leds { position: relative; }
+.st-lit { position: absolute; left: -6px; right: -6px; top: 14px; bottom: 0; overflow: hidden; will-change: transform; pointer-events: none; }
+.st-lit > .st-meter { height: 100%; padding: 0 6px; will-change: transform; }
 .st-knob { display: flex; flex-direction: column; align-items: center; }
 .st-knob svg { display: block; touch-action: none; cursor: ns-resize; }
 .st-knob .st-silk { min-width: 52px; text-align: center; white-space: nowrap; }
@@ -149,7 +169,8 @@
 .st-lvl { height: 22px; display: flex; gap: 2px; align-items: center; cursor: ew-resize; touch-action: none; outline: none; }
 .st-lvl b { flex: 1; height: 13px; border-radius: 1px; }
 .st-prog { height: 4px; border-radius: 2px; overflow: hidden; }
-.st-prog i { display: block; height: 100%; }
+/* The progress of a sound: a full-width bar scaled from the left, which the GPU plays (LayerRow, motion.ts). */
+.st-prog i { display: block; height: 100%; transform-origin: left; transform: scaleX(0); will-change: transform; }
 .st-lempty { padding: 12px 10px; }
 
 /* playlist feeding the decks */

@@ -1,6 +1,7 @@
 // WebSocket protocol between the Companion server and its clients: web consoles and the Foundry module.
 import type { AudioCommand, BusId, DeckId, PlaybackSnapshot, PlayerAudioStatus, RoomMode } from './audio.ts';
-import type { PadWhere } from './board.ts';
+import type { Pad, PadFamily, PadWhere, Repress } from './board.ts';
+import type { AddonKind, LanguagePack } from './addons.ts';
 import type { FoundryImportProgress, FoundryPlaylist, SoundFetchItem } from './foundry.ts';
 import type { PlaylistMode, ScanStatus, Tag, Track, TrackKind, UploadStatus } from './models.ts';
 
@@ -47,6 +48,11 @@ export interface RoomView {
   volume: number;
   /** A playlist leading the room's music, or null. */
   queue: RoomQueueView | null;
+  /**
+   * A room of a Foundry scene: players pulled to a scene that is not the active one hear that scene's pads in it.
+   * Skald makes it and removes it by itself. Absent for the rooms the game master makes.
+   */
+  scene?: string;
 }
 
 /** A playlist playing in a room: one track after another, each change a crossfade. */
@@ -117,6 +123,10 @@ export interface MixSettings {
   talkDepth: number;
   /** Seam of a loop inside a track: its end blends into its start over this many ms. */
   loopSmoothMs: number;
+  /** What pressing a pad again does, for each kind of pad (a pad may choose its own). */
+  repress: Record<PadFamily, Repress>;
+  /** Foundry scenes start the pads bound to them. */
+  sceneSound: boolean;
 }
 
 export interface MixView {
@@ -166,8 +176,25 @@ export interface FoundryLink {
   players?: PlayerAudioStatus[];
   /** Everyone the world has, online or not (modules before 0.16 do not say). */
   users?: WorldUser[];
-  /** What the module can do: "rooms" — rooms and whispers (modules before 0.16 would play them to everyone). */
+  /**
+   * What the module can do: "rooms" — rooms and whispers (modules before 0.16 would play them to everyone);
+   * "scenes" — it reports the world's scenes and who is on which.
+   */
   features?: string[];
+  /** The world's scenes (modules before 0.16.1 do not say). */
+  scenes?: FoundryScene[];
+  /** The scene the players are on (Foundry's active scene). */
+  activeScene?: string | null;
+  /** Which scene each player online looks at: user id → scene id (null: none). */
+  viewers?: Record<string, string | null>;
+}
+
+/** A scene of the Foundry world. */
+export interface FoundryScene {
+  id: string;
+  name: string;
+  /** Foundry's own playlist that the scene starts: it would play along with Skald. */
+  playlist?: string | null;
 }
 
 /** Commands a console sends to the server. */
@@ -196,6 +223,8 @@ export type ConsoleCommand =
   | { type: 'cmd.mix.settings'; settings: Partial<MixSettings> }
   /** Press a soundboard pad; `next` skips to another track of a tag pool. */
   | { type: 'cmd.pad'; padId: number; action?: 'next'; where?: PadWhere }
+  /** Move a pad to another cell of its page (a pad already there takes its place); from the pads window in Foundry. */
+  | { type: 'cmd.pad.move'; padId: number; slot: number }
   /** Play a playlist through the decks (from track `index` of its list). */
   | { type: 'cmd.queue.start'; playlistId: number; index?: number }
   | { type: 'cmd.queue.next' }
@@ -218,7 +247,26 @@ export type ConsoleCommand =
   | { type: 'cmd.room.next'; room: string };
 
 /** The few commands the game master may send from the panel inside Foundry (the rest stays on the console). */
-export const FOUNDRY_COMMANDS = ['cmd.deck.play', 'cmd.deck.pause', 'cmd.transition', 'cmd.queue.next', 'cmd.queue.resume', 'cmd.queue.stop', 'cmd.fadeOutAll', 'cmd.hardStop', 'cmd.stop', 'cmd.talk'] as const satisfies readonly ConsoleCommand['type'][];
+export const FOUNDRY_COMMANDS = ['cmd.deck.play', 'cmd.deck.pause', 'cmd.transition', 'cmd.queue.next', 'cmd.queue.resume', 'cmd.queue.stop', 'cmd.fadeOutAll', 'cmd.hardStop', 'cmd.stop', 'cmd.talk', 'cmd.pad', 'cmd.pad.move'] as const satisfies readonly ConsoleCommand['type'][];
+
+/**
+ * A page of pads for the window in Foundry: the pads, with what is needed to draw them and light the ones that play
+ * (the module has no library of its own).
+ */
+export interface FoundryPadPage {
+  /** Every project with its pages, for the page choice. */
+  projects: { id: number; name: string; pages: { id: number; name: string }[] }[];
+  page: { id: number; projectId: number; name: string; cols: number; rows: number };
+  pads: Pad[];
+  /** Names of the tracks the pads play. */
+  titles: Record<string, string>;
+  /** Names of the playlists the pads start. */
+  playlists: Record<number, string>;
+  /** The tracks of each tag pool pad, by pad id: the pad is lit while one of them plays. */
+  pools: Record<number, string[]>;
+  /** Pads whose track is no longer in the library. */
+  missing: number[];
+}
 
 /** Messages the Foundry module sends to the server. */
 export type FoundryReport =
@@ -237,7 +285,13 @@ export type FoundryReport =
   /** The module took the sounds of foundry.sounds.fetch on (an older module stays silent). */
   | { type: 'foundry.sounds.ack'; token: string }
   /** A sound of foundry.sounds.fetch could not be downloaded or sent. */
-  | { type: 'foundry.sounds.failed'; token: string; key: string; error: string };
+  | { type: 'foundry.sounds.failed'; token: string; key: string; error: string }
+  /** The pads window in Foundry opens or shows another page (absent: the one shown last, or the first). Since 0.16.1. */
+  | { type: 'foundry.pads'; page?: number }
+  /** Foundry is in a language the module has no words for: the app sends a community language of that code, if it has one. */
+  | { type: 'foundry.lang'; lang: string }
+  /** The world's scenes, the active one, and which scene each player online looks at. */
+  | { type: 'foundry.scenes'; scenes: FoundryScene[]; active: string | null; viewers: Record<string, string | null> };
 
 export type ClientMessage = HelloMessage | { type: 'ping'; t: number } | ConsoleCommand | FoundryReport;
 
@@ -255,6 +309,12 @@ export type ServerMessage =
   | { type: 'foundry.link'; link: FoundryLink }
   /** Projects, pages or pads changed: reload the board. */
   | { type: 'board.changed' }
+  /** A page of pads for the pads window in Foundry. */
+  | { type: 'pads.page'; page: FoundryPadPage }
+  /** A community theme or language was added, changed or removed (id: which one; null: the folder as a whole). */
+  | { type: 'addons.changed'; kind: AddonKind; id: string | null }
+  /** The answer to foundry.lang: null when the app has no such language. */
+  | { type: 'lang.pack'; pack: LanguagePack | null }
   | { type: 'playlists.changed' }
   | { type: 'error'; message: string }
   /** To the Foundry module only. */

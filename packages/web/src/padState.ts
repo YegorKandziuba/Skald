@@ -1,6 +1,5 @@
 // Which pads are "on" right now, worked out from the playback state, and how pads describe themselves.
-import { DECKS, type Pad, type PadType, type PadWhere, type PlaybackView, type PlayingView, type Playlist, type Tag, type Track } from '@skald/shared';
-import { liveDeck, xfadeNow } from '@skald/shared';
+import { PAD_COLORS, padStatus as sharedPadStatus, type Pad, type PadStatus, type PadType, type PadWhere, type PlaybackView, type Playlist, type Tag, type Track } from '@skald/shared';
 import { plural, tr } from './i18n.ts';
 
 export const PAD_LABEL: Record<PadType, string> = {
@@ -20,57 +19,17 @@ export const PAD_HINT: Record<PadType, string> = {
   sfx: tr('Звуковой эффект: разовый играет на каждое нажатие, зацикленный включается и выключается'),
 };
 /** Pad colour when none is chosen: the colour of what it plays. */
-export const PAD_DEFAULT_COLOR: Record<PadType, string> = {
-  track: '#a8423a',
-  tag_pool: '#9a7fd1',
-  playlist: '#6e9bd8',
-  ambience_layer: '#4b7a5a',
-  ambience_scene: '#5fb3b3',
-  sfx: '#b07f2c',
-};
+export const PAD_DEFAULT_COLOR: Readonly<Record<PadType, string>> = PAD_COLORS;
 
-export type PadStatus = 'on' | 'cued' | 'off';
+export type { PadStatus } from '@skald/shared';
+export { samePlace } from '@skald/shared';
 
-/** A sound plays where the pad plays: the same room, the same whisper, or the table. */
-export function samePlace(p: PlayingView, where: PadWhere | undefined) {
-  if (where && 'to' in where) return !!p.to && [...p.to].sort().join() === [...where.to].sort().join();
-  return !p.to && (p.room ?? null) === (where && 'room' in where ? where.room : null);
-}
-
+/** Whether a pad is on now; a tag pool is on while one of its tracks plays where it plays. */
 export function padStatus(pad: Pad, pb: PlaybackView | null, tracks: Map<string, Track>, serverNow: number): PadStatus {
-  if (!pb) return 'off';
-  const live = liveDeck(pb, xfadeNow(pb, serverNow));
-  const liveTrack = live ? pb.decks[live].trackId : null;
-  const outside = pb.playing.filter((p) => !p.deck);
-  switch (pad.type) {
-    case 'track': {
-      if (pad.config.where) return outside.some((p) => p.trackId === pad.config.trackId && samePlace(p, pad.config.where)) ? 'on' : 'off';
-      if (liveTrack === pad.config.trackId) return 'on';
-      return DECKS.some((d) => pb.decks[d].trackId === pad.config.trackId && pb.decks[d].status !== 'idle') ? 'cued' : 'off';
-    }
-    case 'tag_pool': {
-      const fits = (id: string | null | undefined) => {
-        const t = id ? tracks.get(id) : undefined;
-        return !!t && t.kind === pad.config.kind && pad.config.tags.every((n) => t.tags.includes(n));
-      };
-      const where = pad.config.where;
-      if (pad.config.kind === 'music' && !where) return fits(liveTrack) ? 'on' : 'off';
-      return outside.some((p) => fits(p.trackId) && samePlace(p, where)) ? 'on' : 'off';
-    }
-    case 'playlist': {
-      const where = pad.config.where;
-      if (where && 'room' in where) return pb.rooms.some((r) => r.id === where.room && r.queue?.playlistId === pad.config.playlistId) ? 'on' : 'off';
-      return pb.queue?.active && pb.queue.playlistId === pad.config.playlistId ? 'on' : 'off';
-    }
-    case 'ambience_layer':
-    case 'sfx':
-      return outside.some((p) => p.trackId === pad.config.trackId && samePlace(p, pad.config.where)) ? 'on' : 'off';
-    case 'ambience_scene': {
-      const layers = new Set(outside.filter((p) => p.bus === 'environment' && samePlace(p, pad.config.where)).map((p) => p.trackId));
-      const want = pad.config.layers.map((l) => l.trackId);
-      return want.length > 0 && want.every((id) => layers.has(id)) && layers.size === new Set(want).size ? 'on' : 'off';
-    }
-  }
+  return sharedPadStatus(pad, pb, serverNow, (p, id) => {
+    const t = tracks.get(id);
+    return !!t && t.kind === p.config.kind && p.config.tags.every((n) => t.tags.includes(n));
+  });
 }
 
 /** A short second line for the pad: what it plays, and where when not at the table ("Видение · …", "→ Илья · …"). */

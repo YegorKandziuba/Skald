@@ -21,7 +21,9 @@
     "db:generate": "npm run db:generate -w @skald/server",
     "test": "npm run test -w @skald/server",
     "dist": "node packages/desktop/scripts/dist.mjs",
-    "release": "tsx scripts/release.ts"
+    "release": "tsx scripts/release.ts",
+    "perf": "node scripts/perf.mjs",
+    "addons": "tsx scripts/addons.ts"
   },
   "engines": {
     "node": ">=20"

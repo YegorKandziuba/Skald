@@ -1,11 +1,11 @@
 // What the right-click menus of the library offer, for one track, a selection or a whole folder.
-import type { Track, TrackKind } from '@skald/shared';
+import type { Track } from '@skald/shared';
 import { api } from './api.ts';
 import type { MenuEntry } from './ContextMenu.tsx';
 import { addTracksToPlaylist } from './Playlists.tsx';
 import { useStore } from './store.ts';
 import { addToPad, tagTracks } from './TrackPanel.tsx';
-import { KIND_LABEL } from './ui.tsx';
+import { kindEntries } from './kindMenu.ts';
 import { onlyForEntries } from './players.ts';
 import { plural, tr } from './i18n.ts';
 
@@ -30,10 +30,7 @@ function shared(ids: string[], newPlaylistName: string): MenuEntry[] {
     onClick: () => void api.createPlaylist(newPlaylistName, ids)
       .then((p) => useStore.setState({ notice: tr`Создан плейлист «${p.name}»: ${ids.length} ${plural(ids.length, 'трек|трека|треков')}` })).catch(fail),
   });
-  entries.push({ section: tr('Тип') });
-  for (const k of ['music', 'ambience', 'sfx'] as TrackKind[]) {
-    entries.push({ label: KIND_LABEL[k], checked: all((t) => t.kind === k), onClick: () => void api.batch({ ids, kind: k }).catch(fail) });
-  }
+  entries.push(...kindEntries(ids));
   entries.push(...playMethod(items));
   return entries;
 }
@@ -66,6 +63,17 @@ function onlyFor(t: Track, ready: boolean): MenuEntry[] {
   });
 }
 
+/**
+ * Prepare these tracks for Foundry again: for a track whose conversion or measuring failed (a file locked by another
+ * program, a disk that was full, a broken download). A failed track is not tried again on its own until its file
+ * changes, so that a file ffmpeg cannot read does not load the computer at every start.
+ */
+export function retryTracks(ids: readonly string[]) {
+  for (const id of ids) {
+    void api.retranscode(id).catch((e: unknown) => useStore.setState({ lastError: (e as Error).message }));
+  }
+}
+
 /** What the place the menu opens from can do; a menu leaves out what it cannot (the list beside the pads has no properties window). */
 export interface TrackMenuActions {
   info?: (t: Track) => void;
@@ -96,6 +104,15 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
       onClick: () => { const set = new Set(ids); for (const x of useStore.getState().tracks.filter((y) => set.has(y.id))) void addToPad(x); },
     });
     if (single && act.select) entries.push({ label: tr('Выбрать несколько…'), onClick: () => act.select!(ids) });
+    const set = new Set(ids);
+    const failed = useStore.getState().tracks.filter((x) => set.has(x.id) && x.cacheStatus === 'error' && !x.missing).map((x) => x.id);
+    if (failed.length) {
+      entries.push({
+        label: single ? tr('Подготовить заново') : tr`Подготовить заново: ${failed.length} шт.`,
+        hint: single ? (t.cacheError ?? undefined) : tr('Треки, которые не удалось сконвертировать'),
+        onClick: () => retryTracks(failed),
+      });
+    }
     if (single) entries.push(...onlyFor(t, ready));
     entries.push({ divider: true }, ...shared(ids, single ? t.title.slice(0, 60) : tr('Новый плейлист')));
     return entries;

@@ -1,0 +1,11 @@
+{
+  "name": "My language",
+  "englishName": "Language name in English",
+  "locale": "xx",
+  "direction": "ltr",
+  "authors": [
+    "Your name"
+  ],
+  "version": "1.0.0",
+  "fonts": []
+}

@@ -1,0 +1,28 @@
+{
+  "name": "My theme",
+  "authors": [
+    "Your name"
+  ],
+  "version": "1.0.0",
+  "base": "classic",
+  "hint": "One line about the theme: what it looks like.",
+  "colors": {
+    "bg": "#0b0f14",
+    "panel": "#151c24",
+    "panel2": "#1e2731",
+    "line": "#445366",
+    "ink": "#eef1f5",
+    "ink2": "#b9c3ce",
+    "ink3": "#8a96a5",
+    "music": "#a8423a",
+    "ambience": "#4b7a5a",
+    "sfx": "#b07f2c",
+    "deckA": "#6e9bd8",
+    "deckB": "#d49a5e",
+    "ok": "#4fb37a",
+    "warn": "#d6a23c",
+    "err": "#d0574d"
+  },
+  "fonts": [],
+  "css": "theme.css"
+}

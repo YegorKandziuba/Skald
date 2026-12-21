@@ -5,7 +5,7 @@ import { ROOM_MODES, type RoomMode } from '@skald/shared';
 import type { Db } from '../db/index.ts';
 import { settings } from '../db/schema.ts';
 
-export interface StoredRoom { id: string; name: string; mode: RoomMode; players: string[]; volume?: number }
+export interface StoredRoom { id: string; name: string; mode: RoomMode; players: string[]; volume?: number; scene?: string }
 export interface StoredRooms { rooms: StoredRoom[]; monitor: string | null }
 
 export interface RoomStore {
@@ -35,7 +35,8 @@ export function cleanRooms(raw: unknown): StoredRooms {
       if (u && !seen.has(u)) { seen.add(u); players.push(u); }
     }
     const volume = typeof x.volume === 'number' && Number.isFinite(x.volume) ? Math.min(1, Math.max(0, x.volume)) : 1;
-    rooms.push({ id, name: str(x.name, ROOM_NAME_MAX) || 'Комната', mode: ROOM_MODES.includes(x.mode) ? x.mode : 'replace', players, volume });
+    const scene = str(x.scene, ID_MAX);
+    rooms.push({ id, name: str(x.name, ROOM_NAME_MAX) || 'Комната', mode: ROOM_MODES.includes(x.mode) ? x.mode : 'replace', players, volume, ...(scene && { scene }) });
   }
   const monitor = typeof r.monitor === 'string' && ids.has(r.monitor) ? r.monitor : null;
   return { rooms, monitor };

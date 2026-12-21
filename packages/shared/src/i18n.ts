@@ -6,8 +6,13 @@
 //   plural(n, 'трек|трека|треков')  → the right form for n; the dictionary keeps "track|tracks"
 //   translate(text)                 → for finished text from elsewhere (the server): exact entries first,
 //                                     then entries with {0}… as patterns
+//
+// A language made by the community (a folder of the app, see addons.ts) lies over the English: what it lacks
+// shows in English. Its plural entries list the forms of its own language ("one|few|many|other" for Ukrainian).
+import { pluralOrder } from './addons.ts';
 
-export type Lang = 'ru' | 'en';
+/** "ru" and "en" are built in; any other is the folder of a community language ("uk", "pt-br"). */
+export type Lang = 'ru' | 'en' | (string & {});
 
 /** The choice in the settings; each language is named in itself. */
 export const LANGS: { id: Lang; label: string }[] = [
@@ -34,9 +39,14 @@ export interface I18n {
   lang: () => Lang;
 }
 
-export function createI18n(getLang: () => Lang, dict: Dict, onMissing?: (key: string) => void): I18n {
+/** A community language over the English: its code for the plural rules and its texts. */
+export interface Overlay { locale: string; strings: Dict }
+
+export function createI18n(getLang: () => Lang, dict: Dict, onMissing?: (key: string) => void, overlay: () => Overlay | null = () => null): I18n {
   const look = (key: string) => {
     if (getLang() === 'ru') return key;
+    const own = overlay()?.strings[key];
+    if (own) return own;
     const v = dict[key];
     if (v === undefined) { onMissing?.(key); return key; }
     return v;
@@ -54,14 +64,25 @@ export function createI18n(getLang: () => Lang, dict: Dict, onMissing?: (key: st
       const r = ru.select(n);
       return r === 'one' ? one : r === 'few' ? few : many;
     }
+    const o = overlay();
+    const own = o?.strings[forms];
+    if (o && own) {
+      const list = own.split('|');
+      const at = pluralOrder(o.locale).indexOf(new Intl.PluralRules(o.locale).select(n));
+      return list[Math.min(Math.max(at, 0), list.length - 1)] ?? '';
+    }
     const [one = '', other = one] = look(forms).split('|');
     return en.select(n) === 'one' ? one : other;
   };
   let patterns: [RegExp, string][] | null = null;
+  let patternsFor: Overlay | null = null;
   const translate: I18n['translate'] = (text) => {
     if (getLang() === 'ru' || !text) return text;
+    const o = overlay();
+    if (o?.strings[text]) return o.strings[text];
     if (dict[text] !== undefined) return dict[text];
-    patterns ??= Object.entries(dict).filter(([k]) => /\{\d+\}/.test(k)).map(([k, v]) => {
+    if (patternsFor !== o) { patterns = null; patternsFor = o; }
+    patterns ??= Object.entries({ ...dict, ...Object.fromEntries(Object.entries(o?.strings ?? {}).filter(([, v]) => v)) }).filter(([k]) => /\{\d+\}/.test(k)).map(([k, v]) => {
       const src = k.split(/(\{\d+\})/).map((p) => (/^\{\d+\}$/.test(p) ? '([\\s\\S]+?)' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
       return [new RegExp(`^${src}$`), v];
     });

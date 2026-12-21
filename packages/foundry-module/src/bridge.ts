@@ -1,13 +1,13 @@
 // The GM's link to the Companion server: receives audio commands, stamps them with Foundry server time,
 // plays them locally and forwards them to every player over the game socket.
-import type { AudioCommand, ConsoleCommand, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus, WorldUser } from '@skald/shared';
+import type { AudioCommand, ClientMessage, ConsoleCommand, FoundryPadPage, PlaybackSnapshot, PlaybackView, PlayerAudioStatus, ServerMessage, SocketMessage, UploadStatus, WorldUser } from '@skald/shared';
 import type { AudioEngine } from './engine.ts';
 import { Uploader } from './uploader.ts';
 import { readPlaylists } from './playlists.ts';
 import { SoundFetcher } from './sounds.ts';
 import { accessProblem, type AccessProblem } from './access.ts';
 import { portrait, portraitNow, portraitSrc } from './portraits.ts';
-import { tr, translate } from './i18n.ts';
+import { foundryLang, takeLanguagePack, tr, translate, wantsPack } from './i18n.ts';
 
 /** The deck's web address from its WebSocket address (ws://localhost:30100/ws → http://localhost:30100/). */
 export function httpBase(wsUrl: string): string {
@@ -22,7 +22,10 @@ export function httpBase(wsUrl: string): string {
 export const MODULE_ID = 'skald';
 export const CHANNEL = `module.${MODULE_ID}`;
 /** What this module can do, for the app: "rooms" — each client plays only the rooms and whispers it hears. */
-const FEATURES = ['rooms'];
+/** rooms: rooms and whispers; scenes: it reports the world's scenes and who looks at which. */
+const FEATURES = ['rooms', 'scenes'];
+/** Players move between scenes without a hook that says so in every Foundry version: looked at this often. */
+const SCENES_EVERY_MS = 1000;
 
 /** A Foundry colour (a Color object since v12) as #rrggbb. */
 function cssColor(c: unknown): string | null {
@@ -54,6 +57,9 @@ export class Bridge {
   readonly titles = new Map<string, string>();
   /** The link or the deck state changed. */
   onChange: (() => void) | null = null;
+  /** A page of pads came (the pads window asked for it), or the pads changed on the console. */
+  onPads: ((page: FoundryPadPage) => void) | null = null;
+  onBoardChanged: (() => void) | null = null;
   /** Upload mode (Foundry on a server): uploads the deck's tracks into Foundry. */
   readonly uploader: Uploader;
   /** Upload mode: how many tracks still have to reach Foundry (null: not in upload mode). */
@@ -74,6 +80,7 @@ export class Bridge {
 
   start() {
     this.#open();
+    window.setInterval(() => this.sendScenes(), SCENES_EVERY_MS);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && !this.connected) { this.#retry = 0; this.#open(); }
     });
@@ -94,7 +101,9 @@ export class Bridge {
       this.#failed = 0;
       this.problem = null;
       this.#send({ type: 'hello', role: 'foundry', clientName: `Foundry: ${game.user.name}` });
+      if (wantsPack()) this.#send({ type: 'foundry.lang', lang: foundryLang() });
       this.sendStatus(true);
+      this.sendScenes(true);
       // A restarted server picks up from here instead of silencing the players.
       this.#send({ type: 'foundry.state', snapshot: this.engine.snapshotNow() });
       this.#sendClients();
@@ -141,6 +150,24 @@ export class Bridge {
     // Portraits not drawn yet: once they are, the console gets them too.
     const waiting = (game.users.contents ?? []).map(portraitSrc).filter((src): src is string => !!src && portraitNow(src) === undefined);
     if (waiting.length) void Promise.all(waiting.map(portrait)).then(() => status(false));
+  }
+
+  #lastScenes = '';
+
+  /**
+   * The world's scenes, the active one and which scene each player online looks at: Skald starts the pads bound to a
+   * scene when it is activated, and plays a scene that some players were pulled to in a room of its own. Only a
+   * change is sent.
+   */
+  sendScenes(force = false) {
+    if (!this.connected || !game.scenes) return;
+    const scenes = game.scenes.contents.map((s) => ({ id: s.id, name: s.navName || s.name || '—', playlist: s.playlist?.name ?? null }));
+    const viewers = Object.fromEntries(game.users.contents.filter((u) => u.active && !u.isGM).map((u) => [u.id, u.viewedScene ?? null]));
+    const msg: ClientMessage = { type: 'foundry.scenes', scenes, active: game.scenes.active?.id ?? null, viewers };
+    const key = JSON.stringify(msg);
+    if (!force && key === this.#lastScenes) return;
+    this.#lastScenes = key;
+    this.#send(msg);
   }
 
   #clients = new Map<string, PlayerAudioStatus>();
@@ -200,6 +227,10 @@ export class Bridge {
     // The console imports the world's playlists: only read here.
     else if (msg.type === 'foundry.playlists.request') this.#send({ type: 'foundry.playlists', requestId: msg.requestId, playlists: readPlaylists() });
     else if (msg.type === 'foundry.sounds.fetch') this.sounds.request(msg.token, msg.items);
+    else if (msg.type === 'pads.page') this.onPads?.(msg.page);
+    else if (msg.type === 'board.changed') this.onBoardChanged?.();
+    else if (msg.type === 'lang.pack') { if (takeLanguagePack(msg.pack)) this.onChange?.(); }
+    else if (msg.type === 'addons.changed' && msg.kind === 'languages' && wantsPack()) this.#send({ type: 'foundry.lang', lang: foundryLang() });
     // A refused command from the panel ("Дека B пуста…"): say it where the game master looks.
     else if (msg.type === 'error') ui.notifications.warn(`Skald: ${translate(msg.message)}`);
   }
@@ -224,6 +255,11 @@ export class Bridge {
       default:
         return cmd;
     }
+  }
+
+  /** The pads window wants a page of pads (absent: the first). */
+  requestPads(page?: number) {
+    this.#send({ type: 'foundry.pads', ...(page ? { page } : {}) });
   }
 
   /** A command from the panel, as if pressed on the console (only the basic live ones are accepted). */

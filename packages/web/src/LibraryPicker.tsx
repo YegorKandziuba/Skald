@@ -1,9 +1,11 @@
 // The library in small, for windows that pick tracks: the playlist builder and the pad editor.
 // Albums as tiles with their covers, tracks as rows or tiles; search, kind and tag narrow it down.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import type { Track, TrackKind } from '@skald/shared';
 import { albumOf } from './albums.ts';
+import { useMenu } from './ContextMenu.tsx';
 import { dragTracks } from './dnd.ts';
+import { kindEntries } from './kindMenu.ts';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon, KIND_DOT, KIND_LABEL, Placeholder } from './ui.tsx';
 import { trackMatches, usePref } from './util.ts';
@@ -64,9 +66,17 @@ function AlbumTile({ a, on, words, onOpen, onAdd }: { a: Album; on: Set<string>;
   );
 }
 
+/** Right click on a track of the picker: its type can be changed right here (a long piece found among the music can
+ *  be made a sound for a sound pad). */
+const useKindMenu = (t: Track) => {
+  const open = useMenu((s) => s.open);
+  return (e: MouseEvent) => open(e, t.title, () => kindEntries([t.id]));
+};
+
 function PickRow({ t, on, showKind, onToggle, preview, words }: { t: Track; on: boolean; showKind: boolean; onToggle: () => void; preview?: Preview; words: PickWords }) {
+  const menu = useKindMenu(t);
   return (
-    <li draggable onDragStart={(e) => dragTracks(e, [t.id], t.title)} className={`flex min-w-0 items-center gap-2 border-b border-line px-2 py-1.5 ${on ? 'bg-ok/10' : 'hover:bg-panel-2/60'}`}>
+    <li draggable onDragStart={(e) => dragTracks(e, [t.id], t.title)} onContextMenu={menu} className={`flex min-w-0 items-center gap-2 border-b border-line px-2 py-1.5 ${on ? 'bg-ok/10' : 'hover:bg-panel-2/60'}`}>
       <button type="button" onClick={onToggle} aria-pressed={on} title={on ? words.off : words.on} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className="relative shrink-0">
           <Cover t={t} px={40} className="size-10 rounded-md border border-line" />
@@ -84,8 +94,9 @@ function PickRow({ t, on, showKind, onToggle, preview, words }: { t: Track; on: 
 }
 
 function PickTile({ t, on, showKind, onToggle, preview, words }: { t: Track; on: boolean; showKind: boolean; onToggle: () => void; preview?: Preview; words: PickWords }) {
+  const menu = useKindMenu(t);
   return (
-    <div draggable onDragStart={(e) => dragTracks(e, [t.id], t.title)}
+    <div draggable onDragStart={(e) => dragTracks(e, [t.id], t.title)} onContextMenu={menu}
       className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-panel transition ${on ? 'border-ok/70 ring-1 ring-ok/40' : 'border-line hover:border-ink-3'}`}>
       <button type="button" onClick={onToggle} aria-pressed={on} title={on ? words.off : words.on} className="block text-left">
         <span className="relative block">

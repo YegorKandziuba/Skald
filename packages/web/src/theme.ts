@@ -1,7 +1,9 @@
 // Looks of the console. Each device keeps its own choice (a phone can stay on another theme than the PC);
 // the classic look stays the default. Switching is instant: no reload, nothing goes to the server.
-import type { BusId, DeckId } from '@skald/shared';
+import type { BusId, DeckId, ThemeInfo } from '@skald/shared';
+import { useMemo } from 'react';
 import { create } from 'zustand';
+import { applySkin, fetchSkin, refreshFontStack } from './addons.ts';
 import dsegUrl from 'dseg/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2?url';
 import { tr } from './i18n.ts';
 
@@ -28,18 +30,51 @@ function stored(): ThemeId {
   try { const v = localStorage.getItem(KEY); return isTheme(v) ? v : 'classic'; } catch { return 'classic'; }
 }
 
+// A community theme (a folder of the app, see addons.ts) lies over a built-in one, its base: the base keeps the
+// layout and the controls, the community theme brings colours, CSS and fonts. It is asked from the app before the
+// first draw; one that is gone leaves the built-in theme chosen before it.
+const SKIN_KEY = 'skald.skin';
+const skinId = (() => { try { return localStorage.getItem(SKIN_KEY); } catch { return null; } })();
+const fetched = skinId ? await fetchSkin(skinId) : null;
+if (fetched === null && skinId) { try { localStorage.removeItem(SKIN_KEY); } catch { /* private mode */ } }
+const startSkin = fetched && fetched !== 'offline' && !fetched.broken ? fetched : null;
+
 /** Put the theme on the page: the colour tokens and fonts switch by the data-theme attribute. */
-export function applyTheme(theme: ThemeId = stored()) {
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[theme]);
+export function applyTheme(theme: ThemeId = stored(), skin: ThemeInfo | null = startSkin) {
+  const base = skin?.base ?? theme;
+  document.documentElement.dataset.theme = base;
+  applySkin(skin);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', skin?.colors.bg ?? BAR[base]);
+  refreshFontStack();
 }
 
-export const useTheme = create<{ theme: ThemeId; setTheme: (t: ThemeId) => void }>((set) => ({
-  theme: stored(),
+interface ThemeState {
+  /** The built-in theme on screen (a community theme's base while one is chosen). */
+  theme: ThemeId;
+  /** The community theme over it. */
+  skin: ThemeInfo | null;
+  setTheme: (t: ThemeId) => void;
+  setSkin: (s: ThemeInfo) => void;
+  /** The community theme in use changed on disk (null: it is gone). */
+  skinChanged: (s: ThemeInfo | null) => void;
+}
+
+export const useTheme = create<ThemeState>((set, get) => ({
+  theme: startSkin?.base ?? stored(),
+  skin: startSkin,
   setTheme: (theme) => {
-    try { localStorage.setItem(KEY, theme); } catch { /* private mode: for this visit only */ }
-    applyTheme(theme);
-    set({ theme });
+    try { localStorage.setItem(KEY, theme); localStorage.removeItem(SKIN_KEY); } catch { /* private mode: for this visit only */ }
+    applyTheme(theme, null);
+    set({ theme, skin: null });
+  },
+  setSkin: (skin) => {
+    try { localStorage.setItem(SKIN_KEY, skin.id); } catch { /* private mode: for this visit only */ }
+    applyTheme(skin.base, skin);
+    set({ theme: skin.base, skin });
+  },
+  skinChanged: (skin) => {
+    if (skin && !skin.broken) get().setSkin(skin);
+    else get().setTheme(stored());
   },
 }));
 
@@ -77,7 +112,23 @@ export const PALETTE: Record<ThemeId, Palette> = {
 /** Studio and Fantasy draw the same hardware console (jogs, knobs, faders, pads); only its looks differ. */
 export const hardware = (t: ThemeId) => t !== 'classic';
 
-export const usePalette = () => PALETTE[useTheme((s) => s.theme)];
+/** The palette of a built-in theme with a community theme's colours over it. */
+export function skinPalette(p: Palette, skin: ThemeInfo | null): Palette {
+  if (!skin) return p;
+  const c = skin.colors;
+  return {
+    deck: { A: c.deckA ?? p.deck.A, B: c.deckB ?? p.deck.B },
+    deckRest: p.deckRest,
+    bus: { music: c.music ?? p.bus.music, environment: c.ambience ?? p.bus.environment, interface: c.sfx ?? p.bus.interface },
+    tone: { ok: c.ok ?? p.tone.ok, warn: c.warn ?? p.tone.warn, err: c.err ?? p.tone.err },
+  };
+}
+
+export const usePalette = () => {
+  const theme = useTheme((s) => s.theme);
+  const skin = useTheme((s) => s.skin);
+  return useMemo(() => skinPalette(PALETTE[theme], skin), [theme, skin]);
+};
 /** The hardware console is on screen (Studio or Fantasy). */
 export const useStudio = () => hardware(useTheme((s) => s.theme));
 export const useFantasy = () => useTheme((s) => s.theme) === 'fantasy';

@@ -9,6 +9,7 @@ import { useStore } from './store.ts';
 import { fmt, Icon } from './ui.tsx';
 import { decimal, tr } from './i18n.ts';
 import { decodeSafe } from './util.ts';
+import { retryTracks } from './menus.ts';
 
 const FIELDS: { key: keyof TrackPatch & keyof Track; label: string; kind?: 'number' | 'area'; wide?: boolean }[] = [
   { key: 'title', label: tr('Название'), wide: true },
@@ -113,6 +114,9 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
           {error && <p className="rounded-md border border-err/40 bg-err/10 px-3 py-2 text-sm text-[#f2a8a1]">{error}</p>}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-4 py-3">
+          {track.cacheStatus === 'error' && !track.missing && (
+            <button type="button" onClick={() => retryTracks([track.id])} className="rounded-md border border-err/50 px-3 py-2 text-xs text-[#f2a8a1] hover:text-ink">{tr('Подготовить заново')}</button>
+          )}
           {edited.size > 0 && <button type="button" onClick={reset} className="rounded-md px-3 py-2 text-xs text-ink-3 hover:text-ink">{tr('Вернуть данные из файла')}</button>}
           <button type="button" onClick={onClose} className="ml-auto rounded-md border border-line px-4 py-2 text-sm text-ink-2 hover:text-ink">{tr('Отмена')}</button>
           <button type="button" disabled={saving} onClick={save} className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-bg disabled:opacity-40">{saving ? tr('Сохраняю…') : tr('Сохранить')}</button>

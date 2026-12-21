@@ -1,17 +1,19 @@
 // Settings: music folders, the Foundry Data folder, the port, backups and the Foundry cache.
 // Native folder picker in the desktop app, plain path fields in a browser or on the phone.
 import { useEffect, useRef, useState } from 'react';
-import type { ServerInfo, Settings } from '@skald/shared';
+import type { Lang, ServerInfo, Settings } from '@skald/shared';
 import { api } from './api.ts';
 import { desktop } from './desktop.ts';
 import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
 import { examplePaths } from './examplePaths.ts';
+import { FolderPath } from './ui.tsx';
 import { setUpdatesEnabled, updatesEnabled } from './updates.ts';
 import { REPO_URL, LANGS, newerVersion } from '@skald/shared';
 import { useStore } from './store.ts';
 import { THEMES, useTheme, type ThemeId } from './theme.ts';
-import { decimal, lang, plural, setLang, tr, trx } from './i18n.ts';
+import { decimal, lang, pack, plural, setLang, tr, trx } from './i18n.ts';
+import { AddonsSection, SkinPreview, translatedPct, useAddonList } from './AddonsSettings.tsx';
 
 const mb = (bytes: number) => (bytes >= 1e9 ? tr`${decimal(bytes / 1e9, 1)} ГБ` : tr`${Math.round(bytes / 1e6)} МБ`);
 
@@ -80,21 +82,82 @@ function ThemePreview({ id }: { id: ThemeId }) {
   );
 }
 
-/** Looks of the console: applied at once, kept on this device only. */
+/** A theme in the picker: built in, or from the community (a folder of the app). */
+interface ThemeOption { key: string; label: string; hint: string; preview: React.ReactNode; pick: () => void }
+
+/** One theme in the picker: its picture, name and a line about it. */
+function ThemeRow({ t }: { t: ThemeOption }) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="w-28 shrink-0">{t.preview}</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{t.label}</span>
+        <span className="block text-xs font-normal text-ink-3">{t.hint}</span>
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Looks of the console: applied at once, kept on this device only. A drop-down with a picture of every theme, so the
+ * list can grow: the button shows the current theme, the list opens under it (arrows, Enter and Esc work).
+ */
 function ThemePicker() {
   const theme = useTheme((s) => s.theme);
+  const skin = useTheme((s) => s.skin);
   const setTheme = useTheme((s) => s.setTheme);
+  const setSkin = useTheme((s) => s.setSkin);
+  const addons = useAddonList();
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const skins = (addons?.themes ?? []).filter((t) => !t.broken);
+  if (skin && !skins.some((t) => t.id === skin.id)) skins.push(skin);
+  const options: ThemeOption[] = [
+    ...THEMES.map((t) => ({ key: t.id, label: t.label, hint: t.hint, preview: <ThemePreview id={t.id} />, pick: () => setTheme(t.id) })),
+    ...skins.map((t) => ({
+      key: `skin:${t.id}`, label: t.name, preview: <SkinPreview skin={t} />, pick: () => setSkin(t),
+      hint: [t.hint, t.authors.length ? tr`Автор: ${t.authors.join(', ')}` : tr('Тема сообщества')].filter(Boolean).join(' · '),
+    })),
+  ];
+  const currentKey = skin ? `skin:${skin.id}` : theme;
+  const current = options.find((o) => o.key === currentKey) ?? options[0]!;
+  useEffect(() => {
+    if (!open) return;
+    setAt(Math.max(0, options.findIndex((o) => o.key === currentKey)));
+    list.current?.focus();
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open, currentKey]);
+  useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: 'nearest' }); }, [at, open]);
+  const pick = (o: ThemeOption | undefined) => { o?.pick(); setOpen(false); };
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(options.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(options[at]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+  };
   return (
-    <Section title={tr('Внешний вид')} hint={tr('Меняется сразу и хранится на этом устройстве: на телефоне можно выбрать другой.')}>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={tr('Тема')}>
-        {THEMES.map((t) => (
-          <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} onClick={() => setTheme(t.id)}
-            className={`rounded-lg border p-2 text-left transition ${theme === t.id ? 'border-ok bg-ok/10' : 'border-line bg-panel-2 hover:border-ink-3'}`}>
-            <ThemePreview id={t.id} />
-            <span className="mt-2 block text-sm font-semibold">{t.label}</span>
-            <span className="block text-xs font-normal text-ink-3">{t.hint}</span>
-          </button>
-        ))}
+    <Section title={tr('Тема')} hint={tr('Меняется сразу и хранится на этом устройстве: на телефоне можно выбрать другой.')}>
+      <div ref={box} className="relative">
+        <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={tr`Тема: ${current.label}`} onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center gap-2 rounded-lg border border-line bg-panel-2 p-2 text-left hover:border-ink-3">
+          <span className="min-w-0 flex-1"><ThemeRow t={current} /></span>
+          <span aria-hidden="true" className={`px-1 text-ink-3 transition ${open ? 'rotate-180' : ''}`}>▾</span>
+        </button>
+        {open && (
+          <ul ref={list} role="listbox" tabIndex={-1} aria-label={tr('Тема')} aria-activedescendant={`theme-${options[at]?.key}`} onKeyDown={key}
+            className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-xl outline-none">
+            {options.map((t, i) => (
+              <li key={t.key} id={`theme-${t.key}`} role="option" aria-selected={currentKey === t.key} onClick={() => pick(t)} onPointerEnter={() => setAt(i)}
+                className={`cursor-pointer rounded-md p-1.5 ${i === at ? 'bg-panel-2' : ''} ${currentKey === t.key ? 'ring-1 ring-ok' : ''}`}>
+                <ThemeRow t={t} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </Section>
   );
@@ -102,16 +165,21 @@ function ThemePicker() {
 
 /** The language of the console on this device; the page reloads in it. */
 function LanguagePicker() {
+  const addons = useAddonList();
+  const langs: { id: string; label: string; tag: string }[] = [
+    ...LANGS.map((l) => ({ id: l.id as string, label: l.label, tag: l.id as string })),
+    ...(addons?.languages ?? []).filter((l) => !l.broken).map((l) => ({
+      id: l.id, tag: l.locale,
+      label: `${l.name}${l.englishName && l.englishName !== l.name ? ` (${l.englishName})` : ''} — ${translatedPct(l)} %`,
+    })),
+  ];
+  if (!langs.some((l) => l.id === lang)) langs.push({ id: lang, tag: lang, label: pack ? pack.info.name : tr`${lang} (нет в программе, показан английский)` });
   return (
     <Section title={tr('Язык')} hint={tr('Хранится на этом устройстве. Страница перезагрузится на выбранном языке; звук у игроков это не прерывает.')}>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr('Язык')}>
-        {LANGS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={lang === l.id} lang={l.id} onClick={() => setLang(l.id)}
-            className={`rounded-lg border px-3 py-2.5 text-left text-sm font-semibold transition ${lang === l.id ? 'border-ok bg-ok/10' : 'border-line bg-panel-2 hover:border-ink-3'}`}>
-            {l.label}
-          </button>
-        ))}
-      </div>
+      <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} aria-label={tr('Язык')}
+        className="w-full rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm font-semibold text-ink hover:border-ink-3">
+        {langs.map((l) => <option key={l.id} value={l.id} lang={l.tag}>{l.label}</option>)}
+      </select>
     </Section>
   );
 }
@@ -168,6 +236,22 @@ function ModuleStatus({ info, btn }: { info: ServerInfo | null; btn: string }) {
   return null;
 }
 
+/**
+ * The settings in tabs: what is seen and kept on this device; the library; the link with Foundry and the network;
+ * updates, backups and the log. The dialog keeps one height, so switching tabs does not make it jump.
+ */
+type SettingsTab = 'look' | 'library' | 'foundry' | 'care';
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'look', label: tr('Внешний вид') },
+  { id: 'library', label: tr('Библиотека') },
+  { id: 'foundry', label: tr('Foundry и сеть') },
+  { id: 'care', label: tr('Обновления и копии') },
+];
+const TAB_KEY = 'skald.settings.tab';
+const storedTab = (): SettingsTab => {
+  try { const v = localStorage.getItem(TAB_KEY); return TABS.some((t) => t.id === v) ? (v as SettingsTab) : 'look'; } catch { return 'look'; }
+};
+
 export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | null; onClose: () => void; onSetup?: () => void }) {
   const [s, setS] = useState<Settings | null>(null);
   const [loaded, setLoaded] = useState('');
@@ -178,6 +262,21 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
   const [withMissing, setWithMissing] = useState(false);
   const [checkUpdates, setCheckUpdates] = useState(updatesEnabled);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<SettingsTab>(storedTab);
+  const chooseTab = (t: SettingsTab) => {
+    setTab(t);
+    try { localStorage.setItem(TAB_KEY, t); } catch { /* private mode */ }
+  };
+  // Arrows move between the tabs, as in any tab list.
+  const tabKey = (e: React.KeyboardEvent) => {
+    const at = TABS.findIndex((t) => t.id === tab);
+    const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length]!.id;
+    chooseTab(next);
+    document.getElementById(`settings-tab-${next}`)?.focus();
+  };
 
   useEffect(() => {
     void api.settings().then((x) => { setS(x); setLoaded(JSON.stringify(x)); }).catch((e) => setError(String(e)));
@@ -233,31 +332,43 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
   const junk = cache ? cache.orphanBytes + cache.clipBytes + cache.oldThumbBytes + (withMissing ? cache.missingBytes : 0) : 0;
 
   return (
-    <Dialog onClose={onClose} dirty={dirty} labelledBy="settings-title" panelClass="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
+    <Dialog onClose={onClose} dirty={dirty} labelledBy="settings-title" panelClass="flex h-[46rem] max-h-full w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 id="settings-title" className="font-display text-sm font-semibold uppercase tracking-wider text-ink-2">{tr('Настройки')}</h2>
         {onSetup && <button type="button" onClick={onSetup} className="ml-auto mr-2 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">{tr('Мастер первого запуска')}</button>}
         <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}>✕</button>
       </div>
 
-      <div className="min-h-0 overflow-y-auto">
+      <div role="tablist" aria-label={tr('Разделы настроек')} onKeyDown={tabKey} className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3">
+        {TABS.map((t) => (
+          <button key={t.id} id={`settings-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="settings-panel" tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => chooseTab(t.id)}
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === t.id ? 'border-ok text-ink' : 'border-transparent text-ink-3 hover:text-ink'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="min-h-0 flex-1 overflow-y-auto">
         {info?.problems.length ? (
           <div className="mx-4 mt-3 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-[#e8c98a]">
             {info.problems.map((p) => <div key={p}>{p}</div>)}
           </div>
         ) : null}
 
-        <div className="space-y-5 px-4 pt-4">
-          <LanguagePicker />
-          <ThemePicker />
-        </div>
-        {!s ? <p className="px-4 py-6 text-sm text-ink-3">{tr('Загрузка…')}</p> : (
+        {tab === 'look' ? (
+          <div className="space-y-6 px-4 py-4">
+            <LanguagePicker />
+            <ThemePicker />
+            <AddonsSection />
+          </div>
+        ) : !s ? <p className="px-4 py-6 text-sm text-ink-3">{tr('Загрузка…')}</p> : tab === 'library' ? (
           <div className="space-y-6 px-4 py-4">
             <Section title={tr('Папки с музыкой')} hint={tr('Только чтение: файлы в них не меняются. Новые треки подхватываются сами.')}>
               <ul className="mb-2 space-y-1.5">
                 {s.sourceDirs.map((d) => (
                   <li key={d} className="flex items-center gap-2 rounded-md border border-line bg-panel-2 px-3 py-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate" title={d}>{d}</span>
+                    <FolderPath path={d} />
                     <button type="button" onClick={() => setS({ ...s, sourceDirs: s.sourceDirs.filter((x) => x !== d) })} className="text-xs text-ink-3 hover:text-err">{tr('Убрать')}</button>
                   </li>
                 ))}
@@ -267,33 +378,6 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 {!desktop && <input value={newDir} onChange={(e) => setNewDir(e.target.value)} placeholder={examplePaths(info?.platform).album} aria-label={tr('Путь к папке')} className={field} />}
                 <button type="button" onClick={addDir} className={btn}>{tr('Добавить папку…')}</button>
               </div>
-            </Section>
-
-            <Section title={tr('Где работает Foundry')} hint={tr('От этого зависит, как готовые треки попадают к игрокам. При смене готовые треки переезжают сами — конвертировать заново не придётся.')}>
-              <DeliveryChoice s={s} onChange={setS} />
-            </Section>
-
-            <Section title={tr('Порт пульта')}>
-              <div className="flex items-center gap-3">
-                <input type="number" min={1024} max={65535} value={s.port} onChange={(e) => setS({ ...s, port: Number(e.target.value) })} aria-label={tr('Порт')}
-                  className="w-28 rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3" />
-                <span className="text-xs text-ink-3">{tr('Если поменять, в Foundry тоже нужно указать новый адрес.')}</span>
-              </div>
-            </Section>
-
-            {info?.lanUrls.length ? (
-              <Section title={tr('Пульт на телефоне')} hint={tr('Откройте в браузере телефона, подключённого к той же Wi-Fi сети. Из интернета и через VPN пульт недоступен.')}>
-                <ul className="text-sm">{(info.lanUrls.some((u) => u.includes('//192.168.')) ? info.lanUrls.filter((u) => u.includes('//192.168.')) : info.lanUrls).map((u) => <li key={u} className="font-mono">{u}</li>)}</ul>
-              </Section>
-            ) : null}
-
-            <Section title={tr('Резервная копия')} hint={tr('Теги, метки, правки свойств треков, плейлисты и пэды — в одном файле. Кроме того, программа сама каждый день сохраняет копию базы (последние две недели).')}>
-              <div className="flex flex-wrap gap-2">
-                <a href={api.libraryExportUrl()} download className={btn}>{tr('Сохранить копию…')}</a>
-                <button type="button" onClick={() => fileRef.current?.click()} className={btn}>{tr('Восстановить из файла…')}</button>
-                {desktop?.openFolder && <button type="button" onClick={() => void desktop!.openFolder!('backups')} className={btn}>{tr('Папка автокопий')}</button>}
-              </div>
-              <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void restore(f); }} />
             </Section>
 
             <Section title={s.delivery === 'upload' ? tr('Готовые треки на этом компьютере') : tr('Готовые треки в Foundry Data')} hint={s.delivery === 'upload' ? tr('Копии для загрузки в Foundry. Файлы, уже загруженные на сервер, отсюда не удаляются.') : tr('Копии, которые Skald сделал для игроков.')}>
@@ -314,7 +398,29 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 </div>
               ) : <p className="text-xs text-ink-3">{tr('Сведения о кэше недоступны.')}</p>}
             </Section>
+          </div>
+        ) : tab === 'foundry' ? (
+          <div className="space-y-6 px-4 py-4">
+            <Section title={tr('Где работает Foundry')} hint={tr('От этого зависит, как готовые треки попадают к игрокам. При смене готовые треки переезжают сами — конвертировать заново не придётся.')}>
+              <DeliveryChoice s={s} onChange={setS} />
+            </Section>
 
+            <Section title={tr('Порт пульта')}>
+              <div className="flex items-center gap-3">
+                <input type="number" min={1024} max={65535} value={s.port} onChange={(e) => setS({ ...s, port: Number(e.target.value) })} aria-label={tr('Порт')}
+                  className="w-28 rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3" />
+                <span className="text-xs text-ink-3">{tr('Если поменять, в Foundry тоже нужно указать новый адрес.')}</span>
+              </div>
+            </Section>
+
+            {info?.lanUrls.length ? (
+              <Section title={tr('Пульт на телефоне')} hint={tr('Откройте в браузере телефона, подключённого к той же Wi-Fi сети. Из интернета и через VPN пульт недоступен.')}>
+                <ul className="text-sm">{(info.lanUrls.some((u) => u.includes('//192.168.')) ? info.lanUrls.filter((u) => u.includes('//192.168.')) : info.lanUrls).map((u) => <li key={u} className="font-mono">{u}</li>)}</ul>
+              </Section>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-6 px-4 py-4">
             <Section title={tr('Обновления')} hint={tr`Установлена версия ${info?.version ?? '—'}.`}>
               <label className="flex items-center gap-2 text-sm text-ink-2">
                 <input type="checkbox" checked={checkUpdates} onChange={(e) => { setUpdatesEnabled(e.target.checked); setCheckUpdates(e.target.checked); }} />
@@ -325,6 +431,15 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 <button type="button" onClick={() => useStore.setState({ updateOpen: true })} className={`${btn} mt-2`}>{tr('Проверить обновления')}</button>
               )}
               <ModuleStatus info={info} btn={btn} />
+            </Section>
+
+            <Section title={tr('Резервная копия')} hint={tr('Теги, метки, правки свойств треков, плейлисты и пэды — в одном файле. Кроме того, программа сама каждый день сохраняет копию базы (последние две недели).')}>
+              <div className="flex flex-wrap gap-2">
+                <a href={api.libraryExportUrl()} download className={btn}>{tr('Сохранить копию…')}</a>
+                <button type="button" onClick={() => fileRef.current?.click()} className={btn}>{tr('Восстановить из файла…')}</button>
+                {desktop?.openFolder && <button type="button" onClick={() => void desktop!.openFolder!('backups')} className={btn}>{tr('Папка автокопий')}</button>}
+              </div>
+              <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void restore(f); }} />
             </Section>
 
             {desktop?.openFolder && (

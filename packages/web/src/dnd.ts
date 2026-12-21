@@ -62,10 +62,11 @@ export function droppedFolder(e: DragEvent): number | null {
 /** Dragging a pad (outside the editing mode) onto a room or a player: it plays there this once. */
 export const PAD_MIME = 'application/x-skald-pad';
 
+/** A pad dragged: to another cell (it moves there), or onto a room or a player (it plays there). */
 export function dragPad(e: DragEvent, id: number, label: string) {
   e.dataTransfer.setData(PAD_MIME, String(id));
   e.dataTransfer.setData('text/plain', label);
-  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.effectAllowed = 'copyMove';
 }
 
 export const carriesPad = (e: DragEvent) => e.dataTransfer.types.includes(PAD_MIME);

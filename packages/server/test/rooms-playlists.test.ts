@@ -183,3 +183,93 @@ describe('pads in a room or a whisper', () => {
     assert.equal(env.playback.view().decks.A.status, 'idle');
   });
 });
+
+describe('pressing a pad again while it plays', () => {
+  let board: BoardRepo;
+  let pads: PadRunner;
+  let queue: QueueService;
+  let page: number;
+  beforeEach(() => {
+    board = new BoardRepo(t.db);
+    board.ensureDefault();
+    page = board.board().projects[0]!.pages[0]!.id;
+    queue = new QueueService(lists, env.playback, env.repo);
+    pads = new PadRunner(board, env.repo, env.playback, queue, rooms);
+  });
+  const playing = (trackId: string) => env.playback.view().playing.filter((p) => p.trackId === trackId && !p.deck);
+  const deckOf = (trackId: string) => (['A', 'B'] as const).filter((d) => { const v = env.playback.view().decks[d]; return v.trackId === trackId && v.status === 'playing'; });
+  /** Past the double-tap guard. */
+  const later = () => mock.timers.tick(1000);
+
+  it('by default works as before: music starts again, a layer goes off, a sound plays once more', () => {
+    const song = addTrack(t.db, { title: 'Таверна' });
+    const layer = addTrack(t.db, { kind: 'ambience' });
+    const fx = addTrack(t.db, { kind: 'sfx' });
+    const sp = board.addPad(page, { type: 'track', label: 'Таверна', color: null, config: { trackId: song, mode: 'transition', preset: 'smooth' } });
+    const lp = board.addPad(page, { type: 'ambience_layer', label: 'Дождь', color: null, config: { trackId: layer, volume: 1 } });
+    const fp = board.addPad(page, { type: 'sfx', label: 'Гром', color: null, config: { trackId: fx, duck: null } });
+    pads.trigger(sp.id); pads.trigger(lp.id); pads.trigger(fp.id);
+    later();
+    assert.equal(deckOf(song).length, 1);
+    pads.trigger(sp.id);
+    assert.ok(deckOf(song).length >= 1, 'the track plays again (through the transition), not stopped');
+    pads.trigger(lp.id);
+    assert.equal(playing(layer).length, 0, 'the layer goes off');
+    pads.trigger(fp.id);
+    assert.equal(playing(fx).length, 2, 'a one-shot plays once more');
+  });
+
+  it('follows the default chosen for its kind, and its own choice before that', () => {
+    const song = addTrack(t.db);
+    const layer = addTrack(t.db, { kind: 'ambience' });
+    const sp = board.addPad(page, { type: 'track', label: 'Бой', color: null, config: { trackId: song, mode: 'transition', preset: 'smooth' } });
+    const lp = board.addPad(page, { type: 'ambience_layer', label: 'Ветер', color: null, config: { trackId: layer, volume: 1, repress: 'ignore' } });
+    env.playback.updateSettings({ repress: { music: 'stop', ambience: 'stop', sfx: 'again' } });
+    pads.trigger(sp.id); pads.trigger(lp.id);
+    later();
+    pads.trigger(sp.id);
+    assert.equal(deckOf(song).length, 0, 'music set to stop: the deck fades out');
+    pads.trigger(lp.id);
+    assert.equal(playing(layer).length, 1, 'the pad’s own "do nothing" wins over the default');
+    board.putPad(page, board.pad(lp.id)!.slot, { type: 'ambience_layer', label: 'Ветер', color: null, config: { trackId: layer, volume: 1, repress: 'again' } });
+    pads.trigger(lp.id);
+    assert.equal(playing(layer).length, 1, '"again" starts the layer over: still one layer');
+  });
+
+  it('a double tap does not stop what the first tap started; a later press does', () => {
+    const layer = addTrack(t.db, { kind: 'ambience' });
+    const lp = board.addPad(page, { type: 'ambience_layer', label: 'Дождь', color: null, config: { trackId: layer, volume: 1 } });
+    pads.trigger(lp.id);
+    mock.timers.tick(150);
+    pads.trigger(lp.id);
+    assert.equal(playing(layer).length, 1, 'a tap 150 ms later is a mistake');
+    mock.timers.tick(1000);
+    pads.trigger(lp.id);
+    assert.equal(playing(layer).length, 0);
+  });
+
+  it('a scene goes off when pressed with all its layers on, and comes back whole when only some are', () => {
+    const [a, b] = [addTrack(t.db, { kind: 'ambience' }), addTrack(t.db, { kind: 'ambience' })];
+    const sc = board.addPad(page, { type: 'ambience_scene', label: 'Лес', color: null, config: { layers: [{ trackId: a, volume: 1 }, { trackId: b, volume: 0.5 }] } });
+    pads.trigger(sc.id);
+    later();
+    for (const id of playing(b).map((p) => p.id)) env.playback.stop(id);
+    pads.trigger(sc.id);
+    assert.equal(playing(a).length + playing(b).length, 2, 'only partly on: the scene is applied again');
+    later();
+    pads.trigger(sc.id);
+    assert.equal(playing(a).length + playing(b).length, 0, 'all on: pressed again, it goes off');
+  });
+
+  it('a playlist set to stop lets go of the decks and fades its track out', () => {
+    const [a, b] = [addTrack(t.db), addTrack(t.db)];
+    const p = lists.create('Бой', [a, b]);
+    const pad = board.addPad(page, { type: 'playlist', label: 'Бой', color: null, config: { playlistId: p.id, repress: 'stop' } });
+    pads.trigger(pad.id);
+    later();
+    assert.equal(queue.view()?.active, true);
+    pads.trigger(pad.id);
+    assert.equal(queue.view()?.active, false);
+    assert.equal(deckOf(a).length + deckOf(b).length, 0);
+  });
+});

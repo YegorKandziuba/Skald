@@ -4,6 +4,7 @@ import { api } from './api.ts';
 import type { MenuEntry } from './ContextMenu.tsx';
 import { tr } from './i18n.ts';
 import { openPadPage } from './padPage.ts';
+import { kindEntries, notMusicInPlaylist } from './kindMenu.ts';
 import { buildPlaylistTree, canMoveFolder, isWithin } from './playlistTree.ts';
 import { roomsSupported } from './players.ts';
 import { useStore } from './store.ts';
@@ -126,7 +127,7 @@ export function playlistTrackMenu(playlistId: number, trackId: string, index: nu
     const t = tracks.find((x) => x.id === trackId);
     const at = p ? p.trackIds.indexOf(trackId) : -1;
     if (!p || !t || at < 0) return [{ section: tr('Этого трека в плейлисте больше нет') }];
-    const ready = t.cacheStatus === 'ready';
+    const ready = t.cacheStatus === 'ready' && t.kind === 'music';
     const last = p.trackIds.length - 1;
     const put = (to: number) => {
       const ids = p.trackIds.filter((x) => x !== trackId);
@@ -134,12 +135,13 @@ export function playlistTrackMenu(playlistId: number, trackId: string, index: nu
       void api.setPlaylistTracks(p.id, ids).catch(fail);
     };
     return [
-      { label: tr('Играть плейлист с этого трека'), disabled: !foundry.connected || !ready, onClick: () => send({ type: 'cmd.queue.start', playlistId: p.id, index }) },
+      { label: tr('Играть плейлист с этого трека'), disabled: !foundry.connected || !ready, hint: t.kind !== 'music' ? notMusicInPlaylist() : undefined, onClick: () => send({ type: 'cmd.queue.start', playlistId: p.id, index }) },
       ...(useStore.getState().playback?.rooms ?? []).map((r): MenuEntry => ({
         label: tr`С этого трека в комнате «${r.name}»`, disabled: !foundry.connected || !ready || !roomsSupported(foundry),
         onClick: () => send({ type: 'cmd.room.playlist', room: r.id, playlistId: p.id, index }),
       })),
-      { label: tr('Прослушать у себя'), disabled: !ready, onClick: () => preview(t) },
+      { label: tr('Прослушать у себя'), disabled: t.cacheStatus !== 'ready', onClick: () => preview(t) },
+      ...kindEntries([t.id]),
       { section: tr('Порядок') },
       { label: tr('В начало'), disabled: at === 0, onClick: () => put(0) },
       { label: tr('Выше'), disabled: at === 0, onClick: () => put(at - 1) },

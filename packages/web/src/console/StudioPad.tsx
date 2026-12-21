@@ -33,7 +33,7 @@ export function StudioPad({ pad, status, subtitle, missing, editing, sound, onPr
   return (
     <div ref={vol.wheelRef} role="button" tabIndex={0} onClick={onPress} onContextMenu={onMenu} onKeyDown={key} aria-pressed={on}
       title={`${SHORT[pad.type]}: ${pad.label}${editing ? tr(' — изменить') : ''}${vol.value !== null ? tr`. Громкость ${fmtDb(vol.value)}, крутите колёсиком` : ''}`}
-      draggable onDragStart={(e) => { if (editing) { e.dataTransfer.setData('text/plain', String(pad.id)); e.dataTransfer.effectAllowed = 'move'; } else dragPad(e, pad.id, pad.label); }}
+      draggable onDragStart={(e) => dragPad(e, pad.id, pad.label)}
       className={`st-pad ${on ? 'on' : ''} ${status === 'cued' ? 'cued' : ''} ${missing ? 'missing' : ''} ${vol.value !== null ? 'withvol' : ''}`}
       style={{ '--k': studioPadColor(pad) } as CSSProperties}>
       <span className="t" style={pad.type === 'tag_pool' && !editing ? { paddingRight: 24 } : undefined}>{on ? '● ' : ''}{status === 'cued' ? tr('в деке') : SHORT[pad.type]}</span>

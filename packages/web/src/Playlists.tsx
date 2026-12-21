@@ -12,7 +12,8 @@ import { holdsMoreFolders, optionLabel, pathOf } from './playlistTree.ts';
 import type { Playlist, PlaylistPatch, Track, TransitionPreset } from '@skald/shared';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
-import { fmt, Icon, TRANSITION_LABEL } from './ui.tsx';
+import { fmt, Icon, KIND_LABEL, TRANSITION_LABEL } from './ui.tsx';
+import { notMusicInPlaylist } from './kindMenu.ts';
 import { usePref } from './util.ts';
 import { plural, tr } from './i18n.ts';
 
@@ -147,6 +148,7 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
           {items.map((t, i) => {
             const now = playing?.current?.trackId === t.id;
             const nextUp = playing?.next?.trackId === t.id;
+            const music = t.kind === 'music';
             return (
               <li key={t.id} draggable onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
                 onDragOver={(e: DragEvent) => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver((o) => (o === i ? null : o))}
@@ -154,11 +156,11 @@ function Editor({ playlist, previewId, previewing, onPreview, onBack, onDelete, 
                 onContextMenu={(e) => openMenu(e, t.title, playlistTrackMenu(playlist.id, t.id, i, onPreview))}
                 className={`flex min-w-0 items-center gap-2 border-b border-line px-2 py-1.5 ${now ? 'bg-ok/10' : ''} ${over === i && drag !== i ? 'border-t-2 border-t-ok' : ''}`}>
                 <span className="w-6 shrink-0 cursor-grab text-center text-xs tabular-nums text-ink-3" title={tr('Перетащите, чтобы поменять порядок')}>{now ? '▶' : i + 1}</span>
-                <span className="min-w-0 flex-1">
+                <span className={`min-w-0 flex-1 ${music ? '' : 'opacity-50'}`} title={music ? undefined : notMusicInPlaylist()}>
                   <span className="block truncate text-sm">{t.title}</span>
-                  <span className="block truncate text-xs text-ink-3">{t.artist ?? '—'} · {fmt(t.durationSec)}{nextUp ? tr(' · далее') : ''}{t.cacheStatus !== 'ready' ? tr(' · ещё не готов') : ''}</span>
+                  <span className="block truncate text-xs text-ink-3">{music ? (t.artist ?? '—') : tr`${KIND_LABEL[t.kind]}, пропускается`} · {fmt(t.durationSec)}{nextUp ? tr(' · далее') : ''}{t.cacheStatus !== 'ready' ? tr(' · ещё не готов') : ''}</span>
                 </span>
-                <button type="button" className={iconBtn} disabled={!foundryOn || t.cacheStatus !== 'ready'} onClick={() => send({ type: 'cmd.queue.start', playlistId: playlist.id, index: i })} aria-label={tr`Играть с трека ${t.title}`} title={tr('Играть плейлист с этого трека')}><Icon name="play" className="size-3.5" /></button>
+                <button type="button" className={iconBtn} disabled={!foundryOn || t.cacheStatus !== 'ready' || !music} onClick={() => send({ type: 'cmd.queue.start', playlistId: playlist.id, index: i })} aria-label={tr`Играть с трека ${t.title}`} title={tr('Играть плейлист с этого трека')}><Icon name="play" className="size-3.5" /></button>
                 <button type="button" className={iconBtn} disabled={t.cacheStatus !== 'ready'} onClick={() => onPreview(t)} aria-label={tr('Прослушать у себя')} title={tr('Прослушать у себя')}><Icon name={previewId === t.id && previewing ? 'pause' : 'headphones'} className="size-3.5" /></button>
                 <button type="button" className={iconBtn} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={tr('Выше')}>↑</button>
                 <button type="button" className={iconBtn} disabled={i === items.length - 1} onClick={() => move(i, i + 1)} aria-label={tr('Ниже')}>↓</button>

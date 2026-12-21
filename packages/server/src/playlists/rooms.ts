@@ -52,7 +52,7 @@ export class RoomQueues {
     if (this.playback.roomMusicId(room) === undefined) throw new Error('Комната не найдена');
     const playlist = this.playlists.get(playlistId);
     if (!playlist) throw new PlaylistError('Плейлист не найден');
-    const { order, at } = playOrder(playlist, index, (id) => { const t = this.repo.get(id); return !!t?.foundryPath && !t.missing; });
+    const { order, at } = playOrder(playlist, index, (id) => this.repo.get(id));
     this.#clear(this.#q.get(room));
     const q: RoomQueue = { room, playlist, order, index: at, soundId: null };
     this.#q.set(room, q);

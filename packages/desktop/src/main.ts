@@ -252,7 +252,12 @@ ipcMain.handle('desktop:pickFolder', async (_e, title: string, defaultPath?: str
   return res.canceled ? null : res.filePaths[0] ?? null;
 });
 ipcMain.handle('desktop:openFolder', (_e, kind: string) => {
-  const dirs: Record<string, string> = { data: userData, logs: logDir, backups: path.join(userData, 'data', 'backups') };
+  // Themes and languages sit in the data folder the server uses (see AddonStore).
+  const dataDir = lastServer?.cfg.dataDirAbs ?? path.join(userData, 'data');
+  const dirs: Record<string, string> = {
+    data: userData, logs: logDir, backups: path.join(userData, 'data', 'backups'),
+    themes: path.join(dataDir, 'themes'), languages: path.join(dataDir, 'languages'),
+  };
   const dir = dirs[kind];
   if (!dir) return;
   mkdirSync(dir, { recursive: true });

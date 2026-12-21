@@ -1,7 +1,7 @@
 // Soundboard storage: projects → pages → pads, plus the portable JSON export and its import.
 import path from 'node:path';
 import { asc, eq } from 'drizzle-orm';
-import type { Board, BoardExport, ImportResult, Pad, PadConfigFor, PadInput, PadType, Page, Project } from '@skald/shared';
+import type { Board, BoardExport, ImportResult, Pad, PadConfigFor, PadInput, PadType, Page, Project, TrackKind } from '@skald/shared';
 import type { Db } from '../db/index.ts';
 import { pads, pages, projects, tracks } from '../db/schema.ts';
 import { PlaylistRepo } from '../playlists/repo.ts';
@@ -112,6 +112,31 @@ export class BoardRepo {
 
   padsOf(pageId: number): Pad[] {
     return this.db.select().from(pads).where(eq(pads.pageId, pageId)).all().map(toPad);
+  }
+
+  /**
+   * Tracks changed their type: the pads that play one of them take the matching look (a music pad, a sound pad, an
+   * ambience layer pad), keeping their name, colour, place and where they play (a whisper only for sounds and ambience,
+   * as music is not whispered). Returns how many pads changed.
+   */
+  followKinds(kinds: ReadonlyMap<string, TrackKind>): number {
+    const want: Record<TrackKind, PadType> = { music: 'track', sfx: 'sfx', ambience: 'ambience_layer' };
+    let changed = 0;
+    for (const pad of this.db.select().from(pads).all().map(toPad)) {
+      if (pad.type !== 'track' && pad.type !== 'sfx' && pad.type !== 'ambience_layer') continue;
+      const kind = kinds.get(pad.config.trackId);
+      if (!kind || want[kind] === pad.type) continue;
+      const { trackId, where, repress, scenes } = pad.config;
+      const room = where && 'room' in where ? where : undefined;
+      const own = { ...(repress && { repress }), ...(scenes?.length && { scenes }) };
+      const volume = pad.type === 'ambience_layer' ? pad.config.volume : 1;
+      const next: Pick<PadInput, 'type' | 'config'> = kind === 'music' ? { type: 'track', config: { trackId, mode: 'transition', preset: null, ...(room && { where: room }), ...own } }
+        : kind === 'sfx' ? { type: 'sfx', config: { trackId, duck: null, ...(where && { where }), ...own } }
+        : { type: 'ambience_layer', config: { trackId, volume, ...(where && { where }), ...own } };
+      this.db.update(pads).set(next).where(eq(pads.id, pad.id)).run();
+      changed++;
+    }
+    return changed;
   }
 
   /** Create or replace the pad in a cell. */

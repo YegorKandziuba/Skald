@@ -1,0 +1,24 @@
+/*
+ * My theme: the theme's own styles, over the base theme named in theme.json ("classic", "studio" or "fantasy").
+ * Save the file and every open console shows the change at once.
+ *
+ * Start with "colors" in theme.json: they recolour the whole console. Here goes the rest. Start every rule
+ * with [data-skin]: it then wins over the base theme's own rule for the same thing.
+ *
+ * Pictures and fonts: put them in this folder and point to them by a relative path, url("images/wood.webp").
+ * Nothing from the internet: url("https://…") and @import are refused, and the theme then shows its colours only.
+ *
+ * Speed (the console stays smooth on a weak laptop and a phone):
+ *   - animate only transform and opacity; never width, height, top/left, box-shadow, filter or background;
+ *   - no endless animations on big areas; a glow is a separate layer whose opacity changes;
+ *   - blur (backdrop-filter, filter: blur) only on small things that do not move.
+ * The full guide, with the names of the console's parts: https://github.com/YegorKandziuba/Skald/blob/main/docs/themes.md
+ */
+
+/* The page's background: a gradient instead of a flat colour. */
+[data-skin] body {
+  background: radial-gradient(circle at 50% 0%, #1b2430, var(--color-bg) 70%);
+}
+
+/* Rounder buttons and panels, for example: */
+/* [data-skin] .rounded-lg { border-radius: 14px; } */

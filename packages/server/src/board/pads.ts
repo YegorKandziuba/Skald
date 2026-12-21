@@ -1,15 +1,19 @@
-// What pressing a pad does, for each pad type.
-import type { Pad, PadWhere, PoolPadConfig } from '@skald/shared';
+// What pressing a pad does, for each pad type, and what pressing it again does while it still plays.
+import { padRepress, type Pad, type PadWhere, type PoolPadConfig, type Repress } from '@skald/shared';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { PlaybackService } from '../playback/service.ts';
 import type { QueueService } from '../playlists/queue.ts';
 import type { RoomQueues } from '../playlists/rooms.ts';
 import { BoardError, type BoardRepo } from './repo.ts';
 
+/** A second press this soon after the first is a double tap by mistake: it does not stop what the first one started. */
+const DOUBLE_TAP_MS = 400;
+
 export class PadRunner {
   /** Tag pools draw from a shuffled bag, so a track does not come back before the others have played. */
   #bags = new Map<number, string[]>();
   #last = new Map<number, string>();
+  #pressed = new Map<number, number>();
 
   constructor(
     private readonly board: BoardRepo, private readonly repo: LibraryRepo, private readonly playback: PlaybackService,
@@ -27,7 +31,75 @@ export class PadRunner {
     if (at && 'room' in at && !this.playback.hasRoom(at.room)) {
       throw new BoardError(place ? 'Комната не найдена' : `Комнаты пэда «${pad.label}» больше нет: выберите в пэде другое место`);
     }
+    const now = Date.now();
+    const quick = now - (this.#pressed.get(padId) ?? -Infinity) < DOUBLE_TAP_MS;
+    this.#pressed.set(padId, now);
+    const playing = this.#playing(run);
+    if (playing.length) {
+      const again: Repress = padRepress(run, this.playback.settings.repress);
+      if (again === 'ignore' || (again === 'stop' && quick)) return;
+      if (again === 'stop') return this.#stop(run, playing);
+    }
     this.#run(run);
+  }
+
+  /**
+   * Start a pad unless what it plays already plays there (a scene the players come back to does not restart its
+   * music). `where`: play it there instead of where the pad says. Returns whether it started anything.
+   */
+  start(pad: Pad, where?: PadWhere): boolean {
+    const run = where ? { ...pad, config: { ...pad.config, where } } as Pad : pad;
+    if (this.#playing(run).length) return false;
+    this.#run(run);
+    return true;
+  }
+
+  /**
+   * What this pad started that still plays in its place, as ids of sounds (`deck:A` for a deck): the track on an
+   * audible deck or as the room's music, the pool's last track, the playlist's current track, the layers of a scene
+   * (all of them: a scene only partly on is brought back whole), the sound effect.
+   */
+  #playing(pad: Pad): string[] {
+    const where = 'where' in pad.config ? pad.config.where : undefined;
+    const music = (trackId: string) => (where ? this.playback.soundsOf(trackId, where) : this.#decksWith(trackId));
+    switch (pad.type) {
+      case 'track': return music(pad.config.trackId);
+      case 'tag_pool': {
+        const last = this.#last.get(pad.id);
+        if (!last) return [];
+        return pad.config.kind === 'music' ? music(last) : this.playback.soundsOf(last, where);
+      }
+      case 'playlist': {
+        if (where && 'room' in where) {
+          const q = this.rooms.view(where.room);
+          const id = q?.playlistId === pad.config.playlistId ? this.playback.roomMusicId(where.room) : null;
+          return id ? [id] : [];
+        }
+        const q = this.queue.view();
+        return q?.active && q.playlistId === pad.config.playlistId && q.current ? this.#decksWith(q.current.trackId) : [];
+      }
+      case 'ambience_layer': case 'sfx': return this.playback.soundsOf(pad.config.trackId, where);
+      case 'ambience_scene': {
+        const on = pad.config.layers.map((l) => this.playback.soundsOf(l.trackId, where));
+        return on.length && on.every((ids) => ids.length) ? on.flat() : [];
+      }
+    }
+  }
+
+  #decksWith(trackId: string): string[] {
+    return (['A', 'B'] as const).filter((d) => {
+      const st = this.playback.deckState(d);
+      return st.trackId === trackId && st.status === 'playing';
+    }).filter(() => this.playback.musicAudible(trackId)).map((d) => `deck:${d}`);
+  }
+
+  /** Fade out what the pad started (a playlist lets go of the decks first, so it does not start its next track). */
+  #stop(pad: Pad, playing: string[]) {
+    if (pad.type === 'playlist' && !('where' in pad.config && pad.config.where)) this.queue.stop();
+    for (const id of playing) {
+      if (id.startsWith('deck:')) this.playback.deckStop(id.slice(5) as 'A' | 'B');
+      else this.playback.stop(id);
+    }
   }
 
   #run(pad: Pad) {
@@ -51,10 +123,10 @@ export class PadRunner {
         return where ? this.rooms.start(where.room, playlistId) : this.queue.start(playlistId);
       }
       case 'ambience_layer': {
+        // Pressed again with "again": the layer starts over from its beginning.
         const { trackId, volume, where } = pad.config;
-        const on = this.playback.soundsOf(trackId, where);
-        if (on.length) for (const id of on) this.playback.stop(id);
-        else this.playback.play({ trackId, volume, ...where });
+        for (const id of this.playback.soundsOf(trackId, where)) this.playback.stop(id, 1200);
+        this.playback.play({ trackId, volume, ...where });
         return;
       }
       case 'ambience_scene':
@@ -64,7 +136,8 @@ export class PadRunner {
         const { trackId, duck, where } = pad.config;
         const t = this.repo.get(trackId);
         const on = this.playback.soundsOf(trackId, where);
-        // A looping effect (a clock, a boiling pot) toggles; a one-shot fires again on every press.
+        // A looping effect (a clock, a boiling pot) cannot play twice, so pressing it again stops it; a one-shot fires
+        // again on every press.
         if (t?.playback === 'loop' && on.length) for (const id of on) this.playback.stop(id);
         else this.playback.play({ trackId, duck, ...where });
         return;
