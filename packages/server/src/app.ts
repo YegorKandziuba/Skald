@@ -31,6 +31,7 @@ import { RoomQueues } from './playlists/rooms.ts';
 import { PlaylistRepo } from './playlists/repo.ts';
 import { registerRoutes } from './http/routes.ts';
 import { audioFileOf, LibraryRepo, playsOriginal } from './library/repo.ts';
+import { TrackRemoval } from './library/removal.ts';
 import { Scanner } from './library/scanner.ts';
 import { PlaybackService } from './playback/service.ts';
 import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
@@ -38,7 +39,7 @@ import { loadRooms, saveRooms } from './playback/rooms.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.16.1';
+export const VERSION = '0.16.2';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -311,7 +312,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   });
   registerRoutes(app, {
     repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged,
+    removal: new TrackRemoval({ db, repo, scanner, playlists, board, playback, queue, rooms: roomQueues, hub }),
     onKindsChanged: (kinds) => { if (board.followKinds(kinds)) hub.broadcast({ type: 'board.changed' }); },
+    onTagChanged: (from, to) => { if (board.followTag(from, to)) hub.broadcast({ type: 'board.changed' }); },
   });
   registerBoardRoutes(app, board, hub);
   registerPlaylistRoutes(app, playlists, queue, hub);

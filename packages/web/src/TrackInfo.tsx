@@ -7,9 +7,10 @@ import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { fmt, Icon } from './ui.tsx';
-import { decimal, tr } from './i18n.ts';
+import { decimal, tr, translate } from './i18n.ts';
 import { decodeSafe } from './util.ts';
 import { retryTracks } from './menus.ts';
+import { askRemoveTracks } from './removal.ts';
 
 const FIELDS: { key: keyof TrackPatch & keyof Track; label: string; kind?: 'number' | 'area'; wide?: boolean }[] = [
   { key: 'title', label: tr('Название'), wide: true },
@@ -57,7 +58,7 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
   };
 
   const field = 'w-full rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3';
-  const status = track.cacheStatus === 'error' ? tr`ошибка: ${track.cacheError ?? ''}` : track.cacheStatus === 'uploading' ? tr('загружается в Foundry') : tr('готовится');
+  const status = track.cacheStatus === 'error' ? tr`ошибка: ${translate(track.cacheError ?? '')}` : track.cacheStatus === 'uploading' ? tr('загружается в Foundry') : tr('готовится');
   const lufs = track.loudnessLufs != null ? decimal(track.loudnessLufs, 1) : null;
   const gain = `${track.normGainDb > 0 ? '+' : track.normGainDb < 0 ? '−' : ''}${decimal(Math.abs(track.normGainDb), 1)}`;
   const info: [string, string][] = [
@@ -113,7 +114,9 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
           </dl>
           {error && <p className="rounded-md border border-err/40 bg-err/10 px-3 py-2 text-sm text-[#f2a8a1]">{error}</p>}
         </div>
-        <div className="flex items-center gap-2 border-t border-line px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+          <button type="button" onClick={() => void askRemoveTracks([track.id])} title={tr('Удалить трек из библиотеки; файл на диске останется')}
+            className="rounded-md border border-line px-3 py-2 text-xs text-ink-3 hover:border-err/60 hover:text-err">{tr('Удалить…')}</button>
           {track.cacheStatus === 'error' && !track.missing && (
             <button type="button" onClick={() => retryTracks([track.id])} className="rounded-md border border-err/50 px-3 py-2 text-xs text-[#f2a8a1] hover:text-ink">{tr('Подготовить заново')}</button>
           )}

@@ -12,6 +12,7 @@ import { originOf } from './guard.ts';
 import { pathKey } from '../library/paths.ts';
 import { audioFileOf, playsOriginal, type LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
+import type { TrackRemoval } from '../library/removal.ts';
 import type { Hub } from '../ws/hub.ts';
 import { computePeaks, makeThumbnail } from '../media/ffmpeg.ts';
 import { Limiter } from '../media/queue.ts';
@@ -101,7 +102,17 @@ const BatchBody = z.object({
   removeTags: z.array(z.string()).optional(),
 });
 
-const TagBody = z.object({ name: z.string().trim().min(1).max(60).optional(), color: z.string().max(20).nullable().optional() });
+/** A whole library can be picked at once. */
+const TrackIds = z.array(z.string().min(1).max(64)).min(1).max(100_000);
+const RestoreBody = z.object({ keys: z.array(z.string().min(1).max(4000)).max(100_000).optional(), ids: TrackIds.optional() });
+const MANY_IDS = { bodyLimit: 16 * 1024 * 1024 };
+
+/** Tag colours are drawn with a see-through shade of themselves, so only #rrggbb will do. */
+const TagColor = z.string().regex(/^#[0-9a-f]{6}$/i).nullable().optional();
+const TagName = z.string().trim().min(1).max(60).optional();
+const TagBody = z.object({ name: TagName, color: TagColor, categoryId: z.number().int().min(1).nullable().optional() });
+const CategoryBody = z.object({ name: TagName, color: TagColor });
+const OrderBody = z.object({ ids: z.array(z.number().int().min(1)).max(1000) });
 
 const SettingsBody = z.object({
   sourceDirs: z.array(z.string().min(1).max(1000)).max(100),
@@ -114,6 +125,7 @@ const SettingsBody = z.object({
 interface RouteDeps {
   repo: LibraryRepo;
   scanner: Scanner;
+  removal: TrackRemoval;
   hub: Hub;
   info: () => ServerInfo;
   configFile: string;
@@ -122,10 +134,13 @@ interface RouteDeps {
   onSettingsChanged?: () => void;
   /** Tracks changed their type (music, ambience, sound): the pads that play them follow. */
   onKindsChanged?: (kinds: ReadonlyMap<string, TrackKind>) => void;
+  /** A tag got a new name, or went (`to` is null): the pads that choose by it follow. */
+  onTagChanged?: (from: string, to: string | null) => void;
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
-  const { repo, scanner, hub } = deps;
+  const { repo, scanner, removal, hub } = deps;
+  const tellTags = () => hub.broadcast({ type: 'library.tags', ...repo.tagLists() }, 'console');
 
   app.get('/api/settings', async () => {
     const s = readStoredConfig(deps.configFile);
@@ -165,13 +180,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
 
   app.get('/api/info', async () => ({ ...deps.info(), clients: hub.counts, scan: scanner.status }));
 
+  const names = (list?: string) => list?.split(',').map((s) => s.trim()).filter(Boolean);
   app.get('/api/tracks', async (req) => {
     const q = req.query as Record<string, string | undefined>;
     return repo.list({
       q: q.q,
       kind: Kind.safeParse(q.kind).success ? (q.kind as 'music') : undefined,
       dir: q.dir,
-      tags: q.tags ? q.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+      tags: names(q.tags), not: names(q.not), match: q.match === 'any' ? 'any' : 'all',
     });
   });
 
@@ -205,8 +221,24 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     for (const id of switching) scanner.queueTranscode(id);
     // Only what changed goes out: consoles patch their list instead of downloading the whole library.
     hub.broadcast({ type: 'library.tracks', tracks: updated }, 'console');
-    hub.broadcast({ type: 'library.tags', tags: repo.listTags() }, 'console');
+    tellTags();
     return updated;
+  });
+
+  /** Take tracks out of the library: their files stay on the disk, the tracks that sound now stay in the library. */
+  app.post('/api/tracks/remove', MANY_IDS, async (req, reply) => {
+    const body = z.object({ ids: TrackIds }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Не выбраны треки' });
+    return removal.remove(body.data.ids);
+  });
+
+  app.get('/api/tracks/removed', async () => removal.list());
+
+  /** Bring removed tracks back: those chosen, or all when none are named. */
+  app.post('/api/tracks/restore', MANY_IDS, async (req, reply) => {
+    const body = RestoreBody.safeParse(req.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: 'Не выбраны треки' });
+    return removal.restore(body.data);
   });
 
   /** Forget the edits of a track's details and read them from the file again. */
@@ -291,36 +323,86 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     return reply.send(await readFile(file, 'utf8'));
   });
 
+  const sameName = (list: readonly { id: number; name: string }[], name: string, but?: number) =>
+    list.some((x) => x.id !== but && x.name.toLowerCase() === name.toLowerCase());
+  const hasCategory = (id: number) => repo.listCategories().some((c) => c.id === id);
+
   app.get('/api/tags', async () => repo.listTags());
 
   app.post('/api/tags', async (req, reply) => {
     const body = TagBody.safeParse(req.body);
     if (!body.success || !body.data.name) return reply.code(400).send({ error: 'Нужно имя тега' });
-    const [id] = repo.ensureTags([body.data.name]);
-    if (id !== undefined && body.data.color !== undefined) repo.updateTag(id, { color: body.data.color });
-    const list = repo.listTags();
-    hub.broadcast({ type: 'library.tags', tags: list }, 'console');
-    return list;
+    const { name, color = null, categoryId = null } = body.data;
+    if (sameName(repo.listTags(), name)) return reply.code(409).send({ error: `Тег «${name}» уже есть` });
+    if (categoryId !== null && !hasCategory(categoryId)) return reply.code(404).send({ error: 'Категория не найдена' });
+    const [id] = repo.ensureTags([name]);
+    if (id !== undefined && (color !== null || categoryId !== null)) repo.updateTag(id, { color, categoryId });
+    tellTags();
+    return repo.listTags();
   });
 
   app.patch<{ Params: { id: string } }>('/api/tags/:id', async (req, reply) => {
     const body = TagBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Неверное имя или цвет тега' });
-    const name = body.data.name;
-    if (name && repo.listTags().some((t) => t.name.toLowerCase() === name.toLowerCase() && t.id !== Number(req.params.id))) {
-      return reply.code(409).send({ error: `Тег «${name}» уже есть` });
-    }
-    repo.updateTag(Number(req.params.id), body.data);
-    // A new name shows on every track that has the tag; a new colour only in the tag lists.
-    if (body.data.name) hub.broadcast({ type: 'library.changed' }, 'console');
-    else hub.broadcast({ type: 'library.tags', tags: repo.listTags() }, 'console');
+    const { name, categoryId } = body.data;
+    const id = Number(req.params.id);
+    const before = repo.listTags().find((t) => t.id === id);
+    if (!before) return reply.code(404).send({ error: 'Тег не найден' });
+    if (name && sameName(repo.listTags(), name, id)) return reply.code(409).send({ error: `Тег «${name}» уже есть` });
+    if (categoryId && !hasCategory(categoryId)) return reply.code(404).send({ error: 'Категория не найдена' });
+    if (Object.values(body.data).some((v) => v !== undefined)) repo.updateTag(id, body.data);
+    // A new name shows on every track that has the tag; a new colour or category only in the tag lists.
+    if (name && name !== before.name) {
+      deps.onTagChanged?.(before.name, name);
+      hub.broadcast({ type: 'library.changed' }, 'console');
+    } else tellTags();
     return repo.listTags();
   });
 
   app.delete<{ Params: { id: string } }>('/api/tags/:id', async (req) => {
-    repo.deleteTag(Number(req.params.id));
+    const id = Number(req.params.id);
+    const gone = repo.listTags().find((t) => t.id === id);
+    repo.deleteTag(id);
+    if (gone) deps.onTagChanged?.(gone.name, null);
     hub.broadcast({ type: 'library.changed' }, 'console');
     return repo.listTags();
+  });
+
+  app.get('/api/tag-categories', async () => repo.listCategories());
+
+  app.post('/api/tag-categories', async (req, reply) => {
+    const body = CategoryBody.safeParse(req.body);
+    if (!body.success || !body.data.name) return reply.code(400).send({ error: 'Нужно название категории' });
+    if (sameName(repo.listCategories(), body.data.name)) return reply.code(409).send({ error: `Категория «${body.data.name}» уже есть` });
+    repo.createCategory(body.data.name, body.data.color ?? null);
+    tellTags();
+    return repo.listCategories();
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/tag-categories/:id', async (req, reply) => {
+    const body = CategoryBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Неверное название или цвет категории' });
+    const id = Number(req.params.id);
+    if (!hasCategory(id)) return reply.code(404).send({ error: 'Категория не найдена' });
+    const { name } = body.data;
+    if (name && sameName(repo.listCategories(), name, id)) return reply.code(409).send({ error: `Категория «${name}» уже есть` });
+    if (Object.values(body.data).some((v) => v !== undefined)) repo.updateCategory(id, body.data);
+    tellTags();
+    return repo.listCategories();
+  });
+
+  app.put('/api/tag-categories/order', async (req, reply) => {
+    const body = OrderBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Неверный порядок категорий' });
+    repo.orderCategories(body.data.ids.filter(hasCategory));
+    tellTags();
+    return repo.listCategories();
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/tag-categories/:id', async (req) => {
+    repo.deleteCategory(Number(req.params.id));
+    tellTags();
+    return repo.listCategories();
   });
 
   app.get('/api/scan/status', async () => scanner.status);

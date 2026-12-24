@@ -1,7 +1,8 @@
 // Client state: library, tags, scan status, playback and the WebSocket link to the Companion server.
 import { create } from 'zustand';
-import type { Board, ConsoleCommand, Playlist, PlaylistFolder, FoundryImportProgress, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, Track, UploadStatus } from '@skald/shared';
+import type { Board, ConsoleCommand, Playlist, PlaylistFolder, FoundryImportProgress, FoundryLink, PlaybackView, ScanStatus, ServerInfo, ServerMessage, Tag, TagCategory, Track, UploadStatus } from '@skald/shared';
 import { api } from './api.ts';
+import { onDark } from './color.ts';
 import { tr, translate } from './i18n.ts';
 import { addonsChanged } from './addons.ts';
 import { useTheme } from './theme.ts';
@@ -14,6 +15,10 @@ interface State {
   foundry: FoundryLink;
   tracks: Track[];
   tags: Tag[];
+  /** Categories of tags, in the user's order. */
+  tagCategories: TagCategory[];
+  /** The colour each tag is drawn in, by its name: its own, or its category's. */
+  tagColors: ReadonlyMap<string, string>;
   scan: ScanStatus | null;
   /** Upload mode: tracks still on their way to Foundry. */
   upload: UploadStatus | null;
@@ -26,6 +31,8 @@ interface State {
   lastError: string | null;
   /** A short confirmation (pad added, import done). */
   notice: string | null;
+  /** A button on the confirmation `notice` that takes the action back; it goes with that very confirmation. */
+  undo: { notice: string; label: string; run: () => void } | null;
   /** The window "Update Skald" (desktop app). */
   updateOpen: boolean;
   board: Board | null;
@@ -39,6 +46,14 @@ interface State {
 }
 
 let socket: WebSocket | null = null;
+
+const tagState = (tags: Tag[], tagCategories: TagCategory[]) => ({
+  tags, tagCategories,
+  tagColors: new Map(tags.flatMap((t) => {
+    const color = t.color ?? tagCategories.find((c) => c.id === t.categoryId)?.color;
+    return color ? [[t.name, onDark(color)] as const] : [];
+  })),
+});
 
 /**
  * Track news comes in bursts: a scan finds thousands of files, each transcode reports its start and its end.
@@ -82,6 +97,8 @@ export const useStore = create<State>((set) => ({
   foundry: { connected: false },
   tracks: [],
   tags: [],
+  tagCategories: [],
+  tagColors: new Map(),
   scan: null,
   upload: null,
   foundryImport: null,
@@ -90,6 +107,7 @@ export const useStore = create<State>((set) => ({
   previewId: null,
   lastError: null,
   notice: null,
+  undo: null,
   updateOpen: false,
   board: null,
   reloadBoard: async () => { set({ board: await api.board() }); },
@@ -104,8 +122,8 @@ export const useStore = create<State>((set) => ({
     // News that came before the reload goes in first: the fresh list then replaces it, never the other way round
     // (a removed track coming back from a late batch).
     flush();
-    const [tracks, tags, info] = await Promise.all([api.tracks(), api.tags(), api.info()]);
-    set({ tracks, tags, scan: info.scan, info });
+    const [tracks, tags, categories, info] = await Promise.all([api.tracks(), api.tags(), api.tagCategories(), api.info()]);
+    set({ tracks, ...tagState(tags, categories), scan: info.scan, info });
   },
   send: (cmd) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(cmd));
@@ -143,7 +161,14 @@ export function connect() {
         case 'library.track': gather([msg.track]); break;
         // Many tracks at once (tags, type): one pass instead of a full reload.
         case 'library.tracks': gather(msg.tracks); break;
-        case 'library.tags': useStore.setState({ tags: msg.tags }); break;
+        case 'library.removed': {
+          const gone = new Set(msg.ids);
+          // News of a removed track that has not been applied yet must not bring it back.
+          for (const id of msg.ids) freshTracks.delete(id);
+          useStore.setState({ tracks: s.tracks.filter((t) => !gone.has(t.id)) });
+          break;
+        }
+        case 'library.tags': useStore.setState(tagState(msg.tags, msg.categories)); break;
         case 'library.changed': void s.reload(); break;
         case 'scan.status': gather([], msg.status); break;
         case 'upload.status': useStore.setState({ upload: msg.status }); break;

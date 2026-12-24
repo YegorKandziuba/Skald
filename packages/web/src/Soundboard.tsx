@@ -1,7 +1,7 @@
 // Soundboard: projects and pages of pads. On a wide screen the page is a fixed grid (empty cells keep their
 // place for muscle memory); on a phone it is three big tiles per row. Edit mode adds, edits and moves pads.
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import type { BoardExport, Pad, Page, Project } from '@skald/shared';
+import { tagsFit, type BoardExport, type Pad, type Page, type Project } from '@skald/shared';
 import { useMenu } from './ContextMenu.tsx';
 import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
@@ -71,13 +71,22 @@ function PageStrip({ pages, current, onShow, onAdd, onMenu, short, studio }: {
   );
 }
 
-/** Width of an element; the callback ref picks it up whenever it appears. */
+/**
+ * Width of an element inside its padding; the callback ref picks it up whenever it appears.
+ * The room of its scrollbar counts as part of it: the pads grid picks its columns by this width, and a width that
+ * shrinks with the scrollbar never settles (5 columns are tall → a scrollbar → narrower → 3 columns, only the pads →
+ * no scrollbar → wider → 5 columns…).
+ */
 function useWidth() {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(e!.contentRect.width));
+    const ro = new ResizeObserver(([e]) => {
+      const s = getComputedStyle(el);
+      const edges = [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth].reduce((sum, v) => sum + (parseFloat(v) || 0), 0);
+      setWidth(Math.max(0, e!.borderBoxSize[0]!.inlineSize - edges));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
@@ -171,7 +180,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
   const pads = useMemo(() => (board?.pads ?? []).filter((p) => p.pageId === page?.id).sort((a, b) => a.slot - b.slot), [board, page?.id]);
   // How many tracks each pool pad draws from: counted when the library or the pads change, not on every redraw.
   const poolSizes = useMemo(() => new Map(pads.flatMap((pad) => (pad.type === 'tag_pool'
-    ? [[pad.id, tracks.filter((t) => t.kind === pad.config.kind && pad.config.tags.every((n) => t.tags.includes(n))).length] as const]
+    ? [[pad.id, tracks.filter((t) => t.kind === pad.config.kind && tagsFit(t.tags, pad.config)).length] as const]
     : []))), [pads, tracks]);
   const poolSize = (pad: Pad) => poolSizes.get(pad.id) ?? 0;
   const showPage = (id: number) => setPagePref(String(id));

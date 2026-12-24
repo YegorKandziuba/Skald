@@ -11,6 +11,7 @@ import { SettingsDialog } from './SettingsDialog.tsx';
 import { Setup } from './Setup.tsx';
 import { Soundboard } from './Soundboard.tsx';
 import { ContextMenuHost } from './ContextMenu.tsx';
+import { TagPickerHost } from './tags.tsx';
 import { TrackPanel } from './TrackPanel.tsx';
 import { useMedia, usePref } from './util.ts';
 import { useHelp, useHotkeys } from './hotkeys.tsx';
@@ -66,11 +67,12 @@ function dropOnPlaylists(ids: string[]) {
 function ErrorToast() {
   const error = useStore((s) => s.lastError);
   const notice = useStore((s) => s.notice);
+  const undo = useStore((s) => (s.undo && s.undo.notice === s.notice ? s.undo : null));
   useEffect(() => {
     if (!error && !notice) return;
-    const t = window.setTimeout(() => useStore.setState({ lastError: null, notice: null }), error ? 4500 : 3000);
+    const t = window.setTimeout(() => useStore.setState({ lastError: null, notice: null, undo: null }), error ? 4500 : undo ? 9000 : 3000);
     return () => window.clearTimeout(t);
-  }, [error, notice]);
+  }, [error, notice, undo]);
   if (error) {
     return (
       <div role="alert" className="fixed left-1/2 top-16 z-[1000] w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-err/50 bg-[#2a1716] px-4 py-3 text-sm text-[#f2a8a1] shadow-2xl">
@@ -80,8 +82,12 @@ function ErrorToast() {
   }
   if (!notice) return null;
   return (
-    <div role="status" className="fixed left-1/2 top-16 z-[1000] w-[min(92vw,520px)] -translate-x-1/2 rounded-lg border border-ok/50 bg-[#15261c] px-4 py-3 text-sm text-[#a9e0bf] shadow-2xl">
-      {notice}
+    <div role="status" className="fixed left-1/2 top-16 z-[1000] flex w-[min(92vw,520px)] -translate-x-1/2 items-center gap-3 rounded-lg border border-ok/50 bg-[#15261c] px-4 py-3 text-sm text-[#a9e0bf] shadow-2xl">
+      <span className="min-w-0 flex-1 break-words">{notice}</span>
+      {undo && (
+        <button type="button" onClick={() => { useStore.setState({ notice: null, undo: null }); undo.run(); }}
+          className="shrink-0 rounded-md border border-ok/50 px-3 py-1.5 font-semibold hover:border-ok hover:text-ink">{undo.label}</button>
+      )}
     </div>
   );
 }
@@ -200,6 +206,13 @@ export function App() {
     audioRef.current?.pause();
     setPreview(null);
   };
+  // The track in the panel was taken out of the library: its panel goes, and so must its sound.
+  const previewGone = !!previewId && !current;
+  useEffect(() => {
+    if (!previewGone) return;
+    audioRef.current?.pause();
+    setPreview(null);
+  }, [previewGone, setPreview]);
 
   return (
     <div className="st-root flex h-full min-w-0 flex-col">
@@ -211,6 +224,7 @@ export function App() {
       {updateOpen && <UpdateDialog onClose={() => useStore.setState({ updateOpen: false })} />}
       <ErrorToast />
       <ContextMenuHost />
+      <TagPickerHost />
       <div className="st-row3 flex min-h-0 min-w-0 flex-1">
         {/* The decks and the layers scroll; the mixer under them stays in reach. */}
         <aside className={`st-aside min-h-0 w-full min-w-0 flex-col lg:flex lg:w-[min(586px,44vw)] xl:w-[min(680px,40vw)] lg:shrink-0 ${screen === 'console' ? 'flex' : 'hidden'}`}>

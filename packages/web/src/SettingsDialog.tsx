@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Lang, ServerInfo, Settings } from '@skald/shared';
 import { api } from './api.ts';
+import { RemovedTracks } from './RemovedTracks.tsx';
 import { desktop } from './desktop.ts';
 import { Dialog } from './Dialog.tsx';
 import { DeliveryChoice } from './Delivery.tsx';
@@ -379,6 +380,8 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 <button type="button" onClick={addDir} className={btn}>{tr('Добавить папку…')}</button>
               </div>
             </Section>
+
+            <RemovedTracks btn={btn} />
 
             <Section title={s.delivery === 'upload' ? tr('Готовые треки на этом компьютере') : tr('Готовые треки в Foundry Data')} hint={s.delivery === 'upload' ? tr('Копии для загрузки в Foundry. Файлы, уже загруженные на сервер, отсюда не удаляются.') : tr('Копии, которые Skald сделал для игроков.')}>
               {cache ? (

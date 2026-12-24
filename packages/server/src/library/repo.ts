@@ -1,9 +1,9 @@
 // Library queries: tracks, tags and their links, returned as shared DTOs.
 import path from 'node:path';
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
-import { cleanCueNames, type BatchPatch, type LibraryQuery, type Tag, type Track, type TrackPatch } from '@skald/shared';
+import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { cleanCueNames, type BatchPatch, type LibraryQuery, type Tag, type TagCategory, type Track, type TrackPatch } from '@skald/shared';
 import { chunked, SQL_CHUNK, type Db } from '../db/index.ts';
-import { tags, tracks, trackTags } from '../db/schema.ts';
+import { tagCategories, tags, tracks, trackTags } from '../db/schema.ts';
 import { caseInsensitiveFs } from './paths.ts';
 
 type TrackRow = typeof tracks.$inferSelect;
@@ -62,7 +62,8 @@ export class LibraryRepo {
     };
   }
 
-  #tagsFor(ids: string[]): Map<string, string[]> {
+  /** Names of the tags of these tracks. */
+  tagsFor(ids: string[]): Map<string, string[]> {
     const map = new Map<string, string[]>();
     if (!ids.length) return map;
     const query = this.db
@@ -95,7 +96,7 @@ export class LibraryRepo {
 
   get(id: string): Track | null {
     const row = this.row(id);
-    return row ? this.toDto(row, this.#tagsFor([id]).get(id) ?? []) : null;
+    return row ? this.toDto(row, this.tagsFor([id]).get(id) ?? []) : null;
   }
 
   list(q: LibraryQuery = {}): Track[] {
@@ -106,16 +107,18 @@ export class LibraryRepo {
       const like = `%${q.q.trim().toLowerCase()}%`;
       where.push(sql`(lower(${tracks.title}) like ${like} or lower(coalesce(${tracks.artist}, '')) like ${like} or lower(coalesce(${tracks.album}, '')) like ${like} or lower(${tracks.relDir}) like ${like} or lower(coalesce(${tracks.genre}, '')) like ${like} or lower(coalesce(${tracks.comment}, '')) like ${like})`);
     }
-    for (const tag of q.tags ?? []) {
-      where.push(sql`exists (select 1 from ${trackTags} tt join ${tags} t on t.id = tt.tag_id where tt.track_id = ${tracks.id} and t.name = ${tag})`);
-    }
+    // The same rules as tagsFit() of the shared package, asked of the database.
+    const tagged = (names: string[]) =>
+      sql`exists (select 1 from ${trackTags} tt join ${tags} t on t.id = tt.tag_id where tt.track_id = ${tracks.id} and t.name in (${sql.join(names.map((n) => sql`${n}`), sql`, `)}))`;
+    if (q.tags?.length) where.push(...(q.match === 'any' ? [tagged(q.tags)] : q.tags.map((n) => tagged([n]))));
+    if (q.not?.length) where.push(sql`not ${tagged(q.not)}`);
     const rows = this.db
       .select()
       .from(tracks)
       .where(where.length ? and(...where) : undefined)
       .orderBy(tracks.relDir, tracks.trackNo, tracks.title)
       .all();
-    const tagMap = this.#tagsFor(rows.map((r) => r.id));
+    const tagMap = this.tagsFor(rows.map((r) => r.id));
     return rows.map((r) => this.toDto(r, tagMap.get(r.id) ?? []));
   }
 
@@ -212,13 +215,13 @@ export class LibraryRepo {
         if (rm.length) for (const ids of parts) tx.delete(trackTags).where(and(inArray(trackTags.trackId, ids), inArray(trackTags.tagId, rm))).run();
       }
     });
-    const tagMap = this.#tagsFor(p.ids);
+    const tagMap = this.tagsFor(p.ids);
     return chunked(p.ids).flatMap((ids) => this.db.select().from(tracks).where(inArray(tracks.id, ids)).all()).map((r) => this.toDto(r, tagMap.get(r.id) ?? []));
   }
 
   listTags(): Tag[] {
     return this.db
-      .select({ id: tags.id, name: tags.name, color: tags.color, count: sql<number>`count(${trackTags.trackId})` })
+      .select({ id: tags.id, name: tags.name, color: tags.color, categoryId: tags.categoryId, count: sql<number>`count(${trackTags.trackId})` })
       .from(tags)
       .leftJoin(trackTags, eq(trackTags.tagId, tags.id))
       .groupBy(tags.id)
@@ -226,12 +229,45 @@ export class LibraryRepo {
       .all();
   }
 
-  updateTag(id: number, p: { name?: string; color?: string | null }) {
+  updateTag(id: number, p: { name?: string; color?: string | null; categoryId?: number | null }) {
     this.db.update(tags).set(p).where(eq(tags.id, id)).run();
   }
 
   deleteTag(id: number) {
     this.db.delete(tags).where(eq(tags.id, id)).run();
+  }
+
+  /** What the consoles list tags by. */
+  tagLists(): { tags: Tag[]; categories: TagCategory[] } {
+    return { tags: this.listTags(), categories: this.listCategories() };
+  }
+
+  listCategories(): TagCategory[] {
+    return this.db.select({ id: tagCategories.id, name: tagCategories.name, color: tagCategories.color })
+      .from(tagCategories).orderBy(asc(tagCategories.sort), asc(tagCategories.id)).all();
+  }
+
+  /** A new category goes to the end. */
+  createCategory(name: string, color: string | null): number {
+    const last = this.db.select({ sort: sql<number | null>`max(${tagCategories.sort})` }).from(tagCategories).get()?.sort ?? -1;
+    return Number(this.db.insert(tagCategories).values({ name, color, sort: last + 1 }).run().lastInsertRowid);
+  }
+
+  updateCategory(id: number, p: { name?: string; color?: string | null }) {
+    this.db.update(tagCategories).set(p).where(eq(tagCategories.id, id)).run();
+  }
+
+  /** Its tags stay, without a category; the ones that took its colour lose it. */
+  deleteCategory(id: number) {
+    this.db.delete(tagCategories).where(eq(tagCategories.id, id)).run();
+  }
+
+  /** The categories in this order; the ones not named keep theirs, after the named. */
+  orderCategories(ids: number[]) {
+    const rest = this.listCategories().map((c) => c.id).filter((id) => !ids.includes(id));
+    this.db.transaction((tx) => {
+      [...ids, ...rest].forEach((id, sort) => tx.update(tagCategories).set({ sort }).where(eq(tagCategories.id, id)).run());
+    });
   }
 
   dirs(): string[] {

@@ -67,6 +67,16 @@ export class RoomQueues {
     this.#advance(q);
   }
 
+  /** Tracks left the library (never one that sounds): they will not come up in the rooms. */
+  forget(gone: ReadonlySet<string>) {
+    for (const q of this.#q.values()) {
+      if (!q.order.some((id) => gone.has(id))) continue;
+      q.index = q.order.slice(0, q.index + 1).filter((id) => !gone.has(id)).length - 1;
+      q.order = q.order.filter((id) => !gone.has(id));
+      this.#arm(q);
+    }
+  }
+
   // ------------------------------------------------------------ inner workings
 
   #nextIndex(q: RoomQueue): number | null {

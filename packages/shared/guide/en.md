@@ -30,9 +30,12 @@ How tracks get into Foundry depends on where it runs:
 
 - **Albums and folders.** "Albums" shows each folder of tracks as its own tile, with the discs of one album ("Disc 1", "CD 2") kept together. "Tree" shows the folders as they are on disk.
 - **The track type** decides how it plays: **Music** goes through the decks, **Ambience** loops as a layer, **Sound** plays once. Short files count as sounds from the start. Change the type in the track's properties or with a right click.
-- **Tags** help you search and build "random track by tag" pads. The "Select" button marks many tracks at once, to give them a tag or a type or to add them to a playlist.
+- **Tags** help you search and build "random track by tag" pads. The "Select" button marks many tracks at once, to give them tags or a type or to add them to a playlist. For one track, right-click it: open a category and tick what fits, or type a name in the field — if there is no such tag, it is created.
+- **Tag categories.** The "Tags" button opens a window where tags are sorted into categories, for example "Scene", "Mood", "Sound". Names, the order of categories and colors are changed there too: a ready color, any color from the palette, or a code (`#4fb37a` or the numbers R, G, B). A tag without a color of its own takes its category's. The button with a smiley puts an emoji in front of the name: choose it in the sections or find it by a word, for example "snow" or "new year".
+- **Filter by tags.** Press "By tags" and mark the tags: one click means wanted, a second one unwanted, a third clears the mark (a right click makes it unwanted at once). "Strict" keeps the tracks that have every wanted tag, "Soft" the ones that have at least one. A track with an unwanted tag is never shown. "Untagged" shows what is still to be sorted. The tracks beside playlists and pads have the same filter.
 - **The headphones** on a track play it for you alone. That sound never reaches Foundry.
 - **Track properties** (click a track): the title and other details, its loudness relative to the rest, the point it starts playing from, and its cues.
+- **Delete a track** with a right click ("Delete from the library…"), in the track's properties, or many at once through "Select"; a folder's menu deletes the whole folder. The file stays on the disk: Skald only forgets the track and no longer adds it by itself. A track that is playing is not deleted: stop it first. To get deleted tracks back with all their tags, cues, playlists and pads, press "Put back" in the message right away, or later go to Settings → "Library" → "Deleted tracks".
 - You can drag tracks with the mouse onto the decks, into playlists and onto pads.
 - The small library next to the pads and playlists opens the same menu with a right click.
 
@@ -52,10 +55,10 @@ On a deck's card:
 
 - **The waveform.** A click on it moves playback to that spot. Drag across it with the mouse and that stretch will repeat.
 - **Cues 1–4.** An empty cue remembers the current spot; a set one jumps to it. A right click clears a cue. For fine editing, use the pencil button. There you can also name a cue, say "Chorus" or "Fight starts": the name shows on the waveform and in the cue button's tooltip.
-- **A loop of 8, 16 or 32 seconds** repeats a stretch from the current spot, and the loop's ends are blended smoothly. Press again to release the loop and the track plays on.
+- **A loop** repeats a stretch of the track, and its ends are blended smoothly. Set one by dragging across the waveform or with the `L` key: eight seconds from the current spot. A "⟲ … · release" chip appears under the waveform: click it or press `L` again to release the loop, and the track plays on. Fine-tune the loop's ends and seam in the pencil window.
 - Buttons: play or pause, stop, loop the track, unload the track; the slider is the deck's volume.
 
-**GM voice** lowers the music and ambience while you talk, and brings the volume back when you release the button.
+**GM voice** lowers the music and ambience while you talk. There is no need to hold the button: one press (or the `V` key) turns GM voice on, a second brings the volume back.
 
 ## Playlists
 
@@ -107,7 +110,7 @@ Pads are big buttons for live play. They are laid out on pages, and pages are ga
 What a pad can do:
 
 - **Track**: play it at once with a transition, or load it onto a free deck.
-- **Tag pool**: a random track with the chosen tags each time, never the previous one again. The small button on the pad skips a track.
+- **Tag pool**: a random track by tags each time, never the previous one again. Tags are marked as in the library's filter: wanted, unwanted, strict or soft. For example: "Battle" and "Epic", but no "Song". The small button on the pad skips a track.
 - **Playlist**: start a playlist.
 - **Ambience layer** and **Ambience scene**: turn on one layer or a whole set of layers.
 - **Sound**: play a sound.
@@ -165,7 +168,7 @@ The GM has a **Skald** panel in Foundry's Playlists tab:
 - what is playing on the decks, the time and the playlist;
 - pause and play for each deck, transition, "Next" in the playlist, fade out and stop;
 - the ambience layers, each removable with its cross;
-- the gold **"Pads"** button under the controls: a window with the whole grid of a pad page and a list of pages opens right under it, and the pads play as on the console (pressing again follows the same rules) and move when dragged onto another cell;
+- the gold **"Pads"** button under the controls: a window with the whole grid of a pad page and a list of pages opens right under it, and the pads play as on the console (pressing again follows the same rules) and move when dragged onto another cell. Take the window by its header to put it anywhere on the screen, and Skald remembers the place; a double click on the header or the pin icon puts it back under the button. Close it with its cross or the same "Pads" button, and under the button with `Esc` too;
 - a button that opens the console in a browser, and a button with this guide.
 
 If the app isn't running, the panel says "offline". If sound is still playing then, you can stop it for everyone with the **"Stop sound for everyone"** button.

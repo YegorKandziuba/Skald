@@ -3,7 +3,7 @@ import type { AudioCommand, BusId, DeckId, PlaybackSnapshot, PlayerAudioStatus, 
 import type { Pad, PadFamily, PadWhere, Repress } from './board.ts';
 import type { AddonKind, LanguagePack } from './addons.ts';
 import type { FoundryImportProgress, FoundryPlaylist, SoundFetchItem } from './foundry.ts';
-import type { PlaylistMode, ScanStatus, Tag, Track, TrackKind, UploadStatus } from './models.ts';
+import type { PlaylistMode, ScanStatus, Tag, TagCategory, Track, TrackKind, UploadStatus } from './models.ts';
 
 export type ClientRole = 'console' | 'foundry';
 
@@ -301,8 +301,9 @@ export type ServerMessage =
   | { type: 'library.track'; track: Track }
   /** Several tracks changed (tags, type…): replace them in place. */
   | { type: 'library.tracks'; tracks: Track[] }
-  | { type: 'library.tags'; tags: Tag[] }
-  | { type: 'library.removed'; id: string }
+  | { type: 'library.tags'; tags: Tag[]; categories: TagCategory[] }
+  /** Tracks taken out of the library. */
+  | { type: 'library.removed'; ids: string[] }
   | { type: 'library.changed' }
   | { type: 'scan.status'; status: ScanStatus }
   | { type: 'playback.state'; state: PlaybackView; serverTime: number }

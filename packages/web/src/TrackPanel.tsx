@@ -7,37 +7,9 @@ import { openPadPage } from './padPage.ts';
 import { useStore } from './store.ts';
 import { fmt, Icon, TagChip } from './ui.tsx';
 import { PlaylistSelect } from './Playlists.tsx';
+import { openTagPicker, tagTracks } from './tags.tsx';
 import { TrackInfo } from './TrackInfo.tsx';
 import { tr } from './i18n.ts';
-
-/** Add a tag (new or existing) to tracks, or take it off. Errors go to the toast. */
-export async function tagTracks(ids: string[], change: { add?: string[]; remove?: string[] }) {
-  try {
-    await api.batch({ ids, addTags: change.add, removeTags: change.remove });
-  } catch (e) {
-    useStore.setState({ lastError: (e as Error).message });
-  }
-}
-
-export function TagInput({ onAdd, placeholder = tr('+ тег'), exclude = [] }: { onAdd: (name: string) => void; placeholder?: string; exclude?: string[] }) {
-  const tags = useStore((s) => s.tags);
-  const [value, setValue] = useState('');
-  const submit = () => {
-    const name = value.trim();
-    if (!name) return;
-    onAdd(name);
-    setValue('');
-  };
-  const listId = 'tag-suggestions';
-  return (
-    <>
-      <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} list={listId} aria-label={tr('Добавить тег')}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-        className="w-28 min-w-0 rounded-full border border-dashed border-line bg-transparent px-2.5 py-0.5 text-xs text-ink outline-none placeholder:text-ink-3 focus:border-ink-3" />
-      <datalist id={listId}>{tags.filter((t) => !exclude.includes(t.name)).map((t) => <option key={t.id} value={t.name} />)}</datalist>
-    </>
-  );
-}
 
 /** The pad that fits a track: music → track pad, ambience → layer, effect → sound. */
 export function padInputFor(track: Track): PadInput {
@@ -68,7 +40,7 @@ export async function addToPad(track: Track) {
 }
 
 export function TrackPanel({ audio, track, playing, onClose }: { audio: HTMLAudioElement; track: Track; playing: boolean; onClose: () => void }) {
-  const tags = useStore((s) => s.tags);
+  const colors = useStore((s) => s.tagColors);
   const [infoOpen, setInfoOpen] = useState(false);
   const [time, setTime] = useState(audio.currentTime);
   const [dur, setDur] = useState(track.durationSec ?? 0);
@@ -132,8 +104,8 @@ export function TrackPanel({ audio, track, playing, onClose }: { audio: HTMLAudi
         {track.kind === 'music' && <PlaylistSelect trackIds={[track.id]} />}
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
         <Icon name="tag" className="size-3.5" />
-        {track.tags.map((name) => <TagChip key={name} name={name} tags={tags} onRemove={() => void tagTracks([track.id], { remove: [name] })} />)}
-        <TagInput exclude={track.tags} onAdd={(name) => void tagTracks([track.id], { add: [name] })} />
+        {track.tags.map((name) => <TagChip key={name} name={name} color={colors.get(name)} onRemove={() => void tagTracks([track.id], { remove: [name] })} />)}
+        <button type="button" onClick={() => openTagPicker([track.id])} className="rounded-full border border-dashed border-line px-2.5 py-0.5 text-xs text-ink-3 hover:border-ink-3 hover:text-ink">{tr('+ тег')}</button>
       </div>
       {infoOpen && <TrackInfo track={track} onClose={() => setInfoOpen(false)} />}
     </div>

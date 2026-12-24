@@ -63,10 +63,67 @@ export const tracks = sqliteTable(
   ],
 );
 
-export const tags = sqliteTable('tags', {
+/** What a track taken out of the library had beyond its file: put back with it. */
+export interface RemovedTrackData {
+  kind: 'music' | 'ambience' | 'sfx';
+  playback: 'loop' | 'shot';
+  cueStartSec: number;
+  gainOffsetDb: number;
+  duck: boolean;
+  hotCues: (number | null)[];
+  cueNames: (string | null)[];
+  foundrySrc: string | null;
+  playOriginal: boolean;
+  userFields: string[];
+  /** The details the user edited (the fields listed in userFields), with their values. */
+  edits: Record<string, string | number | null>;
+  tags: string[];
+  /** Its places in playlists (counted from 0). */
+  playlists: { id: number; position: number }[];
+}
+
+/**
+ * Tracks the game master took out of the library. Their files stay on the disk, so the scanner keeps meeting them:
+ * it passes these over, until the track is brought back (or its sound is taken in from a Foundry playlist again).
+ */
+export const removedTracks = sqliteTable(
+  'removed_tracks',
+  {
+    /** The file's path as it is compared (letter case aside where the system ignores it). */
+    pathKey: text('path_key').primaryKey(),
+    sourcePath: text('source_path').notNull(),
+    /** The track's id: pads refer to it, so a track brought back must get it again. */
+    trackId: text('track_id').notNull(),
+    title: text('title').notNull(),
+    relDir: text('rel_dir').notNull(),
+    fileSize: integer('file_size').notNull(),
+    mtimeMs: integer('mtime_ms').notNull(),
+    data: text('data', { mode: 'json' }).$type<RemovedTrackData>().notNull(),
+    /**
+     * Its file was already gone when the track was taken out. Such a file is not passed over: should it turn up again
+     * (a disk plugged back in, the folder it was moved to added), the track returns with its settings and tags.
+     */
+    fileMissing: integer('file_missing', { mode: 'boolean' }).notNull().default(false),
+    removedAt: text('removed_at').notNull().default(now),
+  },
+  // A removed file that was then renamed or moved is known by its size and time, as in the tracks table.
+  (t) => [index('removed_tracks_size_mtime_idx').on(t.fileSize, t.mtimeMs)],
+);
+
+/** What the user sorts tags by ("Scene", "Mood"), in their own order. */
+export const tagCategories = sqliteTable('tag_categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull().unique(),
   color: text('color'),
+  sort: integer('sort').notNull().default(0),
+});
+
+export const tags = sqliteTable('tags', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(),
+  /** Its own colour; null: the category's. */
+  color: text('color'),
+  categoryId: integer('category_id').references(() => tagCategories.id, { onDelete: 'set null' }),
 });
 
 export const trackTags = sqliteTable(
@@ -158,5 +215,6 @@ export const playlistItems = sqliteTable(
     trackId: text('track_id').notNull().references(() => tracks.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
   },
-  (t) => [index('playlist_items_playlist_idx').on(t.playlistId, t.position)],
+  // By track too: taking tracks out of the library takes them out of the playlists.
+  (t) => [index('playlist_items_playlist_idx').on(t.playlistId, t.position), index('playlist_items_track_idx').on(t.trackId)],
 );

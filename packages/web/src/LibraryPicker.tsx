@@ -7,9 +7,13 @@ import { useMenu } from './ContextMenu.tsx';
 import { dragTracks } from './dnd.ts';
 import { kindEntries } from './kindMenu.ts';
 import { useStore } from './store.ts';
+import { looserHint, passesTags, TagFilter, tagFilterOn, useTagFilter } from './tags.tsx';
 import { Cover, fmt, Icon, KIND_DOT, KIND_LABEL, Placeholder } from './ui.tsx';
 import { trackMatches, usePref } from './util.ts';
 import { plural, tr } from './i18n.ts';
+
+/** Tracks drawn at once; "add all" takes the rest too. */
+const DRAWN = 400;
 
 export const word = (n: number) => plural(n, 'трек|трека|треков');
 export const minutes = (list: Track[]) => Math.round(list.reduce((s, t) => s + (t.durationSec ?? 0), 0) / 60);
@@ -133,15 +137,14 @@ export function LibraryPicker({ on, onToggle, onAddAll, preview, words, kind: st
   kind?: TrackKind | 'all'; viewKey?: string;
 }) {
   const tracks = useStore((s) => s.tracks);
-  const tags = useStore((s) => s.tags);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<TrackKind | 'all'>(startKind);
-  const [tag, setTag] = useState('');
+  const [tagFilter, setTagFilter] = useTagFilter();
   const [album, setAlbum] = useState('');
   const [view, setView] = usePref<'list' | 'grid'>(viewKey, 'list');
   const needle = q.trim().toLowerCase();
-  const searching = needle !== '';
-  const pool = useMemo(() => tracks.filter((t) => (kind === 'all' || t.kind === kind) && (!tag || t.tags.includes(tag))), [tracks, kind, tag]);
+  const searching = needle !== '' || tagFilterOn(tagFilter);
+  const pool = useMemo(() => tracks.filter((t) => (kind === 'all' || t.kind === kind) && passesTags(t.tags, tagFilter)), [tracks, kind, tagFilter]);
   const albums = useMemo(() => {
     const m = new Map<string, Album>();
     for (const t of pool) {
@@ -154,11 +157,12 @@ export function LibraryPicker({ on, onToggle, onAddAll, preview, words, kind: st
     }
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   }, [pool]);
-  const shown = useMemo(() => {
-    if (searching) return pool.filter((t) => trackMatches(t, needle)).slice(0, 400);
+  const found = useMemo(() => {
+    if (searching) return needle ? pool.filter((t) => trackMatches(t, needle)) : pool;
     return pool.filter((t) => (album ? t.relDir !== '' && albumOf(t.relDir) === album : t.relDir === ''));
   }, [pool, searching, needle, album]);
-  const missing = shown.filter((t) => !on.has(t.id));
+  const shown = found.length > DRAWN ? found.slice(0, DRAWN) : found;
+  const missing = found.filter((t) => !on.has(t.id));
   const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-xs ${on ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`;
   const toolBtn = (on: boolean) => `grid size-9 shrink-0 place-items-center rounded-lg border transition ${on ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`;
   const albumName = album.split('/').pop();
@@ -181,20 +185,12 @@ export function LibraryPicker({ on, onToggle, onAddAll, preview, words, kind: st
           <button type="button" onClick={() => setView('list')} aria-pressed={view === 'list'} aria-label={tr('Строками')} title={tr('Треки строками')} className={toolBtn(view === 'list')}><Icon name="list" /></button>
           <button type="button" onClick={() => setView('grid')} aria-pressed={view === 'grid'} aria-label={tr('Плиткой')} title={tr('Треки плиткой')} className={toolBtn(view === 'grid')}><Icon name="grid" /></button>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tr('Тип треков')}>
-          {(['music', 'ambience', 'sfx', 'all'] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={chip(kind === k)}>{k === 'all' ? tr('Все типы') : KIND_LABEL[k]}</button>
-          ))}
-          {tags.length > 0 && (
-            <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label={tr('Тег')} className="rounded-full border border-line bg-bg px-2.5 py-1 text-xs text-ink-2">
-              <option value="">{tr('любой тег')}</option>
-              {tags.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
-            </select>
-          )}
-        </div>
+        <TagFilter value={tagFilter} onChange={setTagFilter} prefKey="skald.tags.picker" lead={(['music', 'ambience', 'sfx', 'all'] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={chip(kind === k)}>{k === 'all' ? tr('Все типы') : KIND_LABEL[k]}</button>
+        ))} />
         <div className="flex min-h-9 min-w-0 items-center gap-1.5 text-sm">
           {searching ? (
-            <span className="text-xs text-ink-3">{tr('Найдено:')} {shown.length}</span>
+            <span className="text-xs text-ink-3">{tr('Найдено:')} {found.length}{found.length > shown.length && tr` · показаны первые ${shown.length}`}</span>
           ) : (
             <nav className="flex min-w-0 items-center gap-1" aria-label={tr('Альбомы')}>
               {album && <button type="button" onClick={() => setAlbum('')} aria-label={tr('Ко всем альбомам')} className="mr-1 grid size-7 shrink-0 place-items-center rounded-md border border-line text-ink-2 hover:text-ink"><Icon name="back" /></button>}
@@ -222,7 +218,7 @@ export function LibraryPicker({ on, onToggle, onAddAll, preview, words, kind: st
           : <ul className="overflow-hidden rounded-xl border border-line bg-panel">{shown.map(item)}</ul>)}
         {!shown.length && (searching || album || !albums.length) && (
           <p className="px-2 py-10 text-center text-sm text-ink-3">
-            {tracks.length === 0 ? tr('В библиотеке пока нет треков: добавьте папку с музыкой в настройках.') : searching ? tr('Ничего не найдено. Попробуйте «Все типы» или другое слово.') : tr('Здесь нет треков такого типа.')}
+            {tracks.length === 0 ? tr('В библиотеке пока нет треков: добавьте папку с музыкой в настройках.') : searching ? (!needle && looserHint(tagFilter)) || tr('Ничего не найдено. Попробуйте «Все типы» или другое слово.') : tr('Здесь нет треков такого типа.')}
           </p>
         )}
       </div>
@@ -235,7 +231,8 @@ export function TrackRows({ list, preview, empty }: { list: Track[]; preview?: P
   if (!list.length) return <p className="px-2 py-10 text-center text-sm text-ink-3">{empty}</p>;
   return (
     <ul className="overflow-hidden rounded-xl border border-line bg-panel">
-      {list.map((t) => (
+      {list.length > DRAWN && <li className="border-b border-line px-3 py-1.5 text-xs text-ink-3">{tr`Показаны первые ${DRAWN} из ${list.length}`}</li>}
+      {list.slice(0, DRAWN).map((t) => (
         <li key={t.id} className="flex min-w-0 items-center gap-3 border-b border-line px-2 py-1.5">
           <Cover t={t} px={40} className="size-10 shrink-0 rounded-md border border-line" />
           <span className="min-w-0 flex-1">

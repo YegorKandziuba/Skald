@@ -1,6 +1,6 @@
 // Shared bits of the console UI: icons, track kind labels and tag chips.
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { Tag, Track, TrackKind, TransitionPreset } from '@skald/shared';
+import type { Track, TrackKind, TransitionPreset } from '@skald/shared';
 import { api } from './api.ts';
 import { tr } from './i18n.ts';
 
@@ -67,8 +67,7 @@ export function tagStyle(color: string | null | undefined): CSSProperties {
   return { borderColor: `${color}99`, background: `${color}26` };
 }
 
-export function TagChip({ name, tags, onRemove, small }: { name: string; tags: Tag[]; onRemove?: () => void; small?: boolean }) {
-  const color = tags.find((t) => t.name === name)?.color;
+export function TagChip({ name, color, onRemove, small }: { name: string; color?: string; onRemove?: () => void; small?: boolean }) {
   return (
     <span style={tagStyle(color)} className={`inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-panel-2 text-ink-2 ${small ? 'px-1.5 py-px text-xs' : 'px-2 py-0.5 text-xs'}`}>
       <span className="truncate">{name}</span>

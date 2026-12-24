@@ -1,5 +1,5 @@
 // What pressing a pad does, for each pad type, and what pressing it again does while it still plays.
-import { padRepress, type Pad, type PadWhere, type PoolPadConfig, type Repress } from '@skald/shared';
+import { padRepress, tagRulesLabel, type Pad, type PadWhere, type PoolPadConfig, type Repress } from '@skald/shared';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { PlaybackService } from '../playback/service.ts';
 import type { QueueService } from '../playlists/queue.ts';
@@ -147,10 +147,10 @@ export class PadRunner {
 
   /** A track from the pool, not the one playing in that place now (the decks at the table, the room's music in a room). */
   #draw(padId: number, cfg: PoolPadConfig, where?: PadWhere): string {
-    const pool = this.repo.list({ kind: cfg.kind, tags: cfg.tags })
+    const pool = this.repo.list({ kind: cfg.kind, tags: cfg.tags, not: cfg.not, match: cfg.match })
       .filter((t) => t.cacheStatus === 'ready' && !t.missing)
       .map((t) => t.id);
-    if (!pool.length) throw new BoardError(`В пуле нет готовых треков с тегами ${cfg.tags.map((n) => `«${n}»`).join(' + ') || '(теги не выбраны)'}`);
+    if (!pool.length) throw new BoardError(`В пуле нет готовых треков с тегами ${tagRulesLabel(cfg) || '(теги не выбраны)'}`);
     const current = pool.filter((id) => (!where && this.playback.musicAudible(id)) || this.playback.soundsOf(id, where).length);
     let bag = (this.#bags.get(padId) ?? []).filter((id) => pool.includes(id) && !current.includes(id));
     if (!bag.length) {

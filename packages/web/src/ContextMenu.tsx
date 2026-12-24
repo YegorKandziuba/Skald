@@ -1,6 +1,6 @@
 // Right-click (or long-press) menu: one at a time, opened through the store, drawn by the app.
 // What each kind of thing offers is in menus.ts (tracks, folders of the library), playlistMenus.ts and padMenus.ts.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useStore } from './store.ts';
 
@@ -9,6 +9,8 @@ export type MenuEntry =
   | { label: string; onClick: () => void; checked?: boolean; disabled?: boolean; hint?: string; danger?: boolean; /** Levels to set it in (a folder in a folder). */ indent?: number }
   | { section: string }
   | { divider: true }
+  /** Something of its own (the tags with their categories); `id` keeps its state while the entries around it change. */
+  | { id: string; node: ReactNode }
   /** A field: empty to add things (stays open), or with `initial` to rename (Enter saves and closes). */
   | { input: string; onSubmit: (value: string) => void; initial?: string };
 
@@ -63,6 +65,14 @@ export function ContextMenuHost() {
     const left = Math.max(8, Math.min(menu.x, window.innerWidth - r.width - 8));
     const top = Math.max(8, Math.min(menu.y, window.innerHeight - r.height - 8));
     setPos({ left, top });
+    // Unfolding something makes the menu taller: it moves up, so that its end stays on the screen.
+    const box = ref.current;
+    const grown = new ResizeObserver(() => {
+      const most = Math.max(8, window.innerHeight - box.getBoundingClientRect().height - 8);
+      setPos((p) => (p && p.top > most ? { ...p, top: most } : p));
+    });
+    grown.observe(box);
+    return () => grown.disconnect();
   }, [menu]);
 
   useEffect(() => {
@@ -82,6 +92,7 @@ export function ContextMenuHost() {
         className="fixed z-[1011] max-h-[80vh] w-64 overflow-y-auto rounded-lg border border-line bg-panel py-1 shadow-2xl">
         <div className="truncate border-b border-line px-3 pb-1.5 pt-1 text-xs font-semibold text-ink-2" title={menu.title}>{menu.title}</div>
         {menu.entries().map((entry, i) => {
+          if ('node' in entry) return <div key={entry.id}>{entry.node}</div>;
           if ('divider' in entry) return <div key={i} className="my-1 border-t border-line" />;
           if ('section' in entry) return <div key={i} className="px-3 pb-0.5 pt-2 text-xs uppercase tracking-wider text-ink-3">{entry.section}</div>;
           if ('input' in entry) return <InputEntry key={i} placeholder={entry.input} onSubmit={entry.onSubmit} initial={entry.initial} close={close} />;

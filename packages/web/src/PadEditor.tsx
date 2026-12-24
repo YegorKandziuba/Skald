@@ -4,8 +4,8 @@
 // On top of the left side the pad itself is drawn as it will look on the board, and changes as you edit.
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  dbToGain, PAD_TYPES, padFamily, playGainDb, type PadKindOf,
-  type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PadWhere, type PoolPadConfig, type SceneRef, type ScenePadConfig,
+  dbToGain, hasTagRules, PAD_TYPES, padFamily, playGainDb, tagRulesLabel, tagsFit, type PadKindOf,
+  type LayerPadConfig, type Pad, type PadConfigFor, type PadInput, type PadType, type PadWhere, type SceneRef, type ScenePadConfig,
   type SfxPadConfig, type Track, type TrackKind, type TrackPadConfig, type TransitionPreset,
 } from '@skald/shared';
 import { Dialog } from './Dialog.tsx';
@@ -17,11 +17,12 @@ import { StudioPad } from './console/StudioPad.tsx';
 import { PlaylistOptions } from './PlaylistShelf.tsx';
 import { useStore } from './store.ts';
 import { useStudio } from './theme.ts';
-import { Cover, fmt, Icon, KIND_LABEL, TAG_COLORS, tagStyle, TRANSITION_LABEL, type IconName } from './ui.tsx';
+import { Cover, fmt, Icon, KIND_LABEL, TAG_COLORS, TRANSITION_LABEL, type IconName } from './ui.tsx';
 import { tr } from './i18n.ts';
 import { usePadPlace, usePeople } from './players.ts';
 import { repressHint, RepressSelect, useRepressDefaults } from './repress.tsx';
 import { ScenePicker } from './scenes.tsx';
+import { TagFilter } from './tags.tsx';
 
 const PRESET_LABEL = TRANSITION_LABEL;
 
@@ -164,7 +165,6 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   pageId: number; slot: number; pad: Pad | null; cells: number; onClose: () => void; preview?: Preview;
 }) {
   const tracks = useStore((s) => s.tracks);
-  const tags = useStore((s) => s.tags);
   const playlists = useStore((s) => s.playlists);
   const playback = useStore((s) => s.playback);
   const [type, setType] = useState<PadType>(pad?.type ?? 'track');
@@ -191,7 +191,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
     setSide('pad');
   };
   const pool = drafts.tag_pool;
-  const poolCount = tracks.filter((t) => t.kind === pool.kind && pool.tags.every((n) => t.tags.includes(n)) && t.cacheStatus === 'ready').length;
+  const poolSet = hasTagRules(pool);
   const scene = drafts.ambience_scene;
   const ambienceTracks = tracks.filter((t) => t.kind === 'ambience');
   const toggleLayer = (t: Track) => {
@@ -202,7 +202,8 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   };
   const one = type === 'track' || type === 'ambience_layer' || type === 'sfx' ? type : null;
   const picked = useMemo(() => new Set(one ? [drafts[one].trackId] : type === 'ambience_scene' ? scene.layers.map((l) => l.trackId) : []), [one, type, drafts, scene.layers]);
-  const poolList = useMemo(() => tracks.filter((t) => t.kind === pool.kind && pool.tags.length > 0 && pool.tags.every((n) => t.tags.includes(n))), [tracks, pool.kind, pool.tags]);
+  const poolList = useMemo(() => (hasTagRules(pool) ? tracks.filter((t) => t.kind === pool.kind && tagsFit(t.tags, pool)) : []), [tracks, pool]);
+  const poolCount = poolList.filter((t) => t.cacheStatus === 'ready' && !t.missing).length;
   const list = playlists.find((p) => p.id === drafts.playlist.playlistId);
   const listTracks = (list?.trackIds ?? []).map((id) => byId.get(id)).filter((t): t is Track => !!t);
   const moreLabel = type === 'tag_pool' ? tr`Треки пула · ${poolList.length}` : type === 'playlist' ? tr('Треки плейлиста') : tr('Библиотека');
@@ -212,7 +213,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
       case 'track': return byId.get(drafts.track.trackId)?.title;
       case 'ambience_layer': return byId.get(drafts.ambience_layer.trackId)?.title;
       case 'sfx': return byId.get(drafts.sfx.trackId)?.title;
-      case 'tag_pool': return pool.tags.join(' + ');
+      case 'tag_pool': return tagRulesLabel(pool);
       case 'playlist': return playlists.find((p) => p.id === drafts.playlist.playlistId)?.name;
       case 'ambience_scene': return tr('Сцена');
     }
@@ -222,7 +223,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
     setError(null);
     const config = { ...drafts[type], ...(scenes.length ? { scenes } : {}) };
     if ('trackId' in config && !config.trackId) return setError(tr('Выберите трек'));
-    if (type === 'tag_pool' && !pool.tags.length) return setError(tr('Выберите хотя бы один тег'));
+    if (type === 'tag_pool' && !poolSet) return setError(tr('Выберите хотя бы один тег'));
     if (type === 'playlist' && !playlists.some((p) => p.id === drafts.playlist.playlistId)) return setError(tr('Выберите плейлист'));
     if (type === 'ambience_scene' && !scene.layers.length) return setError(tr('Добавьте в сцену хотя бы один слой'));
     const input = { type, label: (label.trim() || autoLabel() || PAD_LABEL[type]).slice(0, 60), color, config } as PadInput;
@@ -262,7 +263,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   const pageName = useStore((st) => st.board?.projects.flatMap((p) => p.pages).find((g) => g.id === pageId)?.name);
   const family = padFamily({ type, config: drafts[type] } as PadKindOf);
   const shown = { id: pad?.id ?? 0, pageId, slot, type, label: label.trim() || autoLabel() || PAD_LABEL[type], color, config: { ...drafts[type], ...(scenes.length ? { scenes } : {}) } } as Pad;
-  const unset = one ? !drafts[one].trackId : type === 'playlist' ? !list : type === 'tag_pool' ? !pool.tags.length : !scene.layers.length;
+  const unset = one ? !drafts[one].trackId : type === 'playlist' ? !list : type === 'tag_pool' ? !poolSet : !scene.layers.length;
   const subtitle = unset ? tr('ещё не выбрано') : padSubtitle(shown, byId, () => poolList.length, playlists, place);
   const missing = !unset && padTracksMissing(shown, byId, playlists);
   const accent = color ?? PAD_DEFAULT_COLOR[type];
@@ -351,17 +352,8 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
 
             {type === 'tag_pool' && (
               <div className="space-y-2">
-                <div className="flex flex-wrap gap-1.5" aria-label={tr('Теги пула')}>
-                  {tags.map((t) => {
-                    const on = pool.tags.includes(t.name);
-                    return (
-                      <button key={t.id} type="button" aria-pressed={on} onClick={() => set('tag_pool', { tags: on ? pool.tags.filter((n) => n !== t.name) : [...pool.tags, t.name] } as Partial<PoolPadConfig>)}
-                        style={on ? tagStyle(t.color ?? '#a9b3be') : undefined} className={`rounded-full border px-3 py-1.5 text-sm ${on ? 'text-ink' : 'border-line text-ink-3 hover:text-ink'}`}>{t.name}</button>
-                    );
-                  })}
-                  {!tags.length && <p className="text-[13px] text-ink-3">{tr('Тегов пока нет: создайте их в библиотеке («Теги»).')}</p>}
-                </div>
-                <p className={`text-[13px] leading-snug ${poolCount ? 'text-ink-3' : 'text-warn'}`}>{tr`Подходит треков: ${poolCount}. Нажатие играет случайный из них, повторное — следующий.`}</p>
+                <TagFilter fixed value={pool} onChange={({ tags, not, match }) => { set('tag_pool', { tags, not, match }); setError(null); }} />
+                <p className={`text-[13px] leading-snug ${poolCount || !poolSet ? 'text-ink-3' : 'text-warn'}`}>{poolSet ? tr`Подходит треков: ${poolCount}. Нажатие играет случайный из них, повторное — следующий.` : tr('Отметьте, какие теги нужны, а какие нет: пэд будет играть случайный подходящий трек.')}</p>
               </div>
             )}
 
@@ -451,9 +443,9 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
           {type === 'tag_pool' && (
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
               <p className="mb-2 px-1 text-[13px] text-ink-3">
-                {pool.tags.length ? tr`Пэд играет случайный из этих треков (${KIND_LABEL[pool.kind].toLowerCase()} с тегами ${pool.tags.join(' + ')}).` : tr('Выберите теги слева: здесь появятся треки, из которых пэд берёт случайный.')}
+                {poolSet ? tr`Пэд играет случайный из этих треков (${KIND_LABEL[pool.kind].toLowerCase()}: ${tagRulesLabel(pool)}).` : tr('Выберите теги слева: здесь появятся треки, из которых пэд берёт случайный.')}
               </p>
-              <TrackRows list={poolList} preview={preview} empty={pool.tags.length ? tr('Таких треков нет: попробуйте другие теги или тип.') : ''} />
+              <TrackRows list={poolList} preview={preview} empty={poolSet ? tr('Таких треков нет: попробуйте другие теги или тип.') : ''} />
             </div>
           )}
           {type === 'playlist' && (

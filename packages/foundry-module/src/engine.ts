@@ -15,6 +15,7 @@ import {
   type Audience, type AudioCommand, type BusId, type DeckId, type ParamId, type PlaybackSnapshot, type Ramp, type SoundState,
 } from '@skald/shared';
 import { LoopPlayer } from './loop.ts';
+import { createSound } from './sound.ts';
 
 interface Bus {
   input: GainNode;
@@ -635,7 +636,7 @@ export class AudioEngine {
       const spare = take();
       if (spare) return spare;
     }
-    const sound = new foundry.audio.Sound(src, { context: ctx });
+    const sound = createSound(src, ctx);
     const p = sound.load().then(() => undefined);
     this.#loads.set(src, p);
     try { await p; } finally { if (this.#loads.get(src) === p) this.#loads.delete(src); }
@@ -647,7 +648,7 @@ export class AudioEngine {
   #preload(src: string, bus: BusId) {
     const ctx = this.#ctx(bus);
     if (!ctx || this.#spare.has(src) || this.#loads.has(src)) return;
-    const sound = new foundry.audio.Sound(src, { context: ctx });
+    const sound = createSound(src, ctx);
     const p = sound.load().then(() => {
       if (!sound.loaded || sound.failed) return;
       this.#spare.set(src, sound);

@@ -129,7 +129,7 @@ export class DeckPanel {
           : '<span></span>'}
         <button type="button" data-ad-action="fade" ${anything ? '' : 'disabled'} data-tooltip="${tr('Всё затихает за 2,5 секунды')}"><i class="fa-solid fa-volume-low"></i>${tr('Плавный стоп')}</button>
         <button type="button" class="ad-danger" data-ad-action="hard" ${anything ? '' : 'disabled'} data-tooltip="${tr('Полная тишина сразу')}"><i class="fa-solid fa-stop"></i>${tr('Стоп')}</button>
-        <button type="button" class="ad-pads" data-ad-action="pads" aria-expanded="${this.pads.isOpen}" data-tooltip="${this.pads.isOpen ? tr('Закрыть пэды') : tr('Пэды с пульта: окно под кнопкой')}">
+        <button type="button" class="ad-pads" data-ad-action="pads" aria-expanded="${this.pads.isOpen}" data-tooltip="${this.pads.isOpen ? tr('Закрыть пэды') : tr('Пэды с пульта в отдельном окне')}">
           <i class="fa-solid fa-table-cells-large"></i>${tr('Пэды')}<i class="fa-solid ${this.pads.isOpen ? 'fa-chevron-down' : 'fa-chevron-up'}"></i></button>
       </div>`;
   }

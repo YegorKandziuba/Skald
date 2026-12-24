@@ -3,6 +3,8 @@ export class JobQueue {
   #pending: { key: string; run: () => Promise<void> }[] = [];
   #keys = new Set<string>();
   #active = 0;
+  #closed = false;
+  #idle: (() => void)[] = [];
   done = 0;
   failed = 0;
 
@@ -12,11 +14,18 @@ export class JobQueue {
   get active() { return this.#active; }
 
   push(key: string, run: () => Promise<void>) {
-    if (this.#keys.has(key)) return;
+    if (this.#closed || this.#keys.has(key)) return;
     this.#keys.add(key);
     this.#pending.push({ key, run });
     this.onChange();
     this.#pump();
+  }
+
+  /** Take no more jobs and forget the waiting ones; resolves once those under way have ended. */
+  close(): Promise<void> {
+    this.#closed = true;
+    this.#pending = [];
+    return this.#active === 0 ? Promise.resolve() : new Promise((done) => this.#idle.push(done));
   }
 
   #pump() {
@@ -31,6 +40,7 @@ export class JobQueue {
           this.#keys.delete(job.key);
           this.onChange();
           this.#pump();
+          if (this.#active === 0) for (const done of this.#idle.splice(0)) done();
         });
     }
   }

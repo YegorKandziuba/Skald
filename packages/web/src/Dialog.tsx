@@ -10,6 +10,25 @@ let opened = 0;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** A small window over a dialog (a palette, emoji): while it is open, Escape closes it and not the dialog under it. */
+export function useOnTop(onEscape: () => void) {
+  const [id] = useState(() => Symbol('popover'));
+  const latest = useRef(onEscape);
+  latest.current = onEscape;
+  useEffect(() => {
+    stack.push(id);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || stack[stack.length - 1] !== id) return;
+      e.preventDefault();
+      // Immediate: the window below listens in the same place, and by its turn it would be on top already.
+      e.stopImmediatePropagation();
+      latest.current();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('keydown', key, true); const i = stack.indexOf(id); if (i >= 0) stack.splice(i, 1); };
+  }, [id]);
+}
+
 export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, children }: {
   onClose: () => void;
   /** Unsaved changes: closing asks first. */
@@ -44,7 +63,7 @@ export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== id) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
       if (e.key !== 'Tab' || !panel.current) return;
       const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
       if (!items.length) return;

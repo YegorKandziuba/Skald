@@ -2,19 +2,20 @@
 // and a select mode to tag or retype many tracks at once.
 import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { albumOf } from './albums.ts';
-import { Dialog } from './Dialog.tsx';
 import { useMenu } from './ContextMenu.tsx';
 import { dragTracks } from './dnd.ts';
 import { folderMenu, retryTracks, trackMenu } from './menus.ts';
+import { askRemoveTracks } from './removal.ts';
 import { TrackInfo } from './TrackInfo.tsx';
 import type { DeckId, Track, TrackKind } from '@skald/shared';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
-import { TagInput, tagTracks } from './TrackPanel.tsx';
+import { TagManager } from './TagManager.tsx';
+import { looserHint, openTagPicker, passesTags, TagFilter, tagFilterLabel, tagFilterOn, useTagFilter } from './tags.tsx';
 import { PlaylistSelect } from './Playlists.tsx';
 import { trackMatches, usePref } from './util.ts';
-import { Cover, fmt, Icon, KIND_CLASS, KIND_DOT, KIND_LABEL, Placeholder, TAG_COLORS, TagChip, tagStyle } from './ui.tsx';
-import { plural, tr } from './i18n.ts';
+import { Cover, fmt, Icon, KIND_CLASS, KIND_DOT, KIND_LABEL, Placeholder, TagChip } from './ui.tsx';
+import { plural, tr, translate } from './i18n.ts';
 
 type View = 'grid' | 'list';
 
@@ -75,7 +76,7 @@ function StatusBadge({ t }: { t: Track }) {
   if (t.cacheStatus === 'error') {
     return (
       <button type="button" onClick={(e) => { e.stopPropagation(); retryTracks([t.id]); }}
-        title={tr`Не удалось подготовить трек: ${t.cacheError ?? '?'}\nНажмите, чтобы попробовать ещё раз.`}
+        title={tr`Не удалось подготовить трек: ${translate(t.cacheError ?? '?')}\nНажмите, чтобы попробовать ещё раз.`}
         className="rounded text-xs text-err underline decoration-dotted underline-offset-2 hover:text-ink">{tr('ошибка, повторить')}</button>
     );
   }
@@ -104,7 +105,7 @@ function PickBox({ picked }: { picked: boolean }) {
 }
 
 function TrackRow({ t, active, previewing, selecting, picked, onOpen, onPreview, onMenu, dragIds }: ItemProps) {
-  const tags = useStore((s) => s.tags);
+  const colors = useStore((s) => s.tagColors);
   const ready = t.cacheStatus === 'ready' && !t.missing;
   return (
     <li onContextMenu={onMenu} draggable onDragStart={(e) => dragTracks(e, dragIds(), t.title)}
@@ -119,7 +120,7 @@ function TrackRow({ t, active, previewing, selecting, picked, onOpen, onPreview,
             <span className="truncate">· {t.artist ?? tr('без исполнителя')}{t.cueStartSec > 0 ? tr` · старт ${fmt(t.cueStartSec)}` : ''}</span>
           </span>
           {t.tags.length > 0 && (
-            <span className="mt-1 hidden min-w-0 flex-wrap gap-1 sm:flex">{t.tags.slice(0, 4).map((n) => <TagChip key={n} name={n} tags={tags} small />)}{t.tags.length > 4 && <span className="text-xs text-ink-3">+{t.tags.length - 4}</span>}</span>
+            <span className="mt-1 hidden min-w-0 flex-wrap gap-1 sm:flex">{t.tags.slice(0, 4).map((n) => <TagChip key={n} name={n} color={colors.get(n)} small />)}{t.tags.length > 4 && <span className="text-xs text-ink-3">+{t.tags.length - 4}</span>}</span>
           )}
         </span>
       </button>
@@ -186,66 +187,9 @@ function FolderTile({ f, onOpen, hint, onMenu }: { f: Folder; onOpen: () => void
   );
 }
 
-function TagManager({ onClose }: { onClose: () => void }) {
-  const tags = useStore((s) => s.tags);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState<string>(TAG_COLORS[0]!);
-  const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
-  const create = () => {
-    const n = name.trim();
-    if (!n) return;
-    api.createTag(n, color).then(() => setName('')).catch(fail);
-  };
-  return (
-    <Dialog onClose={onClose} dirty={false} labelledBy="tags-title" panelClass="max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-panel shadow-2xl">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 id="tags-title" className="text-sm font-semibold uppercase tracking-wider text-ink-2">{tr('Теги')}</h2>
-          <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}><Icon name="close" /></button>
-        </div>
-        <div className="space-y-2 px-4 py-3">
-          <p className="text-xs text-ink-3">{tr('Теги помогают искать треки: «Битва», «Город», «Таверна». Назначить тег можно в панели трека или сразу нескольким трекам через «Выбрать».')}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} placeholder={tr('Новый тег')} aria-label={tr('Имя нового тега')}
-              className="min-w-0 flex-1 basis-full rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3 sm:basis-auto" />
-            <div className="flex gap-1" role="radiogroup" aria-label={tr('Цвет')}>
-              {TAG_COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={tr`Цвет ${c}`} onClick={() => setColor(c)}
-                  className={`size-6 rounded-full border-2 ${color === c ? 'border-ink' : 'border-transparent'}`} style={{ background: c }} />
-              ))}
-            </div>
-            <button type="button" onClick={create} disabled={!name.trim()} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg disabled:opacity-40">{tr('Создать')}</button>
-          </div>
-        </div>
-        <ul className="divide-y divide-line border-t border-line">
-          {tags.map((t) => (
-            <li key={t.id} className="flex items-center gap-2 px-4 py-2">
-              <button type="button" aria-label={tr('Сменить цвет')} title={tr('Сменить цвет')} className="size-5 shrink-0 rounded-full border border-line"
-                style={{ background: t.color ?? 'transparent' }}
-                onClick={() => { const i = TAG_COLORS.indexOf(t.color ?? ''); api.updateTag(t.id, { color: TAG_COLORS[(i + 1) % TAG_COLORS.length] }).catch(fail); }} />
-              <input defaultValue={t.name} aria-label={tr`Имя тега ${t.name}`}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t.name) api.updateTag(t.id, { name: v }).catch((err) => { e.target.value = t.name; fail(err); }); else e.target.value = t.name; }}
-                className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none hover:border-line focus:border-ink-3" />
-              <span className="shrink-0 text-xs text-ink-3">{tracksWord(t.count)}</span>
-              <button type="button" className="shrink-0 rounded-md px-2 py-1 text-xs text-ink-3 hover:text-err"
-                onClick={() => { if (window.confirm(tr`Удалить тег «${t.name}»? Он снимется с ${tracksWord(t.count)}. Сами треки останутся.`)) api.deleteTag(t.id).catch(fail); }}>
-                {tr('Удалить')}
-              </button>
-            </li>
-          ))}
-          {!tags.length && <li className="px-4 py-4 text-sm text-ink-3">{tr('Тегов пока нет.')}</li>}
-        </ul>
-    </Dialog>
-  );
-}
-
 /** Actions for the tracks picked in select mode. */
 function BatchBar({ ids, visible, onPickAll, onDone }: { ids: string[]; visible: number; onPickAll: () => void; onDone: () => void }) {
   const tracks = useStore((s) => s.tracks);
-  const present = useMemo(() => {
-    const set = new Set(ids);
-    return [...new Set(tracks.filter((t) => set.has(t.id)).flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b, 'ru'));
-  }, [tracks, ids]);
   const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
   const sel = 'rounded-md border border-line bg-bg px-2 py-1.5 text-xs text-ink disabled:opacity-40';
   const none = ids.length === 0;
@@ -254,11 +198,8 @@ function BatchBar({ ids, visible, onPickAll, onDone }: { ids: string[]; visible:
       <span className="font-semibold text-ink">{tr('Выбрано:')} {ids.length}</span>
       <button type="button" onClick={onPickAll} className="rounded-md border border-line px-2 py-1.5 hover:text-ink">{tr`Все на экране (${visible})`}</button>
       <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
-      {!none && <TagInput placeholder={tr('+ тег выбранным')} onAdd={(n) => void tagTracks(ids, { add: [n] })} />}
-      <select disabled={none || !present.length} value="" onChange={(e) => e.target.value && void tagTracks(ids, { remove: [e.target.value] })} aria-label={tr('Снять тег')} className={sel}>
-        <option value="">{tr('− снять тег')}</option>
-        {present.map((n) => <option key={n} value={n}>{n}</option>)}
-      </select>
+      <button type="button" disabled={none} onClick={() => openTagPicker(ids)} title={tr('Дать теги выбранным трекам или снять их')}
+        className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 hover:text-ink disabled:opacity-40"><Icon name="tag" className="size-3.5" />{tr('Теги…')}</button>
       <PlaylistSelect trackIds={ids} disabled={none} label={tr('+ в плейлист')} />
       <select disabled={none} value="" onChange={(e) => e.target.value && api.batch({ ids, kind: e.target.value as TrackKind }).catch(fail)} aria-label={tr('Тип')} className={sel}>
         <option value="">{tr('Тип…')}</option>
@@ -271,6 +212,8 @@ function BatchBar({ ids, visible, onPickAll, onDone }: { ids: string[]; visible:
         <option value="loop">{tr('По кругу')}</option>
         <option value="shot">{tr('Один раз')}</option>
       </select>
+      <button type="button" disabled={none} onClick={() => void askRemoveTracks(ids)} title={tr('Удалить выбранные треки из библиотеки; файлы на диске останутся')}
+        className="rounded-md border border-line px-2 py-1.5 hover:border-err/60 hover:text-err disabled:opacity-40">{tr('Удалить…')}</button>
       <button type="button" onClick={onDone} className="ml-auto rounded-md bg-ink px-3 py-1.5 font-semibold text-bg">{tr('Готово')}</button>
     </div>
   );
@@ -286,7 +229,6 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
   onPreview: (t: Track) => void;
 }) {
   const tracks = useStore((s) => s.tracks);
-  const tags = useStore((s) => s.tags);
   // Search results and loose tracks keep one view; inside an album rows read best, so it has its own (rows by default).
   const [topView, setTopView] = usePref<View>('skald.view', 'list');
   const [albumView, setAlbumView] = usePref<View>('skald.view.album', 'list');
@@ -294,7 +236,7 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
   const [folderMode, setFolderMode] = usePref<'tree' | 'flat'>('skald.folderMode', 'flat');
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<TrackKind | 'all'>('all');
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const [tagFilter, setTagFilter] = useTagFilter();
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [tagsOpen, setTagsOpen] = useState(false);
@@ -303,16 +245,21 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
   const infoTrack = infoId ? tracks.find((t) => t.id === infoId) ?? null : null;
   const selectIds = (ids: string[]) => { setSelecting(true); setPicked(new Set(ids)); };
 
-  // A filter tag that was deleted or renamed stops filtering.
-  useEffect(() => { setTagFilter((f) => f.filter((n) => tags.some((t) => t.name === n))); }, [tags]);
-
+  // A picked track taken out of the library is not picked any more.
+  useEffect(() => {
+    setPicked((p) => {
+      if (!p.size) return p;
+      const here = new Set(tracks.filter((t) => p.has(t.id)).map((t) => t.id));
+      return here.size === p.size ? p : here;
+    });
+  }, [tracks]);
   const filtered = useMemo(
-    () => tracks.filter((t) => (kind === 'all' || t.kind === kind) && tagFilter.every((n) => t.tags.includes(n))),
+    () => tracks.filter((t) => (kind === 'all' || t.kind === kind) && passesTags(t.tags, tagFilter)),
     [tracks, kind, tagFilter],
   );
   // The box answers at once; the list follows when React has a moment, so typing never waits for it.
   const needle = useDeferredValue(q).trim().toLowerCase();
-  const searching = !!needle || tagFilter.length > 0;
+  const searching = !!needle || tagFilterOn(tagFilter);
   // The open folder may have gone (its source folder was removed): fall back to the top.
   const folderExists = folder === '' || tracks.some((t) => t.relDir === folder || t.relDir.startsWith(`${folder}/`));
   const at = folderExists ? folder : '';
@@ -345,7 +292,7 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
   }, [searching, filtered, needle, at, folderMode]);
   // The first PAGE tracks of what is shown, and more each time the button is pressed; another search, folder or
   // filter starts again from the first page.
-  const pageKey = `${searching}|${needle}|${at}|${folderMode}|${kind}|${tagFilter.join('\n')}`;
+  const pageKey = `${searching}|${needle}|${at}|${folderMode}|${kind}|${JSON.stringify(tagFilter)}`;
   const [more, setMore] = useState({ key: '', n: PAGE });
   const limit = more.key === pageKey ? more.n : PAGE;
   const drawn = useMemo(() => (shown.length > limit ? shown.slice(0, limit) : shown), [shown, limit]);
@@ -400,32 +347,17 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-ink-3 hover:text-ink-2"><Icon name="tag" className="size-3.5" />{tr('Теги')}</button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tr('Фильтр')}>
-          {(['all', 'music', 'ambience', 'sfx'] as const).map((k) => (
-            <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
-              className={`rounded-full border px-3 py-1 text-xs ${kind === k ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`}>
-              {k === 'all' ? tr('Все') : KIND_LABEL[k]}
-            </button>
-          ))}
-          {tags.length > 0 && <span className="mx-1 h-5 w-px bg-line" />}
-          {tags.map((t) => {
-            const on = tagFilter.includes(t.name);
-            return (
-              <button key={t.id} type="button" aria-pressed={on} onClick={() => setTagFilter(on ? tagFilter.filter((n) => n !== t.name) : [...tagFilter, t.name])}
-                style={on ? tagStyle(t.color ?? '#a9b3be') : undefined}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${on ? 'text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`}>
-                {!on && t.color && <span className="size-1.5 rounded-full" style={{ background: t.color }} />}
-                {t.name}<span className="text-xs opacity-60">{t.count}</span>
-              </button>
-            );
-          })}
-          {tagFilter.length > 0 && <button type="button" onClick={() => setTagFilter([])} className="px-1.5 text-xs text-ink-3 underline-offset-2 hover:underline">{tr('сбросить')}</button>}
-        </div>
+        <TagFilter value={tagFilter} onChange={setTagFilter} startOpen lead={(['all', 'music', 'ambience', 'sfx'] as const).map((k) => (
+          <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
+            className={`rounded-full border px-3 py-1 text-xs ${kind === k ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`}>
+            {k === 'all' ? tr('Все') : KIND_LABEL[k]}
+          </button>
+        ))} />
       </div>
 
       <section className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-3">
         {searching ? (
-          <p className="mb-2 px-1 text-xs text-ink-3">{tr('Найдено:')} {tracksWord(shown.length)}{tagFilter.length ? tr` с тегами ${tagFilter.map((n) => `«${n}»`).join(' + ')}` : ''}</p>
+          <p className="mb-2 px-1 text-xs text-ink-3">{tr('Найдено:')} {tracksWord(shown.length)}{tagFilterOn(tagFilter) ? ` · ${tagFilterLabel(tagFilter)}` : ''}</p>
         ) : (
           <nav className="mb-2 flex min-w-0 flex-wrap items-center gap-1 px-1 text-sm" aria-label={tr('Папки')}>
             {at && <button type="button" onClick={() => setFolder(folderMode === 'flat' ? '' : crumbs.slice(0, -1).join('/'))} aria-label={tr('Назад')} className="mr-1 grid size-7 place-items-center rounded-md border border-line text-ink-2 hover:text-ink"><Icon name="back" /></button>}
@@ -467,7 +399,7 @@ export function Library({ previewId, previewing, onOpen, onPreview }: {
 
         {!shown.length && !subfolders.length && (
           <p className="px-2 py-10 text-center text-sm text-ink-3">
-            {tracks.length === 0 ? tr('Треков нет. Добавьте папку с музыкой в настройках (шестерёнка вверху).') : searching ? tr('Ничего не найдено.') : tr('В этой папке нет треков такого типа.')}
+            {tracks.length === 0 ? tr('Треков нет. Добавьте папку с музыкой в настройках (шестерёнка вверху).') : searching ? (!needle && looserHint(tagFilter)) || tr('Ничего не найдено.') : tr('В этой папке нет треков такого типа.')}
           </p>
         )}
       </section>

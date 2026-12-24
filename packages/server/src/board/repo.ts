@@ -139,6 +139,25 @@ export class BoardRepo {
     return changed;
   }
 
+  /**
+   * A tag got a new name: pool pads keep choosing by it. A deleted tag (`to` is null) stops keeping tracks out of a
+   * pool; as a wanted one it stays on the pad, where the editor shows it as gone: without it the pool would quietly
+   * take in every track.
+   */
+  followTag(from: string, to: string | null): number {
+    let changed = 0;
+    for (const pad of this.db.select().from(pads).all().map(toPad)) {
+      if (pad.type !== 'tag_pool') continue;
+      const { tags, not = [], ...rest } = pad.config;
+      if (to === null ? !not.includes(from) : !tags.includes(from) && !not.includes(from)) continue;
+      const next = (list: string[]) => list.map((n) => (n === from ? to : n)).filter((n): n is string => n !== null);
+      const out = next(not);
+      this.db.update(pads).set({ config: { ...rest, tags: to === null ? tags : next(tags), ...(out.length && { not: out }) } }).where(eq(pads.id, pad.id)).run();
+      changed++;
+    }
+    return changed;
+  }
+
   /** Create or replace the pad in a cell. */
   putPad(pageId: number, slot: number, input: PadInput): Pad {
     const page = this.#page(pageId);

@@ -6,6 +6,7 @@ import { Uploader } from './uploader.ts';
 import { readPlaylists } from './playlists.ts';
 import { SoundFetcher } from './sounds.ts';
 import { accessProblem, type AccessProblem } from './access.ts';
+import { AppWatch } from './watch.ts';
 import { portrait, portraitNow, portraitSrc } from './portraits.ts';
 import { foundryLang, takeLanguagePack, tr, translate, wantsPack } from './i18n.ts';
 
@@ -41,11 +42,27 @@ function worldUsers(): WorldUser[] {
 }
 /** Head start given to every client before a sound begins, so everyone starts together. */
 const LEAD_MS = 150;
+/**
+ * The app is off: the page tries again after these waits (the last one repeats). Each try that fails is a red line in
+ * the browser's console, so they are few; when the worker watches for the app (see watch.ts), only a safety net is left.
+ */
+const WAITS_MS = [2000, 8000, 30_000, 60_000];
+const WATCHED_WAIT_MS = 10 * 60_000;
+/** Coming back to the Foundry tab tries at once, but not more often than this. */
+const RETURN_MS = 10_000;
+/** The worker has this long to show that it gets through to the app as well. */
+const PROVE_MS = 15_000;
 
 export class Bridge {
   #ws: WebSocket | null = null;
   #retry = 0;
   #timer: number | undefined;
+  #triedAt = 0;
+  #watch: AppWatch | null = null;
+  /** The worker looks for the app now. */
+  #watched = false;
+  /** How many times the worker said the app was there and the page did not get through. */
+  #misled = 0;
   #everConnected = false;
   #warnedLost = false;
   connected = false;
@@ -79,16 +96,22 @@ export class Bridge {
   }
 
   start() {
+    this.#watch = new AppWatch(this.url, () => {
+      if (this.connected) this.#watch!.stop();
+      else if (this.#watched) { this.#misled++; this.#retry = 0; this.#open(); }
+    });
     this.#open();
     window.setInterval(() => this.sendScenes(), SCENES_EVERY_MS);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && !this.connected) { this.#retry = 0; this.#open(); }
+      if (document.visibilityState === 'visible' && !this.connected && !this.#watched && Date.now() - this.#triedAt > RETURN_MS) this.#open();
     });
   }
 
   #open() {
     window.clearTimeout(this.#timer);
     if (this.#ws && this.#ws.readyState <= WebSocket.OPEN) return;
+    this.#rest();
+    this.#triedAt = Date.now();
     let ws: WebSocket;
     try { ws = new WebSocket(this.url()); } catch (err) { console.error('Skald | неверный адрес сервера', err); return; }
     this.#ws = ws;
@@ -97,6 +120,9 @@ export class Bridge {
       opened = true;
       this.connected = true;
       this.#retry = 0;
+      this.#misled = 0;
+      // Whether the worker gets through too, for the next time (it is stopped by its answer).
+      if (!this.#watch!.proven) { this.#watch!.start(); window.setTimeout(() => { if (this.connected) this.#watch!.stop(); }, PROVE_MS); }
       this.#warnedLost = false;
       this.#failed = 0;
       this.problem = null;
@@ -123,8 +149,23 @@ export class Bridge {
       if (this.#everConnected && !this.#warnedLost) { ui.notifications.warn(tr('Skald: связь с пультом потеряна, переподключаюсь…')); this.#warnedLost = true; }
       // Twice in a row the app could not be reached: see whether the browser is the reason.
       if (!opened && ++this.#failed === 2) void this.#diagnose();
-      this.#timer = window.setTimeout(() => this.#open(), Math.min(15000, 1000 * 2 ** this.#retry++));
+      this.#wait();
     };
+  }
+
+  /** Not connected: leave it to the worker to find the app, or try again in a while. */
+  #wait() {
+    // Misled once (the app was just closing): the page tries by itself for a while. Twice: until it gets through.
+    const trust = !this.#misled || (this.#misled === 1 && this.#retry >= WAITS_MS.length);
+    this.#watched = trust && this.#watch!.reliable;
+    if (this.#watched) this.#watch!.start();
+    this.#timer = window.setTimeout(() => this.#open(), this.#watched ? WATCHED_WAIT_MS : WAITS_MS[Math.min(this.#retry++, WAITS_MS.length - 1)]);
+  }
+
+  /** The page tries by itself now: the worker rests. */
+  #rest() {
+    this.#watched = false;
+    this.#watch?.stop();
   }
 
   #lastStatus = '';

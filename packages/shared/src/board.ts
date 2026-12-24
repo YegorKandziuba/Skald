@@ -1,10 +1,10 @@
 // Soundboard: projects hold pages, pages hold a fixed grid of pads. Empty cells keep their place.
-import type { TrackKind } from './models.ts';
+import type { TagRules, TrackKind } from './models.ts';
 import type { TransitionPreset } from './ws.ts';
 
 /**
  * - track: a music track, through a transition or just loaded onto the free deck;
- * - tag_pool: a random track (never the same twice in a row) from the tracks that have all the tags;
+ * - tag_pool: a random track (never the same twice in a row) from the tracks its tags let through;
  * - ambience_layer: one ambience layer on and off;
  * - ambience_scene: a whole ambience mix: missing layers fade in, the rest fade out;
  * - playlist: start a playlist through the decks;
@@ -78,7 +78,7 @@ export interface TrackPadConfig extends PadCommon {
   /** In a room the track becomes the room's music (the decks stay with the table). */
   where?: PadWhere;
 }
-export interface PoolPadConfig extends PadCommon { tags: string[]; kind: TrackKind; preset: TransitionPreset | null; where?: PadWhere }
+export interface PoolPadConfig extends PadCommon, TagRules { kind: TrackKind; preset: TransitionPreset | null; where?: PadWhere }
 /** `where`: a room only (a playlist is music, and music is not whispered). */
 export interface PlaylistPadConfig extends PadCommon { playlistId: number; where?: PadWhere }
 export interface LayerPadConfig extends PadCommon { trackId: string; volume: number; where?: PadWhere }

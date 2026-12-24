@@ -66,13 +66,50 @@ export const playGainDb = (t: Pick<Track, 'gainOffsetDb' | 'normGainDb'>) => t.g
 export interface Tag {
   id: number;
   name: string;
+  /** Its own colour; null: the colour of its category. */
   color: string | null;
   count: number;
+  /** The category it is sorted into; null: none. */
+  categoryId: number | null;
 }
 
-export interface LibraryQuery {
+/** A shelf for tags ("Scene", "Mood"): the lists of tags are laid out by it, in the order the user gave. */
+export interface TagCategory {
+  id: number;
+  name: string;
+  color: string | null;
+}
+
+/** 'all': a track needs every chosen tag (strict); 'any': one of them is enough (loose). */
+export type TagMatch = 'all' | 'any';
+
+/** Which tracks a choice of tags lets through: in the library's filter, in the pickers and on a pool pad. */
+export interface TagRules {
+  /** Wanted tags; none — any track. */
+  tags: string[];
+  /** Unwanted tags: a track with one of them is out, whatever the match. */
+  not?: string[];
+  /** Absent: 'all', as it was before there was a choice. */
+  match?: TagMatch;
+}
+
+export const hasTagRules = (r: TagRules) => r.tags.length > 0 || !!r.not?.length;
+
+export function tagsFit(has: readonly string[], r: TagRules): boolean {
+  if (r.not?.some((n) => has.includes(n))) return false;
+  if (!r.tags.length) return true;
+  return r.match === 'any' ? r.tags.some((n) => has.includes(n)) : r.tags.every((n) => has.includes(n));
+}
+
+/** The choice in one line, the same in every language: "Бой + Эпик − Песня" (all of them), "Бой / Босс" (any). */
+export function tagRulesLabel(r: TagRules): string {
+  const wanted = r.tags.join(r.match === 'any' ? ' / ' : ' + ');
+  const not = (r.not ?? []).map((n) => `− ${n}`).join(' ');
+  return [wanted, not].filter(Boolean).join(' ');
+}
+
+export interface LibraryQuery extends Partial<TagRules> {
   q?: string;
-  tags?: string[];
   kind?: TrackKind;
   dir?: string;
 }
@@ -113,6 +150,21 @@ export interface BatchPatch extends Pick<TrackPatch, 'kind' | 'playback' | 'gain
   addTags?: string[];
   removeTags?: string[];
 }
+
+/** What came of taking tracks out of the library: `playing` are the titles that sound now and were left in it. */
+export interface RemoveResult { removed: number; playing: string[] }
+
+/** A track taken out of the library; its file is still on the disk and the track can be brought back. */
+export interface RemovedTrack {
+  key: string;
+  title: string;
+  /** Its folder, as the library showed it. */
+  relDir: string;
+  removedAt: string;
+}
+
+/** What came of bringing tracks back: `notFound` had no readable file any more. */
+export interface RestoreResult { restored: number; notFound: number }
 
 export interface ScanStatus {
   scanning: boolean;

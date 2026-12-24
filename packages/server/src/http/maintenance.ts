@@ -42,7 +42,9 @@ interface LibraryBackup {
   version: 1;
   exportedAt: string;
   tracks: BackupTrack[];
-  tags: { name: string; color: string | null }[];
+  /** `category` (since 0.16.2): the name of the one it is sorted into. */
+  tags: { name: string; color: string | null; category?: string | null }[];
+  tagCategories?: { name: string; color: string | null }[];
   playlists: Playlist[];
   /** Since 0.16: the folders the playlists' folderId point at, and the folders they sit in. */
   playlistFolders?: { id: number; name: string; parentId?: number | null }[];
@@ -118,6 +120,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
   /** Everything the library knows beyond the files themselves, in one file. */
   app.get('/api/library/export', async (req, reply) => {
     const all = d.repo.list();
+    const categories = d.repo.listCategories();
     const data: LibraryBackup = {
       format: 'audio-deck-library',
       version: 1,
@@ -127,7 +130,8 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
         gainOffsetDb: t.gainOffsetDb, duck: t.duck, hotCues: t.hotCues, cueNames: t.cueNames, tags: t.tags,
         edits: Object.fromEntries(t.userFields.filter((f) => (EDITABLE as readonly string[]).includes(f)).map((f) => [f, t[f as (typeof EDITABLE)[number]]])),
       })),
-      tags: d.repo.listTags().map((t) => ({ name: t.name, color: t.color })),
+      tags: d.repo.listTags().map((t) => ({ name: t.name, color: t.color, category: categories.find((c) => c.id === t.categoryId)?.name ?? null })),
+      tagCategories: categories.map((c) => ({ name: c.name, color: c.color })),
       playlists: d.playlists.list(),
       playlistFolders: d.playlists.folders().map((f) => ({ id: f.id, name: f.name, parentId: f.parentId })),
       board: d.board.export(),
@@ -162,7 +166,14 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
     let notFound = 0;
     d.db.transaction(() => {
       d.repo.ensureTags((body.tags ?? []).map((t) => t.name));
-      for (const t of body.tags ?? []) if (t.color !== undefined) d.db.update(tags).set({ color: t.color }).where(eq(tags.name, t.name)).run();
+      // Categories the library lacks are added after its own; the ones it has keep their colour and place.
+      const have = new Map(d.repo.listCategories().map((c) => [low(c.name), c.id]));
+      for (const c of body.tagCategories ?? []) if (c.name && !have.has(low(c.name))) have.set(low(c.name), d.repo.createCategory(c.name, c.color ?? null));
+      for (const t of body.tags ?? []) {
+        const categoryId = t.category ? have.get(low(t.category)) : undefined;
+        const set = { ...(t.color !== undefined && { color: t.color }), ...(categoryId !== undefined && { categoryId }) };
+        if (Object.keys(set).length) d.db.update(tags).set(set).where(eq(tags.name, t.name)).run();
+      }
       for (const bt of body.tracks) {
         const id = resolve(bt);
         if (!id) { notFound++; continue; }

@@ -36,6 +36,7 @@ Skald is distributed under the GNU GPL v3 (see [LICENSE](LICENSE)). It bundles c
 | [Zustand](https://github.com/pmndrs/zustand) | MIT |
 | [Tailwind CSS](https://tailwindcss.com/) | MIT |
 | [Vite](https://vite.dev/) (сборка) | MIT |
+| [emojibase-data](https://emojibase.dev/) (названия эмодзи; слова из Unicode CLDR) | MIT; Unicode License v3 |
 
 ## Сервер / Server
 

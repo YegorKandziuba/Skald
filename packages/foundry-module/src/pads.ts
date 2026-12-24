@@ -1,18 +1,24 @@
 // The pads window in Foundry: it hangs from the "Пэды" button of the Skald panel (its top right corner at the button),
-// over the sidebar, with a choice of project and page and the page's whole grid, empty cells too, as on the console. A press is the same as on the console (the app decides what pressing again does), so
-// the game master can run a session from one screen. It stays open until closed: pads are pressed many times.
+// over the sidebar, with a choice of project and page and the page's whole grid, empty cells too, as on the console.
+// A press is the same as on the console (the app decides what pressing again does), so the game master can run a
+// session from one screen. It stays open until closed: pads are pressed many times.
+// Dragged by its header the window leaves the button and stays where it was put, also after it is closed and opened
+// again or the page reloads; a double click on the header (or the pin) hangs it back.
 // A pad dragged onto another cell moves there, as on the console (a pad already there takes its place).
-import { PAD_COLORS, padStatus, type FoundryPadPage, type Pad, type PadType } from '@skald/shared';
+import { PAD_COLORS, padStatus, tagRulesLabel, type FoundryPadPage, type Pad, type PadType } from '@skald/shared';
 import type { Bridge } from './bridge.ts';
 import { plural, tr } from './i18n.ts';
 
 const PAGE_KEY = 'skald.pads.page';
+const PLACE_KEY = 'skald.pads.place';
 /** No answer from the app this long after asking: it is older than the module. */
 const ANSWER_MS = 2500;
 /** The window keeps this far from the screen's edges. */
 const MARGIN = 12;
 /** Between the button and the window hanging from it. */
 const GAP = 2;
+/** The pointer has to move this far before the window follows: a click on the header is not a drag. */
+const DRAG_PX = 4;
 /** What a pad of this window carries while dragged. */
 const PAD_MIME = 'application/x-skald-pad';
 
@@ -31,6 +37,16 @@ function savedPage(): number | undefined {
   try { const n = Number(localStorage.getItem(PAGE_KEY)); return n > 0 ? n : undefined; } catch { return undefined; }
 }
 
+/** Where the game master put the window, from the screen's top left corner (null: it hangs from the button). */
+interface Place { left: number; top: number }
+
+function savedPlace(): Place | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null') as Partial<Place> | null;
+    return p && Number.isFinite(p.left) && Number.isFinite(p.top) ? { left: p.left!, top: p.top! } : null;
+  } catch { return null; }
+}
+
 export class PadsWindow {
   readonly el = document.createElement('div');
   #open = false;
@@ -42,6 +58,9 @@ export class PadsWindow {
   /** The pad being dragged to another cell. */
   #dragging: number | null = null;
   #target: HTMLElement | null = null;
+  #free = savedPlace();
+  /** The header is held: where it was taken (from the window's corner), and whether the window has begun to move. */
+  #grip: { id: number; x: number; y: number; from: Place; moved: boolean } | null = null;
 
   constructor(private readonly bridge: Bridge, private readonly consoleUrl: () => string) {
     this.el.className = 'skald-pads';
@@ -61,10 +80,13 @@ export class PadsWindow {
       this.bridge.command({ type: 'cmd.pad', padId: Number(tile.dataset.pad) });
     });
     this.#dragAndDrop();
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.#open) this.close(); });
+    this.#dragWindow();
+    // Escape puts away the window hanging from the button. One set down elsewhere stays until its cross is pressed:
+    // in Foundry the same key drops a token's selection and closes sheets.
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.#open && !this.#free) this.close(); });
     window.addEventListener('resize', () => { if (this.#open) this.#place(); });
     // The sidebar scrolls: the window follows its button.
-    document.addEventListener('scroll', () => { if (this.#open) this.#place(); }, { capture: true, passive: true });
+    document.addEventListener('scroll', () => { if (this.#open && !this.#free) this.#place(); }, { capture: true, passive: true });
     injectStyle();
   }
 
@@ -81,13 +103,16 @@ export class PadsWindow {
     if (!this.el.isConnected) document.body.append(this.el);
     this.#draw();
     this.#place();
-    // Slide out on the next frame, so the move from the start position plays.
-    requestAnimationFrame(() => this.el.classList.add('open'));
+    this.#raise();
+    // The start position is counted first, so the slide plays; without waiting for a frame, which can be late.
+    void this.el.offsetWidth;
+    this.el.classList.add('open');
     this.#ask(this.#page?.page.id ?? savedPage());
   }
 
   close() {
     this.#open = false;
+    this.#letGo();
     this.el.classList.remove('open');
     window.clearTimeout(this.#waiting);
     window.setTimeout(() => { if (!this.#open) this.el.remove(); }, 200);
@@ -127,6 +152,84 @@ export class PadsWindow {
       tile.classList.toggle('cued', st === 'cued');
       tile.setAttribute('aria-pressed', String(st === 'on'));
     }
+  }
+
+  // ------------------------------------------------------------ the window itself
+
+  /** Dragging by the header. The window moves by `translate` (no layout on the way) and gets its new place when let go. */
+  #dragWindow() {
+    this.el.addEventListener('pointerdown', (e) => {
+      this.#raise();
+      const target = e.target as HTMLElement;
+      if (e.button !== 0 || !target.closest('header') || target.closest('button, select')) return;
+      // No text selection, and a page choice left open closes.
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      const { left, top } = this.el.getBoundingClientRect();
+      this.#grip = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { left, top }, moved: false };
+      // The window holds the pointer, not the header: the header is drawn anew when the pads change.
+      this.el.setPointerCapture(e.pointerId);
+    });
+    const at = (e: PointerEvent): Place => {
+      const g = this.#grip!;
+      return this.#inside({ left: g.from.left + e.clientX - g.x, top: g.from.top + e.clientY - g.y });
+    };
+    this.el.addEventListener('pointermove', (e) => {
+      const g = this.#grip;
+      if (!g || e.pointerId !== g.id) return;
+      if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_PX) return;
+      g.moved = true;
+      this.el.classList.add('moving');
+      const to = at(e);
+      this.el.style.translate = `${to.left - g.from.left}px ${to.top - g.from.top}px`;
+    });
+    this.el.addEventListener('pointerup', (e) => {
+      const g = this.#grip;
+      if (!g || e.pointerId !== g.id) return;
+      const to = g.moved ? at(e) : null;
+      this.#letGo();
+      if (to) this.#settle(to);
+    });
+    this.el.addEventListener('pointercancel', () => this.#letGo());
+    this.el.addEventListener('dblclick', (e) => {
+      // The window held the pointer, so the click is the window's: look up what is really under it.
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      if (this.#free && target?.closest('.skald-pads header') && !target.closest('button, select')) this.#settle(null);
+    });
+  }
+
+  #letGo() {
+    const g = this.#grip;
+    this.#grip = null;
+    this.el.classList.remove('moving');
+    this.el.style.translate = '';
+    if (g && this.el.hasPointerCapture(g.id)) this.el.releasePointerCapture(g.id);
+  }
+
+  /** Put the window here for good, or hang it back from the button (null). */
+  #settle(place: Place | null) {
+    this.#free = place;
+    try {
+      if (place) localStorage.setItem(PLACE_KEY, JSON.stringify({ left: Math.round(place.left), top: Math.round(place.top) }));
+      else localStorage.removeItem(PLACE_KEY);
+    } catch { /* private mode */ }
+    this.#draw();
+    this.#place();
+  }
+
+  /** The nearest place where the whole window is on the screen. */
+  #inside(p: Place): Place {
+    return {
+      left: Math.max(MARGIN, Math.min(p.left, window.innerWidth - this.el.offsetWidth - MARGIN)),
+      top: Math.max(MARGIN, Math.min(p.top, window.innerHeight - this.el.offsetHeight - MARGIN)),
+    };
+  }
+
+  /** Over Foundry's own windows, counted with them, so that a sheet opened or pressed later comes over the pads. */
+  #raise() {
+    const app = foundry.applications?.api?.ApplicationV2 as { _maxZ?: number } | undefined;
+    if (typeof app?._maxZ !== 'number' || this.el.style.zIndex === String(app._maxZ)) return;
+    this.el.style.zIndex = String(++app._maxZ);
   }
 
   /** Pads move by dragging; Foundry does not see these drags (they stop at the window). */
@@ -191,6 +294,17 @@ export class PadsWindow {
   }
 
   #place() {
+    const s = this.el.style;
+    if (this.#free) {
+      s.right = 'auto';
+      s.maxWidth = `${Math.max(280, window.innerWidth - 2 * MARGIN)}px`;
+      s.maxHeight = `${Math.max(200, window.innerHeight - 2 * MARGIN)}px`;
+      // Kept on the screen, whatever its size now; the place it was given is remembered as it was.
+      const { left, top } = this.#inside(this.#free);
+      s.left = `${left}px`;
+      s.top = `${top}px`;
+      return;
+    }
     // The panel is drawn anew now and then: its button then is a new element.
     if (!this.#anchor?.isConnected) this.#anchor = document.querySelector<HTMLElement>('.skald-panel .ad-pads');
     // Hanging from the button: the window's top right corner meets the button's bottom right one, and the window opens
@@ -199,26 +313,34 @@ export class PadsWindow {
     const shown = !!at && at.width > 0;
     const right = shown ? Math.max(MARGIN, window.innerWidth - at.right) : MARGIN;
     const top = shown ? at.bottom + GAP : 80;
-    this.el.style.right = `${right}px`;
-    this.el.style.top = `${top}px`;
-    this.el.style.maxWidth = `${Math.max(280, window.innerWidth - right - MARGIN)}px`;
-    this.el.style.maxHeight = `${Math.max(200, window.innerHeight - top - MARGIN)}px`;
+    s.left = 'auto';
+    s.right = `${right}px`;
+    s.top = `${top}px`;
+    s.maxWidth = `${Math.max(280, window.innerWidth - right - MARGIN)}px`;
+    s.maxHeight = `${Math.max(200, window.innerHeight - top - MARGIN)}px`;
   }
 
   #draw() {
-    const head = (choice: string) => `
+    const free = !!this.#free;
+    this.el.classList.toggle('free', free);
+    const button = (act: string, icon: string, label: string, hint = label) =>
+      `<button type="button" class="sp-icon sp-${act}" data-pads-act="${act}" data-tooltip="${hint}" aria-label="${label}"><i class="fa-solid ${icon}"></i></button>`;
+    const head = (choice = '') => `
       <header>
-        <i class="fa-solid fa-table-cells-large"></i>${choice}
-        <button type="button" class="sp-icon" data-pads-act="console" data-tooltip="${tr('Открыть пульт')}" aria-label="${tr('Открыть пульт')}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
-        <button type="button" class="sp-icon" data-pads-act="close" data-tooltip="${tr('Закрыть (Esc)')}" aria-label="${tr('Закрыть')}"><i class="fa-solid fa-xmark"></i></button>
+        <span class="sp-grip" data-tooltip="${free ? tr('Перетащите, чтобы передвинуть окно. Двойной щелчок вернёт его под кнопку «Пэды»') : tr('Перетащите, чтобы поставить окно в любое место')}"><i class="fa-solid fa-grip-vertical"></i><strong>${tr('Пэды')}</strong></span>
+        ${choice}
+        <span class="sp-gap"></span>
+        ${free ? button('dock', 'fa-thumbtack', tr('Вернуть под кнопку «Пэды»')) : ''}
+        ${button('console', 'fa-arrow-up-right-from-square', tr('Открыть пульт'))}
+        ${button('close', 'fa-xmark', tr('Закрыть'), free ? tr('Закрыть') : tr('Закрыть (Esc)'))}
       </header>`;
     if (!this.bridge.connected) {
-      this.el.innerHTML = `${head(`<strong>${tr('Пэды')}</strong>`)}<p class="sp-note">${tr('Пульт не подключён. Запустите приложение «Skald» на этом компьютере.')}</p>`;
+      this.el.innerHTML = `${head()}<p class="sp-note">${tr('Пульт не подключён. Запустите приложение «Skald» на этом компьютере.')}</p>`;
       return;
     }
     const page = this.#page;
     if (!page) {
-      this.el.innerHTML = `${head(`<strong>${tr('Пэды')}</strong>`)}<p class="sp-note">${this.#stale
+      this.el.innerHTML = `${head()}<p class="sp-note">${this.#stale
         ? tr('Приложение «Skald» старше модуля: обновите его до 0.16.1 или новее, чтобы включать пэды отсюда.')
         : tr('Загружаю пэды…')}</p>`;
       return;
@@ -256,7 +378,7 @@ export class PadsWindow {
     const place = where ? ('room' in where ? `${room ?? tr('комната')} · ` : `${tr('шёпот')} · `) : '';
     switch (pad.type) {
       case 'track': return place + title(pad.config.trackId);
-      case 'tag_pool': return `${place}${pad.config.tags.join(' + ') || tr('без тегов')} · ${page.pools[pad.id]?.length ?? 0}`;
+      case 'tag_pool': return `${place}${tagRulesLabel(pad.config) || tr('без тегов')} · ${page.pools[pad.id]?.length ?? 0}`;
       case 'playlist': return place + (page.playlists[pad.config.playlistId] ?? tr('плейлист удалён'));
       case 'ambience_layer': case 'sfx': return place + title(pad.config.trackId);
       case 'ambience_scene': return `${place}${pad.config.layers.length} ${plural(pad.config.layers.length, 'слой|слоя|слоёв')}`;
@@ -269,6 +391,7 @@ export class PadsWindow {
     e.preventDefault();
     if (el.dataset.pad) { this.bridge.command({ type: 'cmd.pad', padId: Number(el.dataset.pad) }); return; }
     if (el.dataset.padsAct === 'close') this.close();
+    if (el.dataset.padsAct === 'dock') this.#settle(null);
     if (el.dataset.padsAct === 'console') window.open(this.consoleUrl(), '_blank', 'noopener');
   }
 }
@@ -283,11 +406,18 @@ function injectStyle() {
   border: 1px solid var(--color-border, rgba(255,255,255,.18)); border-radius: 8px; background: rgba(18,16,20,.96); color: #eee; box-shadow: 0 10px 30px rgba(0,0,0,.6);
   font-size: 13px; opacity: 0; transform: translateY(-10px) scale(.98); transition: opacity .16s ease, transform .22s ease; pointer-events: none; }
 .skald-pads.open { opacity: 1; transform: none; pointer-events: auto; }
+.skald-pads.free { transform-origin: center; }
+.skald-pads.moving { box-shadow: 0 16px 44px rgba(0,0,0,.7); will-change: translate; }
 @media (prefers-reduced-motion: reduce) { .skald-pads { transition: none; } }
-.skald-pads header { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.1); }
-.skald-pads header strong { flex: 1; }
-.skald-pads header select { flex: 1; min-width: 0; height: 26px; }
-.skald-pads .sp-icon { flex: 0 0 24px; width: 24px; height: 24px; min-height: 0; padding: 0; margin: 0; display: grid; place-items: center; font-size: 11px; }
+.skald-pads header { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.1); cursor: grab; touch-action: none; user-select: none; }
+.skald-pads.moving, .skald-pads.moving * { cursor: grabbing !important; }
+.skald-pads .sp-grip { flex: none; display: flex; align-items: center; gap: 7px; padding: 4px 4px 4px 2px; }
+.skald-pads .sp-grip i { opacity: .55; font-size: 12px; }
+.skald-pads .sp-gap { flex: 1 0 12px; align-self: stretch; }
+.skald-pads header select { flex: 0 1 260px; min-width: 0; height: 28px; }
+.skald-pads .sp-icon { flex: 0 0 28px; width: 28px; height: 28px; min-height: 0; padding: 0; margin: 0; display: grid; place-items: center; font-size: 12px; cursor: pointer; }
+.skald-pads .sp-close { font-size: 16px; }
+.skald-pads .sp-close:hover { background: #a3322b; border-color: #d4584f; color: #fff; box-shadow: none; }
 .skald-pads .sp-note { margin: 0; padding: 10px; font-size: 12px; opacity: .85; }
 .skald-pads .sp-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px; padding: 8px; overflow-y: auto; }
 .skald-pads .sp-cell { min-height: 64px; border-radius: 6px; border: 1px dashed rgba(255,255,255,.07); }

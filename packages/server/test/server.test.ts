@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
-import type { Board, FoundryImportPreview, FoundryImportResult, Pad, Playlist, PlaylistFolder, ScanStatus, ServerInfo, ServerMessage, Track } from '@skald/shared';
+import type { Board, FoundryImportPreview, FoundryImportResult, Pad, Playlist, PlaylistFolder, PoolPadConfig, ScanStatus, ServerInfo, ServerMessage, Tag, TagCategory, Track } from '@skald/shared';
 import { startServer, VERSION, type RunningServer } from '../src/app.ts';
 import { caseInsensitiveFs } from '../src/library/paths.ts';
 
@@ -366,6 +366,51 @@ describe('the server on this system', () => {
     } finally {
       ws.close();
     }
+  });
+
+  it('sorts tags into categories; a pad follows a renamed tag; a backup brings the categories back', async () => {
+    const call = (method: string, url: string, body?: unknown) => fetch(base + url, { method, ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
+    const tag = async (name: string) => (await get<Tag[]>('/api/tags')).find((x) => x.name === name);
+    const names = async () => (await get<TagCategory[]>('/api/tag-categories')).map((c) => c.name);
+    assert.equal((await call('POST', '/api/tag-categories', { name: 'Сцена', color: '#c0574c' })).status, 200);
+    assert.equal((await call('POST', '/api/tag-categories', { name: '🎭 Настроение' })).status, 200);
+    assert.equal((await call('POST', '/api/tag-categories', { name: 'сцена' })).status, 409, 'the same name in small letters');
+    const [scene, mood] = await get<TagCategory[]>('/api/tag-categories');
+    assert.equal((await call('PUT', '/api/tag-categories/order', { ids: [mood!.id, scene!.id] })).status, 200);
+    assert.deepEqual(await names(), ['🎭 Настроение', 'Сцена']);
+
+    assert.equal((await call('POST', '/api/tags', { name: 'Бой', categoryId: scene!.id })).status, 200);
+    assert.equal((await call('POST', '/api/tags', { name: 'Песня', color: '#123abc' })).status, 200);
+    assert.equal((await call('POST', '/api/tags', { name: 'бой' })).status, 409);
+    assert.equal((await call('POST', '/api/tags', { name: 'Эпик', categoryId: 9999 })).status, 404);
+    for (const color of ['red', '#abc', '#12345678', 'url(x)']) assert.equal((await call('PATCH', `/api/tags/${(await tag('Бой'))!.id}`, { color })).status, 400, color);
+
+    const [one, two] = await get<Track[]>('/api/tracks');
+    await call('POST', '/api/tracks/batch', { ids: [one!.id, two!.id], addTags: ['Бой'] });
+    await call('POST', '/api/tracks/batch', { ids: [two!.id], addTags: ['Песня'] });
+    const found = async (query: string) => (await get<Track[]>(`/api/tracks?${query}`)).map((x) => x.id).sort();
+    assert.deepEqual(await found(`tags=${encodeURIComponent('Бой')}&not=${encodeURIComponent('Песня')}`), [one!.id]);
+    assert.deepEqual(await found(`tags=${encodeURIComponent('Бой,Песня')}&match=any`), [one!.id, two!.id].sort());
+    assert.deepEqual(await found(`tags=${encodeURIComponent('Бой,Песня')}`), [two!.id]);
+
+    const page = (await get<Board>('/api/board')).projects[0]!.pages[0]!;
+    const made = await call('POST', `/api/pages/${page.id}/pads`, { type: 'tag_pool', label: 'Драка', color: null, config: { tags: ['Бой'], not: ['Песня'], match: 'any', kind: 'music', preset: null } });
+    assert.equal(made.status, 200);
+    const pad = (await made.json()) as Pad;
+    const rules = async () => { const { tags, not } = (await get<Board>('/api/board')).pads.find((p) => p.id === pad.id)!.config as PoolPadConfig; return [tags, not]; };
+    assert.equal((await call('PATCH', `/api/tags/${(await tag('Бой'))!.id}`, { name: '⚔️ Бой' })).status, 200);
+    assert.deepEqual(await rules(), [['⚔️ Бой'], ['Песня']]);
+
+    const backup = await get<unknown>('/api/library/export');
+    for (const c of [scene!, mood!]) assert.equal((await call('DELETE', `/api/tag-categories/${c.id}`)).status, 200);
+    assert.equal((await tag('⚔️ Бой'))!.categoryId, null, 'the tag stays, without a category');
+    assert.equal((await call('POST', '/api/library/import', backup)).status, 200);
+    assert.deepEqual(await names(), ['🎭 Настроение', 'Сцена']);
+    const back = (await get<TagCategory[]>('/api/tag-categories')).find((c) => c.name === 'Сцена')!;
+    assert.deepEqual([back.color, (await tag('⚔️ Бой'))!.categoryId, (await tag('Песня'))!.color], ['#c0574c', back.id, '#123abc']);
+
+    assert.equal((await call('DELETE', `/api/tags/${(await tag('Песня'))!.id}`)).status, 200);
+    assert.deepEqual(await rules(), [['⚔️ Бой'], undefined], 'an unwanted tag that is gone leaves the pad');
   });
 
   it('takes in the sounds the library lacks: from the Data folder in place, the rest sent by the module; plays them as they are', async () => {

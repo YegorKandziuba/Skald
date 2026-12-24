@@ -489,6 +489,20 @@ export class PlaybackService {
     this.#emitView();
   }
 
+  /** Tracks that sound right now, anywhere: decks, layers, effects, rooms, whispers. */
+  playingTracks(): Set<string> {
+    return new Set([...this.#sounds.values()].map((s) => s.trackId));
+  }
+
+  /** Tracks left the library (never one that sounds): decks that held one are emptied, and it is not the stinger any more. */
+  forget(gone: ReadonlySet<string>) {
+    for (const d of DECKS) {
+      const slot = this.#decks[d];
+      if (slot.trackId && slot.status !== 'playing' && gone.has(slot.trackId)) this.deckEject(d);
+    }
+    if (this.settings.stingerId && gone.has(this.settings.stingerId)) this.updateSettings({ stingerId: null });
+  }
+
   deckVolume(d: DeckId, volume: number) {
     const slot = this.#decks[d];
     slot.volume = clamp(volume, 0, 1);

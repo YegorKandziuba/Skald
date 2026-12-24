@@ -28,6 +28,19 @@ class FakeCtx {
   createGain() { return new FakeNode(this); }
 }
 
+/** Where a track plays from. As in a browser, one that was started stays in memory until it ends. */
+class FakeSource extends FakeNode {
+  ended = false;
+  /** What it was connected to when it was stopped. */
+  into: unknown = null;
+  #to: unknown = null;
+  connect<T>(n: T) { this.#to = n; return n; }
+  disconnect() { this.#to = null; }
+  stop() { this.ended = true; this.into = this.#to; }
+  addEventListener() {}
+}
+let sources: FakeSource[] = [];
+
 type Event = { op: 'play' | 'stop'; src: string; offset?: number; fade?: number };
 let events: Event[] = [];
 let now = 1_000_000;
@@ -40,17 +53,19 @@ class FakeSound {
   buffer = null;
   destination: unknown = null;
   loop = false;
-  #end: (() => void) | null = null;
+  sourceNode: FakeSource | undefined;
+  #listeners: [string, () => void][] = [];
   readonly context: FakeCtx;
   constructor(readonly src: string, o: { context: FakeCtx }) { this.context = o.context; }
   async load() { this.loaded = true; return this; }
-  async play(o: { offset: number; fade: number }) { this.playing = true; events.push({ op: 'play', src: this.src, offset: Math.round(o.offset * 10) / 10, fade: o.fade }); return this; }
-  async stop(o: { fade?: number } = {}) { this.playing = false; events.push({ op: 'stop', src: this.src, fade: o.fade }); return this; }
+  async play(o: { offset: number; fade: number }) { this.playing = true; sources.push(this.sourceNode = new FakeSource(this.context)); this.#tell('play'); events.push({ op: 'play', src: this.src, offset: Math.round(o.offset * 10) / 10, fade: o.fade }); return this; }
+  async stop(o: { fade?: number } = {}) { this.playing = false; this.sourceNode = undefined; this.#tell('stop'); events.push({ op: 'stop', src: this.src, fade: o.fade }); return this; }
   async fade() {}
-  addEventListener(type: string, fn: () => void) { if (type === 'end') this.#end = fn; }
+  addEventListener(type: string, fn: () => void) { this.#listeners.push([type, fn]); }
+  #tell(type: string) { for (const [t, fn] of this.#listeners) if (t === type) fn(); }
   get currentTime() { return 0; }
   /** The track played to its end. */
-  end() { this.playing = false; this.#end?.(); }
+  end() { this.playing = false; this.#tell('end'); }
 }
 
 const g = globalThis as Record<string, unknown>;
@@ -87,6 +102,7 @@ const stops = () => events.filter((e) => e.op === 'stop').map((e) => e.src.slice
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
   events = [];
+  sources = [];
   now = 1_000_000;
   as('u-ilya');
 });
@@ -190,5 +206,24 @@ describe('the engine in rooms', () => {
     e.apply(audience(table));
     await settle();
     assert.equal(starts().length, 2, 'not started again after the stop');
+  });
+});
+
+describe('the engine and memory', () => {
+  it('a stopped track is ended, in silence: Foundry only disconnects it, and the browser would keep it for good', async () => {
+    const e = new AudioEngine();
+    e.apply(audience(table, 0));
+    e.apply(sound('one', { bus: 'music' }));
+    e.apply(sound('two', { bus: 'music' }));
+    await settle();
+    assert.deepEqual(sources.map((x) => x.ended), [false, false], 'both play');
+    e.apply({ op: 'stop', id: 'one', fadeMs: 300 });
+    await settle();
+    assert.deepEqual(sources.map((x) => x.ended), [true, false], 'only the stopped one is ended');
+    assert.equal((sources[0]!.into as FakeNode).gain.value, 0, 'through a silent gain: a source ends only while it is connected');
+    // A jump inside a track starts it anew: the old playback is let go too.
+    e.apply({ op: 'seek', id: 'two', offset: 50, fadeMs: 40, at: now });
+    await settle();
+    assert.deepEqual(sources.map((x) => x.ended), [true, true, false]);
   });
 });

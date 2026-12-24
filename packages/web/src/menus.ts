@@ -1,28 +1,29 @@
 // What the right-click menus of the library offer, for one track, a selection or a whole folder.
+import { createElement } from 'react';
 import type { Track } from '@skald/shared';
 import { api } from './api.ts';
 import type { MenuEntry } from './ContextMenu.tsx';
 import { addTracksToPlaylist } from './Playlists.tsx';
 import { useStore } from './store.ts';
-import { addToPad, tagTracks } from './TrackPanel.tsx';
+import { openTagPicker, TagMenu } from './tags.tsx';
+import { addToPad } from './TrackPanel.tsx';
 import { kindEntries } from './kindMenu.ts';
 import { onlyForEntries } from './players.ts';
-import { plural, tr } from './i18n.ts';
+import { plural, tr, translate } from './i18n.ts';
+import { askRemoveTracks } from './removal.ts';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
 
-/** Tags, playlist and type: the part shared by track and folder menus. Ticks show what *all* the tracks have. */
+/** Tags, playlist and type: the part shared by track and folder menus. */
 function shared(ids: string[], newPlaylistName: string): MenuEntry[] {
-  const { tracks, tags, playlists } = useStore.getState();
+  const { tracks, playlists } = useStore.getState();
   const set = new Set(ids);
   const items = tracks.filter((t) => set.has(t.id));
-  const all = (fn: (t: Track) => boolean) => items.length > 0 && items.every(fn);
-  const entries: MenuEntry[] = [{ section: tr('Теги') }];
-  for (const tag of tags) {
-    const on = all((t) => t.tags.includes(tag.name));
-    entries.push({ label: tag.name, checked: on, onClick: () => void tagTracks(ids, on ? { remove: [tag.name] } : { add: [tag.name] }) });
-  }
-  entries.push({ input: tr('Новый тег… (Enter)'), onSubmit: (name) => void tagTracks(ids, { add: [name] }) });
+  const entries: MenuEntry[] = [
+    { section: tr('Теги') },
+    { id: 'tags', node: createElement(TagMenu, { ids }) },
+    { label: tr('Все теги в окне…'), onClick: () => openTagPicker(ids) },
+  ];
   entries.push({ section: tr('В плейлист') });
   for (const p of playlists) entries.push({ label: p.name, onClick: () => void addTracksToPlaylist(p.id, ids) });
   entries.push({
@@ -109,10 +110,15 @@ export function trackMenu(t: Track, ids: string[], act: TrackMenuActions): () =>
     if (failed.length) {
       entries.push({
         label: single ? tr('Подготовить заново') : tr`Подготовить заново: ${failed.length} шт.`,
-        hint: single ? (t.cacheError ?? undefined) : tr('Треки, которые не удалось сконвертировать'),
+        hint: single ? (t.cacheError ? translate(t.cacheError) : undefined) : tr('Треки, которые не удалось сконвертировать'),
         onClick: () => retryTracks(failed),
       });
     }
+    // Above the tags and playlists: their lists can be long, and what stands under them is hard to find.
+    entries.push({
+      label: single ? tr('Удалить из библиотеки…') : tr`Удалить из библиотеки (${ids.length})…`,
+      hint: single ? tr('Файл на диске останется') : tr('Файлы на диске останутся'), danger: true, onClick: () => void askRemoveTracks(ids),
+    });
     if (single) entries.push(...onlyFor(t, ready));
     entries.push({ divider: true }, ...shared(ids, single ? t.title.slice(0, 60) : tr('Новый плейлист')));
     return entries;
@@ -124,6 +130,7 @@ export function folderMenu(name: string, ids: string[], open: () => void, select
   return () => [
     { label: tr('Открыть'), onClick: open },
     { label: tr`Выбрать все треки (${ids.length})`, onClick: () => select(ids) },
+    { label: tr`Удалить из библиотеки (${ids.length})…`, hint: tr('Файлы на диске останутся'), danger: true, onClick: () => void askRemoveTracks(ids) },
     { divider: true },
     ...shared(ids, name.slice(0, 60)),
   ];

@@ -19,9 +19,11 @@ const Where = z.union([z.object({ room: Id }), z.object({ to: z.array(Id).min(1)
 /** What pressing the pad again does; absent — the default for its kind. */
 const Again = z.enum(['again', 'stop', 'ignore']).optional();
 
+const TagNames = z.array(z.string().min(1).max(60)).max(60);
+
 const PadBody = z.discriminatedUnion('type', [
   z.object({ type: z.literal('track'), label: Label, color: Color, config: z.object({ trackId: Id, mode: z.enum(['transition', 'cue']), preset: Preset, where: Where, repress: Again, scenes: Scenes }) }),
-  z.object({ type: z.literal('tag_pool'), label: Label, color: Color, config: z.object({ tags: z.array(z.string().min(1).max(60)).max(20), kind: Kind, preset: Preset, where: Where, repress: Again, scenes: Scenes }) }),
+  z.object({ type: z.literal('tag_pool'), label: Label, color: Color, config: z.object({ tags: TagNames, not: TagNames.optional(), match: z.enum(['all', 'any']).optional(), kind: Kind, preset: Preset, where: Where, repress: Again, scenes: Scenes }) }),
   z.object({ type: z.literal('playlist'), label: Label, color: Color, config: z.object({ playlistId: z.number().int().min(1), where: z.object({ room: Id }).optional(), repress: Again, scenes: Scenes }) }),
   z.object({ type: z.literal('ambience_layer'), label: Label, color: Color, config: z.object({ trackId: Id, volume: Volume, where: Where, repress: Again, scenes: Scenes }) }),
   z.object({ type: z.literal('ambience_scene'), label: Label, color: Color, config: z.object({ layers: z.array(z.object({ trackId: Id, volume: Volume })).max(6), where: Where, repress: Again, scenes: Scenes }) }),

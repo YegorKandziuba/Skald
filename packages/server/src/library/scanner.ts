@@ -4,14 +4,14 @@ import { existsSync } from 'node:fs';
 import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, like, or } from 'drizzle-orm';
 import { parseFile } from 'music-metadata';
 import { AUDIO_EXTENSIONS, type ScanStatus, type TrackKind } from '@skald/shared';
 import type { AppConfig } from '../config.ts';
 import { chunked, type Db } from '../db/index.ts';
-import { settings, tracks } from '../db/schema.ts';
+import { removedTracks, settings, tags, tracks, trackTags } from '../db/schema.ts';
 import { foundryDir } from '../foundry/paths.ts';
-import { computePeaks, measureGain, transcodeNormalized } from '../media/ffmpeg.ts';
+import { computePeaks, measureGain, transcodeNormalized, UnreadableAudio } from '../media/ffmpeg.ts';
 import { JobQueue, Limiter } from '../media/queue.ts';
 import { caseInsensitiveFs, pathKey } from './paths.ts';
 import type { Hub } from '../ws/hub.ts';
@@ -44,6 +44,9 @@ type TagFields = { title: string; artist: string | null; album: string | null; t
  * as it is (no Skald copy), and what kind of track its playlist suggests.
  */
 export interface FoundryOrigin { src: string; original: boolean; kind?: TrackKind }
+
+/** `force`: read the file again though it has not changed. `bringBack`: it was taken out of the library, and returns. */
+interface ReadOptions { force?: boolean; foundry?: FoundryOrigin; bringBack?: boolean }
 export const EDITABLE_FIELDS = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
 
 export class Scanner {
@@ -58,6 +61,8 @@ export class Scanner {
   #reading = new Map<string, Promise<void>>();
   /** Files the watcher reported as present: a row pointing at one of them is not a moved file. */
   #present = new Set<string>();
+  /** Aborted when the server stops: conversions under way end at once. */
+  #stopping = new AbortController();
 
   constructor(private readonly cfg: AppConfig, private readonly db: Db, private readonly repo: LibraryRepo, private readonly hub: Hub) {
     this.#queue = new JobQueue(cfg.transcode.concurrency, () => this.#emitStatus());
@@ -121,6 +126,25 @@ export class Scanner {
     return rows.find((r) => r.missing) ?? rows.find((r) => !this.#present.has(r.sourcePath) && !existsSync(r.sourcePath));
   }
 
+  /**
+   * The note about a track the game master took out of the library, if this is its file: by the path or, for a file
+   * renamed or moved since then, by its size and time (the note then follows the file to its new place).
+   */
+  #takenOut(abs: string, size: number, mtimeMs: number, moved: boolean) {
+    if (!moved) return this.db.select().from(removedTracks).where(eq(removedTracks.pathKey, pathKey(abs))).get();
+    const note = this.db.select().from(removedTracks).where(and(eq(removedTracks.fileSize, size), eq(removedTracks.mtimeMs, mtimeMs))).all()
+      .find((r) => !this.#present.has(r.sourcePath) && !existsSync(r.sourcePath));
+    if (!note) return undefined;
+    const place = { pathKey: pathKey(abs), sourcePath: abs, relDir: this.#relDir(abs, note.data.foundrySrc) };
+    this.db.update(removedTracks).set(place).where(eq(removedTracks.pathKey, note.pathKey)).run();
+    return { ...note, ...place };
+  }
+
+  /** Another track has this id, or had it when it was taken out of the library (it may come back). */
+  #idTaken(id: string): boolean {
+    return !!this.repo.row(id) || !!this.db.select({ id: removedTracks.trackId }).from(removedTracks).where(eq(removedTracks.trackId, id)).get();
+  }
+
   /** Covers and peaks live in the data folder: keep their paths relative, so the folder can move (dev → desktop app). */
   #relocateDataFiles() {
     const rows = this.db.select({ id: tracks.id, coverPath: tracks.coverPath, peaksPath: tracks.peaksPath }).from(tracks).all();
@@ -142,6 +166,9 @@ export class Scanner {
     this.#recomputeRelDirs();
     // A transcode interrupted by a restart left the row in "processing": try it again.
     this.db.update(tracks).set({ cacheStatus: 'pending' }).where(eq(tracks.cacheStatus, 'processing')).run();
+    // A file that was only busy is worth another try (versions before 0.16.2 left such errors after a restart).
+    this.db.update(tracks).set({ cacheStatus: 'pending', cacheError: null })
+      .where(and(eq(tracks.cacheStatus, 'error'), or(like(tracks.cacheError, 'EBUSY:%'), like(tracks.cacheError, 'EPERM:%')))).run();
     this.#scanning = true;
     this.#emitStatus();
     const seen = this.#present;
@@ -157,6 +184,7 @@ export class Scanner {
       .on('unlink', (p) => { seen.delete(path.resolve(p)); this.#markMissing(p); })
       // Every file has been reported; the scan is over once the last of them has been read.
       .on('ready', () => void this.#reads.idle().then(() => {
+        if (this.#stopping.signal.aborted) return;
         this.#scanning = false;
         this.#lastScanAt = new Date().toISOString();
         this.#reconcile(seen);
@@ -167,8 +195,13 @@ export class Scanner {
       .on('error', (e) => console.error('[scanner]', e));
   }
 
+  /**
+   * Nothing goes on after this: an ffmpeg left running would hold its file, and the next start (the settings restart
+   * the server) would fail on the same track. An interrupted conversion is made again on that start.
+   */
   async stop() {
-    await this.#watcher?.close();
+    this.#stopping.abort();
+    await Promise.all([this.#queue.close(), this.#watcher?.close()]);
   }
 
   /** Year, genre and comment arrived in a later version: read the tags of the existing tracks once more, once. */
@@ -223,7 +256,7 @@ export class Scanner {
   }
 
   /** Read metadata for a source file, insert or update its row and queue transcoding when needed. */
-  upsert(p: string, opts: { force?: boolean; foundry?: FoundryOrigin } = {}): Promise<void> {
+  upsert(p: string, opts: ReadOptions = {}): Promise<void> {
     // One file is read once after the other: on Windows reading it is itself reported as a change, and two reads at
     // once would both find no track and both make one. The second sees the first one's track.
     const abs = path.resolve(p);
@@ -235,7 +268,8 @@ export class Scanner {
 
   /**
    * A sound of a Foundry playlist becomes a track (its file in Foundry's Data folder on this computer, or one the
-   * module downloaded). A track already made of that file stays as it is. Returns the track's id (null: unreadable).
+   * module downloaded). A track already made of that file stays as it is; one taken out of the library returns.
+   * Returns the track's id (null: unreadable).
    */
   async adopt(file: string, foundry: FoundryOrigin): Promise<string | null> {
     const abs = path.resolve(file);
@@ -243,7 +277,7 @@ export class Scanner {
     return this.repo.rowByPath(abs)?.id ?? null;
   }
 
-  async #upsert(p: string, opts: { force?: boolean; foundry?: FoundryOrigin }) {
+  async #upsert(p: string, opts: ReadOptions) {
     const abs = path.resolve(p);
     let id = trackIdFor(abs);
     // Whether the console needs to hear about it: on every start each file is seen again, and an unchanged
@@ -251,16 +285,25 @@ export class Scanner {
     let changed = false;
     try {
       const st = await stat(abs);
+      const mtimeMs = Math.round(st.mtimeMs);
       let existing = this.repo.rowByPath(abs);
-      if (!existing) {
-        const moved = this.#findMoved(st.size, Math.round(st.mtimeMs));
-        if (moved) {
+      let note = existing ? undefined : this.#takenOut(abs, st.size, mtimeMs, false);
+      if (!existing && !note) {
+        const moved = this.#findMoved(st.size, mtimeMs);
+        if (!moved) note = this.#takenOut(abs, st.size, mtimeMs, true);
+        else {
           this.db.update(tracks).set({ sourcePath: abs, relDir: this.#relDir(abs), missing: false, updatedAt: new Date().toISOString() }).where(eq(tracks.id, moved.id)).run();
           existing = this.repo.row(moved.id);
           changed = true;
         }
       }
+      // The game master took it out of the library: passed over until it is asked for again.
+      if (note && !note.fileMissing && !opts.bringBack && !opts.foundry) return;
       if (existing) id = existing.id;
+      // With the id it had, the pads that play it find it again.
+      else if (note && !this.repo.row(note.trackId)) id = note.trackId;
+      // A file renamed since then keeps the id made of its old name: another file under that name needs its own.
+      else for (let n = 0; this.#idTaken(id); n++) id = trackIdFor(`${abs}|${st.size}|${mtimeMs}|${n}`);
       // A file of the library that a Foundry playlist also plays: remember where it is in Foundry.
       if (existing && opts.foundry && !existing.foundrySrc) {
         this.db.update(tracks).set({ foundrySrc: opts.foundry.src }).where(eq(tracks.id, id)).run();
@@ -294,9 +337,10 @@ export class Scanner {
         };
         // Fields the user edited in the console win over the file's tags, now and on every rescan.
         for (const f of existing?.userFields ?? []) delete tagged[f as keyof TagFields];
+        if (note) Object.assign(tagged, note.data.edits);
         const values = {
           sourcePath: abs,
-          relDir: this.#relDir(abs, existing?.foundrySrc ?? opts.foundry?.src),
+          relDir: this.#relDir(abs, existing?.foundrySrc ?? opts.foundry?.src ?? note?.data.foundrySrc),
           fileSize: st.size,
           mtimeMs: Math.round(st.mtimeMs),
           ...tagged,
@@ -312,7 +356,19 @@ export class Scanner {
           const short = durationSec !== null && durationSec < 15;
           const kind: TrackKind = opts.foundry?.kind && opts.foundry.kind !== 'music' ? opts.foundry.kind : short ? 'sfx' : 'music';
           const origin = opts.foundry ? { foundrySrc: opts.foundry.src, playOriginal: opts.foundry.original } : {};
-          this.db.insert(tracks).values({ id, ...values, ...origin, title: values.title ?? path.basename(abs), kind, playback: kind === 'sfx' ? 'shot' : 'loop' }).run();
+          const row = { id, ...values, title: values.title ?? path.basename(abs), kind, playback: kind === 'sfx' ? 'shot' : 'loop' } satisfies typeof tracks.$inferInsert;
+          if (!note) this.db.insert(tracks).values({ ...row, ...origin }).run();
+          else {
+            // Back in the library, with the settings and the tags it had (those tags that still exist). Its places in
+            // playlists are put back by TrackRemoval, for all the tracks brought back together.
+            const { edits: _edits, tags: names, playlists: _lists, ...had } = note.data;
+            this.db.transaction((tx) => {
+              tx.insert(tracks).values({ ...row, ...had, ...origin }).run();
+              const links = names.length ? tx.select({ tagId: tags.id }).from(tags).where(inArray(tags.name, names)).all() : [];
+              if (links.length) tx.insert(trackTags).values(links.map((l) => ({ trackId: id, tagId: l.tagId }))).run();
+              tx.delete(removedTracks).where(eq(removedTracks.pathKey, note.pathKey)).run();
+            });
+          }
         }
       } else if (existing?.missing) {
         this.db.update(tracks).set({ missing: false }).where(eq(tracks.id, id)).run();
@@ -347,6 +403,24 @@ export class Scanner {
     });
   }
 
+  /**
+   * Delete what Skald made of these tracks: the copy for Foundry, clips of its loops, waveforms, the cover taken out of
+   * the file. The music file itself is never touched. A file in use stays: "Clean" in the settings finds it later.
+   */
+  async dropFiles(ids: readonly string[]) {
+    const { cacheDir, dataDirAbs } = this.cfg;
+    const gone = new Set(ids);
+    const files = ids.flatMap((id) => [
+      ...(cacheDir ? [path.join(cacheDir, `${id}.ogg`)] : []),
+      ...[`peaks/${id}.json`, `peaks/${id}.hi.json`, `covers/${id}.jpg`, `covers/${id}.png`].map((f) => path.join(dataDirAbs, f)),
+    ]);
+    // Clips are named "<track id>[-src]-<from>-<to>.ogg".
+    const loops = cacheDir ? path.join(cacheDir, 'loops') : '';
+    if (loops && existsSync(loops)) for (const f of await readdir(loops)) if (gone.has(f.split('-')[0]!)) files.push(path.join(loops, f));
+    const few = new Limiter(16);
+    await Promise.all(files.map((f) => few.run(() => rm(f, { force: true })).catch(() => { /* in use */ })));
+  }
+
   /** A Foundry sound played as it is: how loud it is (the correction to play it with) and its waveform. */
   async #analyze(id: string) {
     const row = this.repo.row(id);
@@ -354,8 +428,11 @@ export class Scanner {
     this.db.update(tracks).set({ cacheStatus: 'processing', cacheError: null }).where(eq(tracks.id, id)).run();
     this.#emitTrack(id);
     try {
-      const { lufs, gainDb } = await measureGain(row.sourcePath, this.cfg.transcode);
+      this.#mustHaveSound(row.fileSize);
+      const { lufs, gainDb } = await measureGain(row.sourcePath, this.cfg.transcode, this.#stopping.signal);
       const peaksPath = row.durationSec ? await this.#peaks(id, row.sourcePath, row.durationSec) : null;
+      // Taken out of the library while it was being measured.
+      if (!this.repo.row(id)) return await this.dropFiles([id]);
       this.db.update(tracks).set({
         cacheStatus: 'ready',
         cachePath: null,
@@ -368,9 +445,11 @@ export class Scanner {
         updatedAt: new Date().toISOString(),
       }).where(eq(tracks.id, id)).run();
     } catch (err) {
+      // Interrupted, not failed: the row stays "processing" and the next start takes it up.
+      if (this.#stopping.signal.aborted) throw err;
       this.db.update(tracks).set({
         cacheStatus: 'error',
-        cacheError: String((err as Error).message ?? err).slice(0, 500),
+        cacheError: this.#reason(err),
         cachedFromSize: row.fileSize,
         cachedFromMtimeMs: row.mtimeMs,
       }).where(eq(tracks.id, id)).run();
@@ -383,7 +462,7 @@ export class Scanner {
   /** The waveform of the file a track sounds from; a detailed one made earlier from another file is dropped. */
   async #peaks(id: string, audio: string, durationSec: number): Promise<string> {
     const peaksPath = `peaks/${id}.json`;
-    await computePeaks(audio, durationSec, path.join(this.cfg.dataDirAbs, peaksPath));
+    await computePeaks(audio, durationSec, path.join(this.cfg.dataDirAbs, peaksPath), undefined, undefined, this.#stopping.signal);
     await rm(path.join(this.cfg.dataDirAbs, 'peaks', `${id}.hi.json`), { force: true });
     return peaksPath;
   }
@@ -395,8 +474,11 @@ export class Scanner {
     this.db.update(tracks).set({ cacheStatus: 'processing', cacheError: null }).where(eq(tracks.id, id)).run();
     this.#emitTrack(id);
     try {
-      const lufs = await transcodeNormalized(row.sourcePath, out, this.cfg.transcode);
+      this.#mustHaveSound(row.fileSize);
+      const lufs = await transcodeNormalized(row.sourcePath, out, this.cfg.transcode, this.#stopping.signal);
       const peaksPath = row.durationSec ? await this.#peaks(id, out, row.durationSec) : null;
+      // Taken out of the library while its copy was being made.
+      if (!this.repo.row(id)) return await this.dropFiles([id]);
       this.db.update(tracks).set({
         cacheStatus: 'ready',
         cachePath: out,
@@ -410,17 +492,29 @@ export class Scanner {
         updatedAt: new Date().toISOString(),
       }).where(eq(tracks.id, id)).run();
     } catch (err) {
+      // Interrupted, not failed: the row stays "processing" and the next start takes it up.
+      if (this.#stopping.signal.aborted) throw err;
       this.db.update(tracks).set({
         cacheStatus: 'error',
-        cacheError: String((err as Error).message ?? err).slice(0, 500),
+        cacheError: this.#reason(err),
         cachedFromSize: row.fileSize,
         cachedFromMtimeMs: row.mtimeMs,
       }).where(eq(tracks.id, id)).run();
       throw err;
     } finally {
       this.#emitTrack(id);
-      this.onTranscoded?.(id);
+      if (!this.#stopping.signal.aborted) this.onTranscoded?.(id);
     }
+  }
+
+  #mustHaveSound(size: number | null) {
+    if (size === 0) throw new Error('Файл пустой (0 байт), звука в нём нет. Замените его целым файлом, и Skald подготовит трек сам, или удалите трек из библиотеки.');
+  }
+
+  /** What to tell the game master: ffmpeg's own words about a broken file explain nothing. */
+  #reason(err: unknown): string {
+    if (err instanceof UnreadableAudio) return 'Файл повреждён или это не звук: открыть его не удалось. Замените его целым файлом, и Skald подготовит трек сам, или удалите трек из библиотеки.';
+    return String((err as Error).message ?? err).slice(0, 500);
   }
 
   /** Absolute path of a cover or peaks file stored relative to the data folder. */

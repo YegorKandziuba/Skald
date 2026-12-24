@@ -34,13 +34,16 @@ export function shuffled<T>(list: T[], avoidFirst?: T): T[] {
   return a;
 }
 
+/** A playlist plays on the decks: only music, and only when its copy for Foundry is ready. */
+const playable = (t: Track | null) => !!t?.foundryPath && !t.missing && t.kind === 'music';
+
 /**
  * The order a playlist plays in: only music tracks ready for Foundry (sounds and ambience in a playlist are passed
  * over: a playlist plays on the decks), shuffled if the playlist says so, starting from track `index` of its list.
  * Throws when nothing is ready.
  */
 export function playOrder(playlist: Playlist, index: number, track: (trackId: string) => Track | null): { order: string[]; at: number } {
-  const ok = playlist.trackIds.filter((id) => { const t = track(id); return !!t?.foundryPath && !t.missing && t.kind === 'music'; });
+  const ok = playlist.trackIds.filter((id) => playable(track(id)));
   if (!ok.length) {
     const music = playlist.trackIds.some((id) => track(id)?.kind === 'music');
     throw new PlaylistError(!playlist.trackIds.length ? 'Плейлист пуст: добавьте в него треки'
@@ -141,15 +144,36 @@ export class QueueService {
     if (!p) { this.#s = null; this.playback.emitView(); return; }
     const modeChanged = p.mode !== s.playlist.mode;
     s.playlist = p;
-    const keep = new Set(p.trackIds);
-    const current = s.order[s.index];
-    s.order = [...s.order.filter((id) => keep.has(id)), ...p.trackIds.filter((id) => !s.order.includes(id))];
-    s.index = Math.max(0, current ? s.order.indexOf(current) : 0);
+    const [keep, had] = [new Set(p.trackIds), new Set(s.order)];
+    this.#drop((id) => !keep.has(id));
+    s.order.push(...p.trackIds.filter((id) => !had.has(id) && playable(this.repo.get(id))));
+    s.lastLap = this.#nextIndex() === null;
     if (modeChanged && s.active && s.deck) this.#act(() => this.playback.deckLoop(s.deck!, p.mode === 'manual'));
     this.#follow();
   }
 
+  /** Tracks left the library (never one that sounds): they will not come up. A paused one was the queue's place: it steps aside. */
+  forget(gone: ReadonlySet<string>) {
+    const s = this.#s;
+    if (!s || !s.order.some((id) => gone.has(id))) return;
+    s.playlist = this.playlists.get(s.playlist.id) ?? s.playlist;
+    const lost = gone.has(s.order[s.index] ?? '');
+    this.#drop((id) => gone.has(id));
+    if (lost && s.active) { s.active = false; this.#clearTimer(); }
+    this.#follow();
+  }
+
   // ------------------------------------------------------------ inner workings
+
+  /**
+   * Take tracks out of the order without losing the place in it: the last track kept up to here, which is the current
+   * one or the one before it (−1: none, the next is the first).
+   */
+  #drop(out: (id: string) => boolean) {
+    const s = this.#s!;
+    s.index = s.order.slice(0, s.index + 1).filter((id) => !out(id)).length - 1;
+    s.order = s.order.filter((id) => !out(id));
+  }
 
   #act(fn: () => void) {
     this.#acting = true;

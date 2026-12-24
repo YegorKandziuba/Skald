@@ -1,6 +1,6 @@
 // Thin client for the Companion server REST API (same origin; Vite proxies it in development).
 import { lang, translate } from './i18n.ts';
-import type { BatchPatch, Board, BoardExport, FoundryImportPreview, FoundryImportResult, ImportMethod, ImportResult, Pad, PadInput, Playlist, PlaylistFolder, PlaylistPatch, ScanStatus, ServerInfo, Settings, Tag, Track, TrackPatch } from '@skald/shared';
+import type { BatchPatch, Board, BoardExport, FoundryImportPreview, FoundryImportResult, ImportMethod, ImportResult, Pad, PadInput, Playlist, PlaylistFolder, PlaylistPatch, RemovedTrack, RemoveResult, RestoreResult, ScanStatus, ServerInfo, Settings, Tag, TagCategory, Track, TrackPatch } from '@skald/shared';
 
 export interface SetupDetect { foundryData: string | null; foundryDataFrom: string | null; moduleVersion: string | null; musicGuess: string | null }
 
@@ -25,8 +25,14 @@ export const api = {
   info: () => fetch('/api/info').then((r) => json<ServerInfo & { scan: ScanStatus }>(r)),
   tracks: () => fetch('/api/tracks').then((r) => json<Track[]>(r)),
   tags: () => fetch('/api/tags').then((r) => json<Tag[]>(r)),
+  tagCategories: () => fetch('/api/tag-categories').then((r) => json<TagCategory[]>(r)),
   patchTrack: (id: string, p: TrackPatch) => fetch(`/api/tracks/${id}`, send('PATCH', p)).then((r) => json<Track>(r)),
   batch: (p: BatchPatch) => fetch('/api/tracks/batch', send('POST', p)).then((r) => json<Track[]>(r)),
+  /** Take tracks out of the library (their files stay on the disk). */
+  removeTracks: (ids: readonly string[]) => fetch('/api/tracks/remove', send('POST', { ids })).then((r) => json<RemoveResult>(r)),
+  removedTracks: () => fetch('/api/tracks/removed').then((r) => json<RemovedTrack[]>(r)),
+  /** Bring removed tracks back: by the keys of the list, by the ids they had, or all of them. */
+  restoreTracks: (which: { keys?: readonly string[]; ids?: readonly string[] } = {}) => fetch('/api/tracks/restore', send('POST', which)).then((r) => json<RestoreResult>(r)),
   resetMeta: (id: string) => fetch(`/api/tracks/${id}/reset-meta`, send('POST')).then((r) => json<Track>(r)),
   playlists: () => fetch('/api/playlists').then((r) => json<Playlist[]>(r)),
   createPlaylist: (name: string, trackIds: string[] = [], folderId: number | null = null) => fetch('/api/playlists', send('POST', { name, trackIds, folderId })).then((r) => json<Playlist>(r)),
@@ -45,9 +51,13 @@ export const api = {
   /** Make the chosen ones into playlists; the sounds the library lacks are taken in as `method` says. */
   importFoundryPlaylists: (ids: string[], method: ImportMethod) => fetch('/api/foundry/playlists/import', send('POST', { ids, method })).then((r) => json<FoundryImportResult>(r)),
   retranscode: (id: string) => fetch(`/api/tracks/${id}/retranscode`, send('POST')).then((r) => json<{ queued: boolean }>(r)),
-  createTag: (name: string, color?: string | null) => fetch('/api/tags', send('POST', { name, color })).then((r) => json<Tag[]>(r)),
-  updateTag: (id: number, p: { name?: string; color?: string | null }) => fetch(`/api/tags/${id}`, send('PATCH', p)).then((r) => json<Tag[]>(r)),
+  createTag: (name: string, categoryId: number | null = null, color: string | null = null) => fetch('/api/tags', send('POST', { name, categoryId, color })).then((r) => json<Tag[]>(r)),
+  updateTag: (id: number, p: { name?: string; color?: string | null; categoryId?: number | null }) => fetch(`/api/tags/${id}`, send('PATCH', p)).then((r) => json<Tag[]>(r)),
   deleteTag: (id: number) => fetch(`/api/tags/${id}`, send('DELETE')).then((r) => json<Tag[]>(r)),
+  createCategory: (name: string) => fetch('/api/tag-categories', send('POST', { name })).then((r) => json<TagCategory[]>(r)),
+  updateCategory: (id: number, p: { name?: string; color?: string | null }) => fetch(`/api/tag-categories/${id}`, send('PATCH', p)).then((r) => json<TagCategory[]>(r)),
+  deleteCategory: (id: number) => fetch(`/api/tag-categories/${id}`, send('DELETE')).then((r) => json<TagCategory[]>(r)),
+  orderCategories: (ids: number[]) => fetch('/api/tag-categories/order', send('PUT', { ids })).then((r) => json<TagCategory[]>(r)),
   settings: () => fetch('/api/settings').then((r) => json<Settings>(r)),
   /** First run: Foundry's Data folder found on this computer, the module in it, a likely music folder. */
   setupDetect: () => fetch('/api/setup/detect').then((r) => json<SetupDetect>(r)),

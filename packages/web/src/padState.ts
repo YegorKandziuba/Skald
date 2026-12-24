@@ -1,5 +1,5 @@
 // Which pads are "on" right now, worked out from the playback state, and how pads describe themselves.
-import { PAD_COLORS, padStatus as sharedPadStatus, type Pad, type PadStatus, type PadType, type PadWhere, type PlaybackView, type Playlist, type Tag, type Track } from '@skald/shared';
+import { PAD_COLORS, padStatus as sharedPadStatus, tagRulesLabel, tagsFit, type Pad, type PadStatus, type PadType, type PadWhere, type PlaybackView, type Playlist, type Track } from '@skald/shared';
 import { plural, tr } from './i18n.ts';
 
 export const PAD_LABEL: Record<PadType, string> = {
@@ -12,7 +12,7 @@ export const PAD_LABEL: Record<PadType, string> = {
 };
 export const PAD_HINT: Record<PadType, string> = {
   track: tr('Музыкальный трек: запускается переходом или просто ложится в свободную деку'),
-  tag_pool: tr('Случайный трек с выбранными тегами, без повторов подряд; повторное нажатие — следующий'),
+  tag_pool: tr('Случайный трек по тегам: какие нужны, а какие нет; без повторов подряд, повторное нажатие — следующий'),
   playlist: tr('Запускает плейлист через деки: с первого трека, в его режиме (вручную или автомикс)'),
   ambience_layer: tr('Один слой эмбиента: нажатие включает, ещё одно — выключает'),
   ambience_scene: tr('Целый набор слоёв: нужные плавно появляются, лишние уходят'),
@@ -28,7 +28,7 @@ export { samePlace } from '@skald/shared';
 export function padStatus(pad: Pad, pb: PlaybackView | null, tracks: Map<string, Track>, serverNow: number): PadStatus {
   return sharedPadStatus(pad, pb, serverNow, (p, id) => {
     const t = tracks.get(id);
-    return !!t && t.kind === p.config.kind && p.config.tags.every((n) => t.tags.includes(n));
+    return !!t && t.kind === p.config.kind && tagsFit(t.tags, p.config);
   });
 }
 
@@ -43,7 +43,7 @@ function padLine(pad: Pad, tracks: Map<string, Track>, poolSize: (pad: Pad) => n
   const title = (id: string) => tracks.get(id)?.title ?? tr('трек не найден');
   switch (pad.type) {
     case 'track': return pad.config.mode === 'cue' ? tr`в деку · ${title(pad.config.trackId)}` : title(pad.config.trackId);
-    case 'tag_pool': return `${pad.config.tags.join(' + ') || tr('без тегов')} · ${poolSize(pad)}`;
+    case 'tag_pool': return `${tagRulesLabel(pad.config) || tr('без тегов')} · ${poolSize(pad)}`;
     case 'playlist': { const p = playlists.find((x) => x.id === pad.config.playlistId); return p ? tr`${p.trackIds.length} тр. · ${p.mode === 'auto' ? tr('автомикс') : tr('вручную')}` : tr('плейлист удалён'); }
     case 'ambience_layer': return title(pad.config.trackId);
     case 'ambience_scene': return `${pad.config.layers.length} ${plural(pad.config.layers.length, 'слой|слоя|слоёв')}`;
@@ -61,5 +61,3 @@ export function padTracksMissing(pad: Pad, tracks: Map<string, Track>, playlists
     case 'playlist': return !!playlists && !playlists.some((p) => p.id === pad.config.playlistId);
   }
 }
-
-export const tagColor = (tags: Tag[], name: string) => tags.find((t) => t.name === name)?.color ?? null;

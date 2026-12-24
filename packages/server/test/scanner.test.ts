@@ -3,7 +3,7 @@
 // scan quickly, each copy its own track, while a moved file keeps its track.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -97,6 +97,73 @@ describe('scanner', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('a restart in the middle of a conversion: the old one is stopped, the track is converted again without an error', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'skald-restart-'));
+    try {
+      mkdirSync(path.join(dir, 'Музыка'));
+      mkdirSync(path.join(dir, 'Data'));
+      const long = path.join(dir, 'Музыка', 'Долгая дорога.wav');
+      execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=60:sample_rate=8000', long]);
+      const configFile = path.join(dir, 'config.json');
+      writeFileSync(configFile, JSON.stringify({ sourceDirs: [path.join(dir, 'Музыка')], foundryDataPath: path.join(dir, 'Data'), dataDir: path.join(dir, 'data'), cacheFolder: CACHE }));
+      const own = loadConfig(configFile, dir);
+      const repo = new LibraryRepo(t.db, CACHE);
+      const old = new Scanner(own, t.db, repo, new FakeHub() as unknown as Hub);
+      await old.upsert(long);
+      const id = repo.rowByPath(long)!.id;
+      const part = path.join(own.cacheDir, `${id}.ogg.part.ogg`);
+      await until(() => existsSync(part));
+      await old.stop();
+      assert.ok(!existsSync(part), 'nothing writes the copy any more');
+      assert.equal(old.status.processing, 0);
+      assert.notEqual(repo.row(id)!.cacheStatus, 'error', 'an interrupted conversion is not a failed one');
+
+      const next = new Scanner(own, t.db, repo, new FakeHub() as unknown as Hub);
+      await next.start();
+      await until(() => ['ready', 'error'].includes(repo.row(id)!.cacheStatus));
+      assert.equal(repo.row(id)!.cacheError, null);
+      assert.equal(repo.row(id)!.cacheStatus, 'ready');
+      await next.stop();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  });
+
+  it('says plainly that a file is empty or broken, and tries again by itself a file that was only busy', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'skald-broken-'));
+    try {
+      mkdirSync(path.join(dir, 'Музыка'));
+      mkdirSync(path.join(dir, 'Data'));
+      const empty = path.join(dir, 'Музыка', 'Песок.ogg');
+      const broken = path.join(dir, 'Музыка', 'Обрывок.ogg');
+      const busy = path.join(dir, 'Музыка', 'Занятый.wav');
+      writeFileSync(empty, '');
+      writeFileSync(broken, 'это не звук');
+      copyFileSync(file, busy);
+      const configFile = path.join(dir, 'config.json');
+      writeFileSync(configFile, JSON.stringify({ sourceDirs: [path.join(dir, 'Музыка')], foundryDataPath: path.join(dir, 'Data'), dataDir: path.join(dir, 'data'), cacheFolder: CACHE }));
+      const own = loadConfig(configFile, dir);
+      const repo = new LibraryRepo(t.db, CACHE);
+      const scanner = new Scanner(own, t.db, repo, new FakeHub() as unknown as Hub);
+      for (const f of [empty, broken, busy]) await scanner.upsert(f);
+      await until(() => scanner.status.done + scanner.status.failed === 3);
+      assert.match(repo.rowByPath(empty)!.cacheError!, /^Файл пустой/);
+      assert.match(repo.rowByPath(broken)!.cacheError!, /^Файл повреждён/);
+      await scanner.stop();
+
+      // As versions before 0.16.2 left it after a restart.
+      const id = repo.rowByPath(busy)!.id;
+      t.db.update(tracks).set({ cacheStatus: 'error', cacheError: "EBUSY: resource busy or locked, unlink 'x.part.ogg'" }).where(eq(tracks.id, id)).run();
+      const next = new Scanner(own, t.db, repo, new FakeHub() as unknown as Hub);
+      await next.start();
+      await until(() => repo.row(id)!.cacheStatus === 'ready');
+      assert.equal(repo.rowByPath(empty)!.cacheStatus, 'error', 'an empty file is not tried on every start');
+      await next.stop();
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  });
 });
 
 describe('scanner, one file twice at once', () => {
@@ -119,6 +186,34 @@ describe('scanner, one file twice at once', () => {
 });
 
 describe('limiter', () => {
+  it('a file renamed, then a new one put under its old name: both are in the library, the renamed one with its id', async () => {
+    const repo = new LibraryRepo(t.db, CACHE);
+    const scanner = new Scanner(cfg, t.db, repo, new FakeHub() as unknown as Hub);
+    const dir = path.join(root, 'Музыка', 'Переименование');
+    mkdirSync(dir, { recursive: true });
+    const [old, renamed] = [path.join(dir, 'Бой.wav'), path.join(dir, 'Бой у моста.wav')];
+    copyFileSync(file, old);
+    utimesSync(old, new Date(2024, 1, 1), new Date(2024, 1, 1));
+    await scanner.upsert(old);
+    const id = repo.rowByPath(old)!.id;
+    renameSync(old, renamed);
+    await scanner.upsert(renamed);
+    assert.equal(repo.rowByPath(renamed)?.id, id);
+
+    copyFileSync(file, old);
+    utimesSync(old, new Date(2024, 2, 2), new Date(2024, 2, 2));
+    await scanner.upsert(old);
+    const fresh = repo.rowByPath(old);
+    assert.ok(fresh, 'the new file is a track');
+    assert.notEqual(fresh.id, id);
+    assert.equal(repo.rowByPath(renamed)?.id, id, 'the renamed one is as it was');
+    // Seen again, it is found by its path: no third track.
+    await scanner.upsert(old, { force: true });
+    assert.equal(repo.list({ dir: 'Переименование' }).length, 2);
+    await scanner.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('does not try a failed track again on its own, but prepares it again when asked (the retry in the library)', async () => {
     const repo = new LibraryRepo(t.db, CACHE);
     const scanner = new Scanner(cfg, t.db, repo, new FakeHub() as unknown as Hub);

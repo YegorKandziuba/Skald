@@ -168,6 +168,23 @@ describe('pads in a room or a whisper', () => {
     assert.equal(music()?.trackId, b, 'not the track already playing in the room');
   });
 
+  it('a pool plays by wanted and unwanted tags, all or any; when nothing fits it says which', () => {
+    const [battle, song, tavern] = [addTrack(t.db), addTrack(t.db), addTrack(t.db)];
+    env.repo.batch({ ids: [battle, song], addTags: ['Бой'] });
+    env.repo.batch({ ids: [song], addTags: ['Песня'] });
+    env.repo.batch({ ids: [tavern], addTags: ['Таверна'] });
+    const drawn = (rules: { tags: string[]; not?: string[]; match?: 'all' | 'any' }) => {
+      const pad = board.addPad(page, { type: 'tag_pool', label: 'Пул', color: null, config: { ...rules, kind: 'music', preset: null, where: { room } } });
+      const played = new Set<string | undefined>();
+      for (let i = 0; i < 8; i++) { pads.trigger(pad.id); played.add(music()?.trackId); }
+      return [...played].sort();
+    };
+    assert.deepEqual(drawn({ tags: ['Бой'], not: ['Песня'] }), [battle]);
+    assert.deepEqual(drawn({ tags: ['Бой', 'Таверна'], not: ['Песня'], match: 'any' }), [battle, tavern].sort());
+    assert.deepEqual(drawn({ tags: [], not: ['Бой'] }), [tavern]);
+    assert.throws(() => drawn({ tags: ['Бой', 'Таверна'] }), /с тегами Бой \+ Таверна/);
+  });
+
   it('whispers take six ambience layers per listener, like a room', () => {
     const amb = Array.from({ length: 7 }, () => addTrack(t.db, { kind: 'ambience' }));
     for (const id of amb.slice(0, 6)) env.playback.play({ trackId: id, to: ['u-masha'] });

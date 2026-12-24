@@ -69,7 +69,7 @@ export const EN: Record<string, string> = {
   'Skald: пульт не подключён.': 'Skald: the console isn’t connected.',
   // pads.ts, panel.ts: the pads window
   'Пэды': 'Pads',
-  'Пэды с пульта: окно под кнопкой': 'The console’s pads, in a window under this button',
+  'Пэды с пульта в отдельном окне': 'The console’s pads, in a window of their own',
   'Закрыть пэды': 'Close the pads',
   'Пэды Skald': 'Skald pads',
   'Трек': 'Track',
@@ -78,6 +78,9 @@ export const EN: Record<string, string> = {
   'Сцена': 'Scene',
   'Звук': 'Sound',
   'Закрыть (Esc)': 'Close (Esc)',
+  'Перетащите, чтобы поставить окно в любое место': 'Drag to put the window anywhere',
+  'Перетащите, чтобы передвинуть окно. Двойной щелчок вернёт его под кнопку «Пэды»': 'Drag to move the window. A double click puts it back under the Pads button',
+  'Вернуть под кнопку «Пэды»': 'Put back under the Pads button',
   'Закрыть': 'Close',
   'Пульт не подключён. Запустите приложение «Skald» на этом компьютере.': 'The console is not connected. Start the Skald app on this computer.',
   'Приложение «Skald» старше модуля: обновите его до 0.16.1 или новее, чтобы включать пэды отсюда.': 'The Skald app is older than the module: update it to 0.16.1 or newer to play pads from here.',

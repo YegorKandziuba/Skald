@@ -29,8 +29,18 @@ interface Measured {
   target_offset: string;
 }
 
-function run(args: string[], { collectStdout }: { collectStdout?: (chunk: Buffer) => void } = {}): Promise<string> {
+/** The file cannot be read as sound at all (as opposed to a failure while converting it). */
+export class UnreadableAudio extends Error {}
+
+interface RunOptions {
+  collectStdout?: (chunk: Buffer) => void;
+  /** Stops ffmpeg; the promise is rejected once the process is really gone and has let go of its files. */
+  signal?: AbortSignal;
+}
+
+function run(args: string[], { collectStdout, signal }: RunOptions = {}): Promise<string> {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const child = spawn(ffmpeg(), ['-hide_banner', '-nostdin', ...args], { windowsHide: true });
     let stderr = '';
     child.stderr.on('data', (d: Buffer) => {
@@ -38,17 +48,35 @@ function run(args: string[], { collectStdout }: { collectStdout?: (chunk: Buffer
       if (stderr.length > 200_000) stderr = stderr.slice(-100_000);
     });
     if (collectStdout) child.stdout.on('data', collectStdout);
-    child.on('error', reject);
+    const stop = () => child.kill();
+    signal?.addEventListener('abort', stop, { once: true });
+    child.on('error', (err) => { signal?.removeEventListener('abort', stop); reject(err); });
     child.on('close', (code) => {
-      if (code === 0) resolve(stderr);
-      else reject(new Error(`ffmpeg завершился с кодом ${code}: ${stderr.split('\n').filter(Boolean).slice(-3).join(' | ')}`));
+      signal?.removeEventListener('abort', stop);
+      if (signal?.aborted) return reject(signal.reason);
+      if (code === 0) return resolve(stderr);
+      const message = `ffmpeg завершился с кодом ${code}: ${stderr.split(/\r?\n/).filter(Boolean).slice(-3).join(' | ')}`;
+      reject(/Error opening input: (End of file|Invalid data found)/.test(stderr) ? new UnreadableAudio(message) : new Error(message));
     });
   });
 }
 
+/**
+ * Windows does not let a file be deleted or replaced while another program holds it: an ffmpeg that is just ending, an
+ * antivirus looking at the new file. That passes soon, so try again for a few seconds.
+ */
+async function patiently(what: () => Promise<void>, signal?: AbortSignal): Promise<void> {
+  for (let wait = 50; ; wait *= 1.6) {
+    try { return await what(); } catch (err) {
+      if (wait > 2000 || signal?.aborted || !['EBUSY', 'EPERM', 'EACCES'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
 /** Pass 1: measure integrated loudness, true peak and LRA. */
-async function measure(input: string, t: LoudnessTarget): Promise<Measured | null> {
-  const log = await run(['-i', input, '-vn', '-af', `loudnorm=I=${t.targetLufs}:TP=${t.truePeakDb}:LRA=${t.lra}:print_format=json`, '-f', 'null', '-']);
+async function measure(input: string, t: LoudnessTarget, signal?: AbortSignal): Promise<Measured | null> {
+  const log = await run(['-i', input, '-vn', '-af', `loudnorm=I=${t.targetLufs}:TP=${t.truePeakDb}:LRA=${t.lra}:print_format=json`, '-f', 'null', '-'], { signal });
   const start = log.lastIndexOf('{');
   const end = log.lastIndexOf('}');
   if (start < 0 || end < start) return null;
@@ -67,8 +95,8 @@ async function measure(input: string, t: LoudnessTarget): Promise<Measured | nul
  * (dB). Only a plain gain: it stays below the true-peak limit (no clipping) and below +6 dB, the most a sound
  * may be raised. 0 if the loudness cannot be measured (silence, a very short sound).
  */
-export async function measureGain(input: string, t: LoudnessTarget): Promise<{ lufs: number | null; gainDb: number }> {
-  const m = await measure(input, t);
+export async function measureGain(input: string, t: LoudnessTarget, signal?: AbortSignal): Promise<{ lufs: number | null; gainDb: number }> {
+  const m = await measure(input, t, signal);
   if (!m) return { lufs: null, gainDb: 0 };
   const lufs = Number(m.input_i);
   const gain = Math.min(t.targetLufs - lufs, t.truePeakDb - Number(m.input_tp), 6);
@@ -76,27 +104,49 @@ export async function measureGain(input: string, t: LoudnessTarget): Promise<{ l
 }
 
 /**
+ * The values loudnorm accepts back as its measured_* and offset options. Outside them ffmpeg refuses to start
+ * ("Result too large"): a clipped sound, squashed to the ceiling, measures louder than 0 LUFS.
+ */
+const LOUDNORM_ACCEPTS: [keyof Measured, number, number][] = [
+  ['input_i', -99, 0], ['input_tp', -99, 99], ['input_lra', 0, 99], ['input_thresh', -99, 0], ['target_offset', -99, 99],
+];
+
+/** Pass 2's filter: loudnorm with the measurements, or the same plain gain if loudnorm would not take them. */
+function normalizeFilter(m: Measured | null, t: LoudnessTarget): string {
+  if (!m) return 'anull';
+  const accepted = LOUDNORM_ACCEPTS.every(([key, lo, hi]) => {
+    const v = Number(m[key]);
+    return Number.isFinite(v) && v >= lo && v <= hi;
+  });
+  if (accepted) {
+    return `loudnorm=I=${t.targetLufs}:TP=${t.truePeakDb}:LRA=${t.lra}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true:print_format=summary`;
+  }
+  // What linear loudnorm would do: one gain to the target loudness, kept below the true-peak limit.
+  const gain = Math.min(t.targetLufs - Number(m.input_i), t.truePeakDb - Number(m.input_tp));
+  return `volume=${gain.toFixed(2)}dB`;
+}
+
+/**
  * Transcode `input` to OGG/Opus at `output`, normalised to the target loudness.
  * Writes to a temporary file first, so Foundry never sees a half-written track.
  * @returns the measured input loudness in LUFS (null if it could not be measured)
  */
-export async function transcodeNormalized(input: string, output: string, t: LoudnessTarget): Promise<number | null> {
-  const m = await measure(input, t);
-  const filters = m
-    ? `loudnorm=I=${t.targetLufs}:TP=${t.truePeakDb}:LRA=${t.lra}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true:print_format=summary`
-    : 'anull';
+export async function transcodeNormalized(input: string, output: string, t: LoudnessTarget, signal?: AbortSignal): Promise<number | null> {
+  const m = await measure(input, t, signal);
+  const filters = normalizeFilter(m, t);
   const tmp = `${output}.part.ogg`;
-  await rm(tmp, { force: true });
+  await patiently(() => rm(tmp, { force: true }), signal);
   try {
     await run([
       '-y', '-i', input, '-vn', '-map_metadata', '-1',
       '-af', filters, '-ar', '48000',
       '-c:a', 'libopus', '-b:a', `${t.bitrateKbps}k`, '-vbr', 'on', '-application', 'audio',
       '-f', 'ogg', tmp,
-    ]);
-    await rename(tmp, output);
+    ], { signal });
+    await patiently(() => rename(tmp, output), signal);
   } catch (err) {
-    await rm(tmp, { force: true });
+    // What went wrong first is what matters; a temporary file left behind goes with the next attempt.
+    await patiently(() => rm(tmp, { force: true })).catch(() => {});
     throw err;
   }
   return m ? Number(m.input_i) : null;
@@ -107,7 +157,7 @@ export async function transcodeNormalized(input: string, output: string, t: Loud
  * enough to draw a waveform for picking a cue point.
  */
 /** Loudness outline of a track for waveforms: ~`perSec` values a second (0..255), at most `maxBuckets`. */
-export async function computePeaks(input: string, durationSec: number, outputJson: string, perSec = 10, maxBuckets = 4000): Promise<void> {
+export async function computePeaks(input: string, durationSec: number, outputJson: string, perSec = 10, maxBuckets = 4000, signal?: AbortSignal): Promise<void> {
   const RATE = 8000;
   const buckets = Math.max(200, Math.min(maxBuckets, Math.round(durationSec * perSec)));
   const totalSamples = Math.max(1, Math.round(durationSec * RATE));
@@ -116,6 +166,7 @@ export async function computePeaks(input: string, durationSec: number, outputJso
   let sampleIndex = 0;
   let leftover: Buffer | null = null;
   await run(['-i', input, '-vn', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'], {
+    signal,
     collectStdout: (chunk) => {
       const buf = leftover ? Buffer.concat([leftover, chunk]) : chunk;
       const usable = buf.length - (buf.length % 2);

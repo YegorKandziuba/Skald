@@ -22,7 +22,7 @@ export function foundryPadPage(board: BoardRepo, repo: LibraryRepo, playlists: P
       if (t) titles[id] = t.title;
       if (!t || t.missing) lost = true;
     }
-    if (pad.type === 'tag_pool') pools[pad.id] = repo.list({ kind: pad.config.kind, tags: pad.config.tags }).filter((t) => !t.missing).map((t) => t.id);
+    if (pad.type === 'tag_pool') pools[pad.id] = repo.list({ kind: pad.config.kind, tags: pad.config.tags, not: pad.config.not, match: pad.config.match }).filter((t) => !t.missing).map((t) => t.id);
     if (pad.type === 'playlist') {
       const list = playlists.get(pad.config.playlistId);
       if (list) names[list.id] = list.name;
