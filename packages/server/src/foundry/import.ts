@@ -171,13 +171,13 @@ export class FoundryImport {
 
   #read(): Promise<{ world: string; list: FoundryPlaylist[] }> {
     const client = this.deps.hub.foundryClient;
-    if (!client) return Promise.reject(new ImportError('Foundry не подключён: откройте мир под мастером.'));
+    if (!client) return Promise.reject(new ImportError('Foundry не подключён. Откройте мир под мастером.'));
     const world = client.foundry?.world ?? '';
     const requestId = randomUUID();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#waiting.delete(requestId);
-        reject(new ImportError('Модуль Skald в Foundry не ответил. Обновите модуль до последней версии и перезагрузите мир.'));
+        reject(new ImportError('Модуль Skald в Foundry не ответил. Обновите модуль до последней версии. Потом перезагрузите мир.'));
       }, this.deps.answerMs ?? ANSWER_MS);
       this.#waiting.set(requestId, { resolve: (list) => resolve({ world, list }), timer });
       this.deps.hub.send(client, { type: 'foundry.playlists.request', requestId });

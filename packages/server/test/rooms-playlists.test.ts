@@ -52,6 +52,17 @@ describe('playlists in rooms', () => {
     assert.throws(() => rooms.next(room), /Дальше треков нет/);
   });
 
+  it('a shuffled playlist starts from another track every time', () => {
+    const p = lists.create('Сон', [addTrack(t.db), addTrack(t.db), addTrack(t.db)]);
+    lists.update(p.id, { shuffle: true });
+    let last: string | undefined;
+    for (let i = 0; i < 20; i++) {
+      rooms.start(room, p.id);
+      assert.notEqual(music()?.trackId, last);
+      last = music()?.trackId ?? undefined;
+    }
+  });
+
   it('auto: each track plays once and the next one crossfades in before it ends; the last one lets go', async () => {
     const [a, b] = [addTrack(t.db, { duration: 60 }), addTrack(t.db, { duration: 60 })];
     const p = lists.create('Погоня', [a, b]);

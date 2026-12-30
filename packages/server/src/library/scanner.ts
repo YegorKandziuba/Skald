@@ -404,7 +404,7 @@ export class Scanner {
   }
 
   /**
-   * Delete what Skald made of these tracks: the copy for Foundry, clips of its loops, waveforms, the cover taken out of
+   * Delete what Skald made of these tracks: the copies for Foundry, clips of its loops, waveforms, the cover taken out of
    * the file. The music file itself is never touched. A file in use stays: "Clean" in the settings finds it later.
    */
   async dropFiles(ids: readonly string[]) {
@@ -417,6 +417,8 @@ export class Scanner {
     // Clips are named "<track id>[-src]-<from>-<to>.ogg".
     const loops = cacheDir ? path.join(cacheDir, 'loops') : '';
     if (loops && existsSync(loops)) for (const f of await readdir(loops)) if (gone.has(f.split('-')[0]!)) files.push(path.join(loops, f));
+    // The parts layers repeat (layer-copies.ts) lie beside the copies: "<track id>-layer-….ogg".
+    if (cacheDir && existsSync(cacheDir)) for (const f of await readdir(cacheDir)) if (f.includes('-layer-') && gone.has(f.split('-')[0]!)) files.push(path.join(cacheDir, f));
     const few = new Limiter(16);
     await Promise.all(files.map((f) => few.run(() => rm(f, { force: true })).catch(() => { /* in use */ })));
   }
@@ -456,6 +458,7 @@ export class Scanner {
       throw err;
     } finally {
       this.#emitTrack(id);
+      if (!this.#stopping.signal.aborted) this.onTranscoded?.(id);
     }
   }
 
@@ -508,12 +511,12 @@ export class Scanner {
   }
 
   #mustHaveSound(size: number | null) {
-    if (size === 0) throw new Error('Файл пустой (0 байт), звука в нём нет. Замените его целым файлом, и Skald подготовит трек сам, или удалите трек из библиотеки.');
+    if (size === 0) throw new Error('Файл пустой (0 байт). В нём нет звука. Замените файл, и Skald сам подготовит трек. Вы можете также удалить трек из библиотеки.');
   }
 
   /** What to tell the game master: ffmpeg's own words about a broken file explain nothing. */
   #reason(err: unknown): string {
-    if (err instanceof UnreadableAudio) return 'Файл повреждён или это не звук: открыть его не удалось. Замените его целым файлом, и Skald подготовит трек сам, или удалите трек из библиотеки.';
+    if (err instanceof UnreadableAudio) return 'Файл повреждён или это не звук. Skald не может открыть его. Замените файл, и Skald сам подготовит трек. Вы можете также удалить трек из библиотеки.';
     return String((err as Error).message ?? err).slice(0, 500);
   }
 

@@ -75,7 +75,7 @@ export class DeckPanel {
       </header>`;
     let body: string;
     if (!online) body = this.#offline();
-    else if (!view) body = `<p class="ad-note">${tr('Приложение «Skald» старше модуля: обновите его, чтобы видеть треки и управлять ими отсюда.')}</p>`;
+    else if (!view) body = `<p class="ad-note">${tr('Программа Skald старее модуля. Обновите программу, чтобы видеть треки на этой панели.')}</p>`;
     else body = this.#online(view);
     return `${head}<div class="ad-body">${body}</div>`;
   }
@@ -120,14 +120,14 @@ export class DeckPanel {
       : '';
 
     return `
-      ${decks || `<p class="ad-note">${tr('На деках тишина. Треки загружают на пульте.')}</p>`}
+      ${decks || `<p class="ad-note">${tr('На деках нет музыки. Загрузите трек на пульте.')}</p>`}
       ${queue}${chips}${uploading}
       <div class="ad-actions">
         <button type="button" data-ad-action="transition" ${canMix ? '' : 'disabled'} data-tooltip="${tr('Переход на другую деку, как кнопкой на пульте')}"><i class="fa-solid fa-shuffle"></i>${mixLabel}</button>
         ${q && !q.finished
           ? `<button type="button" data-ad-action="${q.active ? 'next' : 'resume'}" data-tooltip="${q.active ? tr('Следующий трек плейлиста') : tr('Вернуть плейлист на деки')}"><i class="fa-solid fa-forward-step"></i>${q.active ? tr('Дальше') : tr('Продолжить')}</button>`
           : '<span></span>'}
-        <button type="button" data-ad-action="fade" ${anything ? '' : 'disabled'} data-tooltip="${tr('Всё затихает за 2,5 секунды')}"><i class="fa-solid fa-volume-low"></i>${tr('Плавный стоп')}</button>
+        <button type="button" data-ad-action="fade" ${anything ? '' : 'disabled'} data-tooltip="${tr('Весь звук затихает за 2,5 секунды')}"><i class="fa-solid fa-volume-low"></i>${tr('Плавный стоп')}</button>
         <button type="button" class="ad-danger" data-ad-action="hard" ${anything ? '' : 'disabled'} data-tooltip="${tr('Полная тишина сразу')}"><i class="fa-solid fa-stop"></i>${tr('Стоп')}</button>
         <button type="button" class="ad-pads" data-ad-action="pads" aria-expanded="${this.pads.isOpen}" data-tooltip="${this.pads.isOpen ? tr('Закрыть пэды') : tr('Пэды с пульта в отдельном окне')}">
           <i class="fa-solid fa-table-cells-large"></i>${tr('Пэды')}<i class="fa-solid ${this.pads.isOpen ? 'fa-chevron-down' : 'fa-chevron-up'}"></i></button>
@@ -144,8 +144,8 @@ export class DeckPanel {
       : '';
     return `
       <p class="ad-note">${sounds.length
-        ? tr('Пульт не подключён, а звук ещё играет. Остановить его можно здесь — у вас и у всех игроков.')
-        : tr('Пульт не подключён. Запустите приложение «Skald» на этом компьютере — модуль подключится сам.')}</p>
+        ? tr('Пульт не подключён, но звук ещё играет. Вы можете остановить его здесь для всех игроков.')
+        : tr('Пульт не подключён. Запустите программу Skald на этом компьютере. Модуль подключится сам.')}</p>
       ${this.#problem()}
       ${list}
       <button type="button" class="ad-danger ad-wide" data-ad-action="silence" data-tooltip="${tr('Остановить всё, что играет из Skald, у всех в мире')}"><i class="fa-solid fa-volume-xmark"></i>${tr('Остановить звук у всех')}</button>`;
@@ -159,21 +159,21 @@ export class DeckPanel {
     const more = `<button type="button" class="ad-wide" data-ad-action="guide-http"><i class="fa-solid fa-book"></i> ${tr('Подробная инструкция')}</button>`;
     if (p.kind === 'denied') {
       return `<div class="ad-hint">
-        <p><strong>${tr('Браузер запретил этому сайту подключаться к программам на компьютере.')}</strong></p>
-        <p>${tr('Нажмите на значок слева от адреса сайта, откройте настройки сайта и разрешите доступ к локальной сети (к приложениям на этом устройстве). Потом обновите страницу.')}</p>
+        <p><strong>${tr('Браузер не разрешает этому сайту связь с программами на компьютере.')}</strong></p>
+        <p>${tr('Нажмите на значок слева от адреса сайта. Откройте настройки сайта. Разрешите доступ к локальной сети (к приложениям на этом устройстве). Потом обновите страницу.')}</p>
         ${more}
       </div>`;
     }
     return `<div class="ad-hint">
-      <p><strong>${tr('Похоже, браузер не пускает Foundry к программе.')}</strong> ${tr('Foundry открыт по http://, а Chrome, Edge и другие браузеры на Chromium разрешают связь с программами на компьютере только сайтам на https://.')}</p>
-      <p>${tr('Это можно разрешить один раз, только в этом браузере:')}</p>
+      <p><strong>${tr('Браузер закрывает связь Foundry с программой.')}</strong> ${tr('Адрес Foundry начинается с http://. Chrome, Edge и похожие браузеры дают связь с программами на компьютере только сайтам https://.')}</p>
+      <p>${tr('Разрешите эту связь один раз в этом браузере:')}</p>
       <ol>
-        <li>${tr`Скопируйте ${copy(flagsPage())} и вставьте в адресную строку новой вкладки.`}</li>
-        <li>${tr`В настройке Insecure origins treated as secure вставьте в поле ${copy(p.origin)}`}</li>
-        <li>${tr('Выберите Enabled и нажмите Relaunch внизу страницы (в Edge — Restart).')}</li>
-        <li>${tr('Когда браузер спросит про доступ к локальной сети, — разрешите.')}</li>
+        <li>${tr`Скопируйте ${copy(flagsPage())}. Вставьте его в адресную строку новой вкладки.`}</li>
+        <li>${tr`Найдите настройку Insecure origins treated as secure. Вставьте в её поле ${copy(p.origin)}`}</li>
+        <li>${tr('Выберите Enabled. Потом нажмите Relaunch внизу страницы (в Edge — Restart).')}</li>
+        <li>${tr('Если браузер спросит о доступе к локальной сети, разрешите доступ.')}</li>
       </ol>
-      <p>${tr('Надёжнее — открывать Foundry по https://. Игрокам ничего делать не нужно.')}</p>
+      <p>${tr('Самый надёжный способ — открывать Foundry по адресу https://. Игроки ничего не меняют.')}</p>
       ${more}
     </div>`;
   }

@@ -69,6 +69,8 @@ export interface WaveformProps {
   /** Marker drawn larger (the one being edited): 'c0'…'c3', 'ls', 'le'. */
   selected?: string | null;
   height?: number;
+  /** What a tap and a drag do here, for a screen reader (on a deck: jump and loop). */
+  label?: string;
   onSeek: (sec: number) => void;
   onLoop?: (start: number, end: number) => void;
   /** Wheel over the waveform: zoom in (<0) or out (>0) around a time. */
@@ -99,7 +101,7 @@ function paint(el: HTMLCanvasElement | null, width: number, height: number) {
  * same bars in the deck's colour (the played part, seen through a window), and the marks on top. The window and the
  * playhead are only moved, by the GPU while the track plays (motion.ts).
  */
-export function Waveform({ trackId, duration, position, playhead = null, cue, hotCues, cueNames, region, accent, rest = '#4a5663', bare, disabled, view, hi, selected, height = 44, onSeek, onLoop, onZoom }: WaveformProps) {
+export function Waveform({ trackId, duration, position, playhead = null, cue, hotCues, cueNames, region, accent, rest = '#4a5663', bare, disabled, view, hi, selected, height = 44, label, onSeek, onLoop, onZoom }: WaveformProps) {
   const box = useRef<HTMLDivElement>(null);
   const restC = useRef<HTMLCanvasElement>(null);
   const playedC = useRef<HTMLCanvasElement>(null);
@@ -247,7 +249,7 @@ export function Waveform({ trackId, duration, position, playhead = null, cue, ho
   const layer = 'pointer-events-none absolute inset-0 block h-full w-full';
   return (
     <div ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onWheel={wheel}
-      role="slider" aria-label={tr('Позиция в треке: нажмите, чтобы перейти; протяните, чтобы зациклить участок')} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)}
+      role="slider" aria-label={label ?? tr('Позиция в треке. Нажмите, чтобы перейти. Проведите мышью, чтобы поставить петлю')} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)}
       style={{ height }} className={`relative w-full touch-none overflow-hidden rounded-md ${bare ? '' : 'bg-bg/60'} ${disabled ? 'opacity-40' : 'cursor-pointer'}`}>
       <canvas ref={restC} className={layer} />
       <div ref={win} className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform">

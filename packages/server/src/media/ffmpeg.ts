@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { layerSeam, type LoopArea } from '@skald/shared';
 
 let ffmpegBin: string | null = null;
 
@@ -198,4 +199,48 @@ export async function cutClip(input: string, output: string, start: number, dura
   const part = output.replace(/\.ogg$/, '.part.ogg');
   await run(['-y', '-ss', start.toFixed(3), '-t', duration.toFixed(3), '-i', input, '-vn', '-c:a', 'libopus', '-b:a', '160k', '-ar', '48000', part]);
   await rename(part, output);
+}
+
+/** What `args` of ffmpeg join a part's end to its beginning by (see layerSeam): the two pieces and the blend of them. */
+function seamInputs(input: string, first: { from: number; sec: number }, second: { from: number; sec: number }, blend: number): string[] {
+  const piece = (p: { from: number; sec: number }) => ['-ss', p.from.toFixed(4), '-t', p.sec.toFixed(4), '-i', input];
+  return [...piece(first), ...piece(second), '-vn', '-filter_complex', `[0:a:0][1:a:0]acrossfade=d=${blend.toFixed(4)}:c1=qsin:c2=qsin`];
+}
+
+/** Below this the blend is too short to hear: the edges are only softened, so that they do not click. */
+const MIN_BLEND_SEC = 0.05;
+
+/**
+ * The part of a track an ambience layer repeats, as a file of its own that runs on without a seam when repeated whole.
+ * Exactly as long as the part. A long track can take a minute: it is written aside, so a half-made one is never played.
+ */
+export async function cutLayer(input: string, output: string, area: LoopArea, duration: number, signal?: AbortSignal): Promise<void> {
+  const { sec, from } = layerSeam(area, duration);
+  const whole = { from: area.start, sec: area.end - area.start };
+  const args = sec < MIN_BLEND_SEC
+    ? ['-ss', whole.from.toFixed(4), '-t', whole.sec.toFixed(4), '-i', input, '-vn', '-af', `afade=t=in:d=0.01,afade=t=out:st=${(whole.sec - 0.01).toFixed(4)}:d=0.01`]
+    : from === 'after' ? seamInputs(input, { from: area.end, sec }, whole, sec) : seamInputs(input, whole, { from: area.start - sec, sec }, sec);
+  const part = output.replace(/\.ogg$/, '.part.ogg');
+  await patiently(() => rm(part, { force: true }), signal);
+  try {
+    await run(['-y', ...args, '-map_metadata', '-1', '-c:a', 'libopus', '-b:a', '160k', '-ar', '48000', '-f', 'ogg', part], { signal });
+    await patiently(() => rename(part, output), signal);
+  } catch (err) {
+    await patiently(() => rm(part, { force: true })).catch(() => {});
+    throw err;
+  }
+}
+
+/** How the seam of a part will sound: a few seconds before it and after it, as an Opus file in memory. */
+export async function seamPreview(input: string, area: LoopArea, duration: number, around = 4): Promise<Buffer> {
+  const { sec, from } = layerSeam(area, duration);
+  const side = Math.max(sec, Math.min(around, area.end - area.start));
+  const blend = Math.max(sec, 0.01);
+  // The end of the part with what follows it, then its beginning; or the end, then the beginning with what precedes it.
+  const args = from === 'after' && sec >= MIN_BLEND_SEC
+    ? seamInputs(input, { from: area.end - side, sec: side + sec }, { from: area.start, sec: sec + side }, sec)
+    : seamInputs(input, { from: area.end - side, sec: side }, { from: Math.max(0, area.start - (sec >= MIN_BLEND_SEC ? sec : 0)), sec: sec + side }, blend);
+  const out: Buffer[] = [];
+  await run([...args, '-c:a', 'libopus', '-b:a', '160k', '-ar', '48000', '-f', 'ogg', '-'], { collectStdout: (c) => out.push(c) });
+  return Buffer.concat(out);
 }

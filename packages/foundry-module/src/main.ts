@@ -55,7 +55,7 @@ Hooks.once('init', () => {
 
 Hooks.once('ready', () => {
   if (oldModuleActive()) {
-    if (game.user.isGM) ui.notifications.error(tr('Skald: отключите старый модуль «Аудио-дека» в «Управлении модулями». Skald его заменяет, а пока включены оба, звук играл бы дважды — поэтому Skald пока не запускается.'), { permanent: true });
+    if (game.user.isGM) ui.notifications.error(tr('Skald: отключите старый модуль «Аудио-дека» в «Управлении модулями». Skald заменяет его. Если включены оба модуля, звук играет два раза. Поэтому Skald не запускается.'), { permanent: true });
     return;
   }
   engine = new AudioEngine();

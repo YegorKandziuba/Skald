@@ -1,255 +1,531 @@
 ## What it is
 
-**Skald: Foundry Audio Deck** is a sound desk for the Foundry VTT game master. The skalds were the poet-storytellers of old Scandinavia: they sang of great deeds, and Skald runs the sound of yours. It is an app on the GM's computer plus a module for Foundry. You run the sound like a DJ: two decks with smooth transitions, playlists, ambience layers, one-shot sounds and big pad buttons. The players hear it all right in Foundry, each with their own volume sliders.
+**Skald: Foundry Audio Deck** is a sound console for the game master (GM) of Foundry VTT. Skald has two parts: an app on the GM's computer and a module in Foundry.
 
-You can run the console from the app window, from a browser on this computer or from a phone on the same Wi-Fi network.
+The GM controls the sound on the console. The players hear the sound in Foundry. Each player sets their own volume.
+
+You can open the console in three places:
+
+- in the app window
+- in a browser on this computer
+- on a phone in the same Wi-Fi network
+
+The skalds were the poets of old Scandinavia. They sang about the deeds of heroes.
+
+## Terms
+
+In this guide, each term has one meaning:
+
+- **GM** is the person who runs the game in Foundry.
+- **Console** is the screen on which the GM controls the sound.
+- **Module** is the part of Skald that operates in Foundry.
+- **Top bar** is the bar at the top of the console. It has the name of the world and the stop buttons.
+- **Deck** is a player for one music track. The console has two decks: A and B.
+- **Transition** is the change of the music from one deck to the other deck.
+- **Cue** is a position in a track that you saved.
+- **Loop** is a part of a track on a deck that repeats.
+- **Layer** is an ambience track that plays now.
+- **Pad** is a large button that starts a sound.
+- **Table** is all the players who are not in a room.
+- **Room** is a group of players who hear their own sound.
+- **Whisper** is a sound for one player.
+- **Click** is to push the mouse button or to touch the phone screen.
 
 ## How it works
 
-1. The app finds the music in your folders. It never changes the files themselves.
-2. Each track is converted once into a light format with even loudness and goes into Foundry, into the `skald-cache` folder. Foundry serves it to the players from there.
-3. The module in the GM's Foundry window keeps in touch with the app. It takes the console's commands and passes them to every player, so the sound starts for everyone at the same moment.
+1. The app finds the music in your folders. It does not change these files.
+2. The app makes a small copy of each track. All the copies have an equal volume.
+3. The copies go into the `skald-cache` folder in Foundry. Foundry sends them to the players.
+4. The module gets the commands of the console and sends them to the players. The sound starts at the same time for all the players.
 
-How tracks get into Foundry depends on where it runs:
+The path of a copy is different for each location of Foundry:
 
-- **Foundry on this computer**: the app puts tracks straight into its **Data** folder. This is the fastest option.
-- **Foundry on a server or The Forge**: the app prepares tracks locally, and the module on the GM's side uploads them to Foundry as ordinary file uploads. The first upload of a large library takes a while; after that only new tracks go up. Tracks from playlists and pads are uploaded first.
+- **Foundry on this computer.** The app puts the copies into the **Data** folder. This is the fastest method.
+- **Foundry on a server or The Forge.** The module uploads the copies to Foundry. First, it uploads the tracks from playlists and pads. The first upload of a large library is long. After that, the module uploads only new tracks.
 
-> The app and the GM's Foundry window must be open on the same computer: the module talks to the app through this computer.
+> The app and the Foundry window of the GM operate on the same computer. The module connects to the app through this computer.
 
 ## First start
 
-1. Install and start the app. The setup wizard asks for your music folder and where Foundry runs.
-2. **Foundry on this computer:** the wizard finds its Data folder by itself. If it doesn't, point to it: it is the folder that holds `modules`, `systems` and `worlds`.
-3. **Foundry on a server or The Forge:** enter the address you open Foundry at, for example `https://vtt.example.com`. That is how the app recognizes the Foundry page and lets it connect to the console.
-4. Wait while the tracks are prepared. The progress shows in the console's header. You can use the console right away; tracks that aren't ready simply don't play yet.
-5. Install the **Skald** module in Foundry and enable it in your world (Manage Modules). If Foundry is on this computer, Skald can install the module itself: settings, Updates section, the Install module button.
-6. Open the world as the GM in a browser on this computer. The module connects by itself, and a green badge with the world's name appears in the console's header. If Foundry runs on a server, the module starts uploading tracks to it right away.
+1. Install the app.
+2. Start the app. The setup window opens.
+3. Select the folder with your music.
+4. Select the location of Foundry.
+5. If Foundry is on a server or The Forge, enter its address. Example: `https://vtt.example.com`.
+6. If the app did not find the Data folder, select this folder. It contains the folders `modules`, `systems` and `worlds`.
+7. Install the **Skald** module in Foundry.
+8. Enable the module in the world: "Manage Modules".
+9. Open the world as the GM in a browser on this computer. The module connects automatically.
+10. Make sure that the top bar of the console shows the name of the world.
+
+If Foundry is on this computer, Skald can install the module. Open the section "Updates" in the settings of Skald. Click "Install module".
+
+After the first start, Skald prepares the tracks. The top bar of the console shows the progress. You can use the console immediately. A track that is not ready does not play.
 
 ## Library
 
-- **Albums and folders.** "Albums" shows each folder of tracks as its own tile, with the discs of one album ("Disc 1", "CD 2") kept together. "Tree" shows the folders as they are on disk.
-- **The track type** decides how it plays: **Music** goes through the decks, **Ambience** loops as a layer, **Sound** plays once. Short files count as sounds from the start. Change the type in the track's properties or with a right click.
-- **Tags** help you search and build "random track by tag" pads. The "Select" button marks many tracks at once, to give them tags or a type or to add them to a playlist. For one track, right-click it: open a category and tick what fits, or type a name in the field — if there is no such tag, it is created.
-- **Tag categories.** The "Tags" button opens a window where tags are sorted into categories, for example "Scene", "Mood", "Sound". Names, the order of categories and colors are changed there too: a ready color, any color from the palette, or a code (`#4fb37a` or the numbers R, G, B). A tag without a color of its own takes its category's. The button with a smiley puts an emoji in front of the name: choose it in the sections or find it by a word, for example "snow" or "new year".
-- **Filter by tags.** Press "By tags" and mark the tags: one click means wanted, a second one unwanted, a third clears the mark (a right click makes it unwanted at once). "Strict" keeps the tracks that have every wanted tag, "Soft" the ones that have at least one. A track with an unwanted tag is never shown. "Untagged" shows what is still to be sorted. The tracks beside playlists and pads have the same filter.
-- **The headphones** on a track play it for you alone. That sound never reaches Foundry.
-- **Track properties** (click a track): the title and other details, its loudness relative to the rest, the point it starts playing from, and its cues.
-- **Delete a track** with a right click ("Delete from the library…"), in the track's properties, or many at once through "Select"; a folder's menu deletes the whole folder. The file stays on the disk: Skald only forgets the track and no longer adds it by itself. A track that is playing is not deleted: stop it first. To get deleted tracks back with all their tags, cues, playlists and pads, press "Put back" in the message right away, or later go to Settings → "Library" → "Deleted tracks".
-- You can drag tracks with the mouse onto the decks, into playlists and onto pads.
-- The small library next to the pads and playlists opens the same menu with a right click.
+**Albums and folders.** "Albums" shows each folder with tracks as a tile. The discs of one album ("Disc 1", "CD 2") stay together. "Tree" shows the folders as they are on the disk.
+
+**Track type.** The type controls how a track plays:
+
+- **Music** plays on the decks.
+- **Ambience** plays as a layer and repeats.
+- **Sound** plays one time.
+
+A short file gets the type "Sound" automatically. To change the type, right-click the track.
+
+**Headphones.** The headphones button plays the track only for you. The players do not hear it.
+
+**Track properties.** To open the properties, click the track. In the properties, you change the title, the volume, the start point and the cues.
+
+**Dragging.** You can drag a track to a deck, to a playlist or to a pad. The button "Tracks ⇆" opens a list of tracks adjacent to the pads and playlists.
+
+To change many tracks at the same time:
+
+1. Click "Select".
+2. Select the tracks.
+3. Select an action: type, tags or playlist.
+
+To delete a track from the library:
+
+1. If the track plays, stop it.
+2. Right-click the track.
+3. Select "Delete from the library…".
+
+The file stays on the disk. Skald does not add this track again automatically. The menu of a folder deletes the full folder from the library.
+
+To get the track back, click "Put back" in the message. Later, open "Library" → "Deleted tracks" in the settings. The track comes back with its tags, cues, playlists and pads.
+
+## Tags and filter
+
+A tag is your mark on a track. Tags help you find tracks. The pad "Tag pool" also uses tags.
+
+To put a tag on a track:
+
+1. Right-click the track.
+2. Open a tag category.
+3. Select the tag.
+4. If the tag does not exist, enter its name in the field. Skald makes the tag.
+
+**Tags window.** The button "Tags" opens it. In the window, you change names, colors and categories. Examples of categories: "Scene", "Mood", "Sound".
+
+**Tag color.** You can use a color from the list, a color from the palette or a color code. Example of a code: `#4fb37a`. A tag without its own color uses the color of its category.
+
+**Emoji.** The button with a smiley puts an emoji before the name. To find an emoji, enter a word. Example: "snow".
+
+**Filter.** The button "By tags" opens it. The mark of a tag changes with each click:
+
+- First click: the tag is wanted.
+- Second click: the tag is unwanted.
+- Third click: no mark.
+
+A right-click immediately sets the mark "unwanted". A track with an unwanted tag does not show in the list.
+
+The filter mode controls which tracks you see:
+
+- **Strict**: tracks that have all the wanted tags.
+- **Soft**: tracks that have one or more of the wanted tags.
+- **Untagged**: tracks that have no tags.
 
 ## Decks and transitions
 
-Music plays on two decks, **A** and **B**. While one is playing, you load the next track onto the other. The button at the bottom of the left column makes a **transition** from one deck to the other.
+The music plays on two decks: **A** and **B**. While one deck plays, load the next track on the other deck. Then make a transition.
 
-Kinds of transition:
+To make a transition, click the large button at the bottom of the left column.
 
-- **Crossfade**: one piece of music fades out while the other fades in. Lasts 2 to 8 seconds.
-- **Filter**: the outgoing music loses its high end and dies away, the new one comes in clean.
-- **Cut**: a hard switch: the old music stops and the new one starts at once. You can pick a **stinger**, a short sound at the seam such as a hit or a gong.
+Types of transition:
 
-The **crossfader**, the slider between A and B, can also be moved by hand.
+- **Crossfade.** The old music fades out, and at the same time the new music fades in. The transition continues for 2 to 8 seconds.
+- **Filter.** The old music loses its high sounds and fades out. The new music has its full sound immediately.
+- **Cut.** The old music stops, and the new music starts immediately. You can add a stinger to a cut. A stinger is a short sound at the moment of the change, for example a hit or a gong.
 
-On a deck's card:
+The **crossfader** is the slider between A and B. It changes the volume of the two decks manually.
 
-- **The waveform.** A click on it moves playback to that spot. Drag across it with the mouse and that stretch will repeat.
-- **Cues 1–4.** An empty cue remembers the current spot; a set one jumps to it. A right click clears a cue. For fine editing, use the pencil button. There you can also name a cue, say "Chorus" or "Fight starts": the name shows on the waveform and in the cue button's tooltip.
-- **A loop** repeats a stretch of the track, and its ends are blended smoothly. Set one by dragging across the waveform or with the `L` key: eight seconds from the current spot. A "⟲ … · release" chip appears under the waveform: click it or press `L` again to release the loop, and the track plays on. Fine-tune the loop's ends and seam in the pencil window.
-- Buttons: play or pause, stop, loop the track, unload the track; the slider is the deck's volume.
+Parts of a deck:
 
-**GM voice** lowers the music and ambience while you talk. There is no need to hold the button: one press (or the `V` key) turns GM voice on, a second brings the volume back.
+- **Waveform.** Click the waveform to play the track from that position.
+- **Cues 1–4.** Click an empty cue to save the position. Click a set cue to go to its position. A right-click erases the cue.
+- **Pencil.** It opens the accurate adjustment of the cues and the loop. There, you can give a cue a name.
+- **Slider.** It changes the volume of the deck.
+- **Buttons.** They start the track, pause it, stop it, repeat it and remove it from the deck.
+
+**Loop.** To set a loop, drag across the waveform. The `L` key sets a loop of 8 seconds from the current position. To release the loop, press `L` again. The track continues from the same position.
+
+**GM voice.** This button decreases the volume of the music and the ambience while you speak. The first click turns it on, and the second click brings the volume back.
 
 ## Playlists
 
-A playlist puts tracks onto the decks in turn by itself, and every change of track is a real transition.
+A playlist loads its tracks on the decks in turn. It makes a transition between the tracks.
 
-- **Manual**: a track loops until you press "Next" or the transition button.
-- **Automix**: each track plays once, and the next one comes in a few seconds before the end.
-- You can also shuffle the tracks, repeat the playlist and choose its own kind of transition.
+To make a playlist:
 
-If you load another track onto a deck or press a music pad, the playlist lets go of the decks but remembers its place. The "Resume" button brings it back.
+1. Open the tab "Playlists".
+2. Click "New playlist".
+3. Enter the name.
+4. Press the `Enter` key.
+5. Click the round "+" button adjacent to the start button.
+6. Select tracks in the library.
 
-Playlists are made in the "Playlists" tab on the right. Add tracks with the "+ Add tracks" button, by dragging them from the library or with a right click on a track.
+You can also drag a track to a playlist. A right-click on a track opens a menu that has "To playlist".
 
-- **Folders.** Playlists go into folders, and folders into one another, up to three levels deep. The list shows as rows, where folders fold, or as tiles: a folder opens to show its folders and playlists. Drag a playlist or a folder onto another folder. To move it one level up, drag it onto "No folder", onto the back button or onto a step of the path above the open folder. Deleting a folder deletes nothing in it: everything moves to where the folder was.
-- **From Foundry.** The "From Foundry" button brings over the playlists of the open world, music included. Details are in the section "Playlists from Foundry".
-- **A right click** on a playlist: play through the decks, name, mode, folder, copy, a pad from it, delete. On a folder: a new playlist or folder inside, name, where to put it, delete. On a track in a playlist: play the playlist from this track, listen yourself, move it, take it out.
+Playlist modes:
+
+- **Manual.** The track repeats. The button "Next" or the transition button starts the next track.
+- **Automix.** Each track plays one time. The next track starts some seconds before the end.
+- **Shuffle.** The playlist starts with a different track each time. The tracks play in a random sequence.
+- **Repeat.** After the last track, the playlist starts again.
+
+You can change the mode while the playlist plays. Each playlist has its own transition type and its own transition length.
+
+Playlist buttons:
+
+- **The large round button** starts the playlist. While the playlist plays, it pauses the music and continues it.
+- **Name.** Click it to rename the playlist.
+- **Folder.** Click it to move the playlist.
+- **The "⋯" button** opens other actions: rooms, copy, pad, delete.
+
+Playlist tracks:
+
+- To start with one track, click its cover.
+- To change the sequence, drag a track. On a phone, open the "⋯" menu of the track.
+- To find a track, enter its title in the field above the list.
+- To see the track that plays, click the counter adjacent to the field.
+
+You can drag a track from the playlist to a deck, to a room or to a different playlist.
+
+**Playlist and decks.** The playlist releases the decks if you start other music. It remembers its position. To bring the playlist back, click "Resume".
+
+**Folders.** Playlists stay in folders. A folder can be in a different folder, with a maximum of three levels.
+
+- To move a playlist or a folder, drag it to a different folder.
+- To remove a playlist from a folder, drag it to "No folder".
+- If you delete a folder, its playlists stay. They move one level up.
 
 ## Playlists from Foundry
 
-The "From Foundry" button in the Playlists tab shows the playlists of the open world. Tick the ones you want and click "Import". Foundry's folders become Skald folders, and the mode, shuffle and transition length follow the playlist's settings. Nothing changes in Foundry itself.
+Skald can import playlists from the open world of Foundry. The playlists in Foundry do not change.
 
-Skald first looks for the playlists' sounds in its library: by file path, by file name and by title. Click a playlist in the window to see what was found. For the sounds the library lacks, choose a way:
+1. Open the world in Foundry as the GM.
+2. Open the tab "Playlists" on the console.
+3. Click "From Foundry".
+4. Select the playlists.
+5. Select a method for the sounds that are not in the library of Skald.
+6. Click "Import".
 
-- **Convert into Skald.** The sound becomes an ordinary track: converted once to Opus at even loudness, like the whole library. Takes time and room for the copies.
-- **Play Foundry's files as they are.** No conversion: Skald only measures the loudness and draws the waveform, and Foundry plays its own file. It's quick, and nothing is uploaded to the Foundry server. Loudness is evened out while playing, but a very quiet track may stay a little quieter than the rest: it can be raised by 6 dB at most.
-- **Leave them out.** Only tracks already in the library go into the playlists.
+> **CAUTION.** If Foundry is on a server, do not close it during the import. The module downloads the files while the Foundry window is open.
 
-Where Skald gets the files:
+First, Skald looks for the sounds in its library. It compares the file path, the file name and the title. To see what Skald found, click a playlist.
 
-- **Foundry on this computer**: straight from its Data folder. Nothing is copied or downloaded.
-- **Foundry on a server or The Forge**: the module on the game master's side downloads them while the import runs, so keep Foundry open. Skald keeps the downloaded file to draw the waveform and cut loops from. This needs the module in Foundry to be the same version as the app.
+Methods for the sounds that are not in the library:
 
-You can hide the window while sounds are being taken: the import finishes by itself, and the playlists appear. If some sounds could not be taken, the window lists them. Check that they open in Foundry and run the import again: it finds the sounds already taken in the library.
+- **Convert into Skald.** Skald makes a copy with an equal volume. This uses time and disk space.
+- **Play Foundry's files as they are.** Skald only measures the volume, and Foundry plays its own file. This is a fast method. Skald increases the volume of a quiet track by a maximum of 6 dB.
+- **Leave them out.** The playlist gets only the tracks that are in the library.
 
-The sounds taken lie in the library in the "Foundry" folder, under the same paths as in Foundry. A repeated import finds them and doesn't take them twice. You can change the way later: in the track's properties, or with a right click on a track, a selection or a whole folder, under "How it plays in Foundry". While a track is being prepared again, it can't be started.
+If Foundry is on this computer, Skald reads the files in the Data folder. If Foundry is on a server, the module downloads the files. For this, the module and the app must have the same version.
+
+You can hide the import window. The import continues, and the playlists show automatically.
+
+If Skald did not get some sounds, the window shows a list of them:
+
+1. Make sure that these files open in Foundry.
+2. Start the import again. Skald gets only the sounds that it does not have.
+
+The sounds from Foundry are in the "Foundry" folder of the library. To change the method, right-click a track. Then select "How it plays in Foundry". While Skald prepares the track, the track does not play.
 
 ## Ambience and sounds
 
-- **Ambience** is background layers: rain, a tavern, a forest. Up to six layers play at once, each with its own volume.
-- **A sound** plays once: a door, thunder, a bell. A sound can be allowed to lower the music and ambience while it plays.
-- **Three sliders** set the overall volume of music, ambience and sounds for every player.
-- **Fade out** brings everything down over 2.5 seconds. **Panic stop** means silence at once.
-- **A right click** on a layer: remove it, pick its volume, make a pad of it, or gather all playing layers into one scene pad.
+**Ambience** is a background: rain, a tavern, a forest. A maximum of six layers can play at the same time. Each layer has its own volume.
+
+**A sound** plays one time: a door, thunder, a bell. In the track properties, you can let a sound decrease the volume of the music and the ambience.
+
+**Total volume.** The knobs "Music", "Ambience" and "Sounds" change the volume for all the players.
+
+**Stop.** "Fade out" stops all the sound in 2.5 seconds. "Panic stop" stops all the sound immediately.
+
+A right-click on a layer opens a menu:
+
+- remove the layer
+- select the volume
+- make a pad from the layer
+- make one pad from all the layers
+- open the track properties
+
+**A part in a loop.** A layer can repeat only a part of the file. This is useful if the file has silence or a fade at its ends.
+
+1. Open the properties of the ambience track.
+2. Select "Only a part".
+3. Set the start of the part on the waveform, where the sound is stable.
+4. Set the end of the part on the waveform, where the sound is stable.
+5. Click "Listen to the seam". Only you hear this sound.
+6. Click "Save". A layer that plays goes to the new part immediately.
+
+The file on the disk does not change. For a track longer than 10 minutes, Skald first makes a copy of the part. Until the copy is ready, the full file plays.
 
 ## Pads
 
-Pads are big buttons for live play. They are laid out on pages, and pages are gathered into projects, for example one per adventure.
+Pads are on pages. Pages are in projects. For example, one project is one adventure.
 
-What a pad can do:
+Types of pads:
 
-- **Track**: play it at once with a transition, or load it onto a free deck.
-- **Tag pool**: a random track by tags each time, never the previous one again. Tags are marked as in the library's filter: wanted, unwanted, strict or soft. For example: "Battle" and "Epic", but no "Song". The small button on the pad skips a track.
-- **Playlist**: start a playlist.
-- **Ambience layer** and **Ambience scene**: turn on one layer or a whole set of layers.
-- **Sound**: play a sound.
+- **Track** starts music with a transition or loads it on the free deck.
+- **Tag pool** starts a random track that has the wanted tags. The small button on the pad starts a different track.
+- **Playlist** starts a playlist.
+- **Ambience layer** starts one layer.
+- **Ambience scene** starts some layers.
+- **Sound** starts a sound.
 
-To add and change pads, press "Edit". To move a pad you don't need it: drag the pad onto another cell, and if that one is taken, the two pads swap places. You can simply drag a track onto a cell. Projects are saved to a file and loaded from a file through the "⋮" menu.
+To add or change a pad:
 
-**A right click** on a pad: start or stop it, edit, listen yourself, rename, copy, move to another page, remove. On an empty cell: add a pad there. On a page tab: name, grid size, new page, delete.
+1. Click "Edit" above the pads.
+2. Click a pad or an empty cell.
+3. Select the type of the pad.
+4. Select a track, tags or a playlist.
+5. Save the pad.
 
-Every pad has a **"Plays"** setting: at the table, in a room, or whispered to one player (see "Rooms and whispers"). Music and playlists aren't whispered: they can only go to a room. To play a pad in a room once without changing it, drag the pad onto the room or onto a player.
+You can also drag a track to a cell. To move a pad, drag it to a different cell. If the cell is not empty, the two pads change places.
 
-**Pressing again.** What pressing a pad does while it plays is chosen with the "Press again" button above the pads (or "⋮" → "Pressing a pad again…"), separately for music, ambience and sounds: **"Restart"** ("Once more" for sounds), **"Stop"** ("Turn off" for ambience) or **"Nothing"**. By default music starts over, ambience turns off, and a sound plays once more. A single pad can have its own choice in its window. A track's type — music, ambience or sound — can also be changed in a pad's right-click menu; the pad changes its look by itself.
+A right-click opens the menu of a pad, of an empty cell and of a page. The menu "⋮" saves a project to a file and loads a project from a file.
+
+**Where it plays.** In the pad window, you select the place: the table, a room or a whisper. Music and playlists do not play as a whisper. To play a pad in a room one time, drag the pad to the room.
+
+**Click again.** You select what a pad does when it plays and you click it again. Click "Press again" above the pads. Then select an action for music, for ambience and for sounds:
+
+- **Restart**: the pad starts the track from the beginning. For sounds, the name of this action is "Once more".
+- **Stop**: the pad stops the track. For ambience, the name of this action is "Turn off".
+- **Nothing**: the pad changes nothing.
+
+In the pad window, you can select a different action for that pad.
 
 ## Rooms and whispers
 
-You can send sound to some players instead of everyone. Above the decks on the left there is a **"Decks | Rooms"** switch: on "Rooms" the table and the rooms take the decks' place, while the pads, playlists and library stay on the right to drag from. On a phone the rooms are a screen of their own, "Rooms".
+Use a room when some players hear a different sound. Examples: a vision of one hero, two groups in different places.
 
-**Players** are shown as tokens: their characters' tokens from Foundry (with no character, the player's avatar or the first letter of their name in their colour). The dot on a token tells whether the player hears sound: green, they do; yellow, the browser waits for a first click in the Foundry window; red, an error; grey, the player is offline. Click a token for a menu: whisper to the player, where they listen, and what is whispered to them now.
+To see the rooms, click "Rooms" above the decks. On a phone, click "Rooms" at the bottom of the screen.
 
-**A room** takes players away from the table to their own music and ambience: one hero's vision, say, or a split party. A room is built like a deck: a jog with its number and the music's cover, a display with its name, music, time and playlist, a fader for the music's volume (like a deck's, it keeps the volume from track to track), and below them the players' tokens and the ambience layers.
+**Tokens.** A token shows a player. On it, you see the token of the character or the avatar of the player. The dot on the token shows the status:
 
-- Click **"New room"** and drag players' tokens into it. A token can be dragged back to the table or into another room, or the place picked in the token's menu.
-- The **"The table"** switch: "Off", the room's players hear only the room; "On", they hear the table, with the room's sounds added, like a heartbeat or a voice in their head.
-- **What to play in a room.** Drag a track, playlist or pad onto the room, or press **"Play"** and pick from a list: playlists, music, ambience, sounds, pads. This works from a phone too, where nothing can be dragged. Music becomes the room's music and crossfades, ambience becomes its layer (tap it in the list again to turn it off), a sound plays only there.
-- A **playlist** leads the room's music the way the decks lead the table: in manual mode the track repeats until you press "Next track"; in auto mode the tracks follow one another with a crossfade. The decks and the table's playlist are left alone. Change or stop the room's music by hand and the playlist lets go.
-- A **pad** plays in the room once; the pad itself doesn't change.
-- **A right click** does the same from anywhere: a track has "Only for", a playlist "Play in the room «…»", a pad "Play in the room «…»" and "Whisper to …".
-- The room's buttons: "Next track" (while a playlist plays), stop the music, headphones to listen to the room, and "⋯" to rename it (or double-click the name), send everyone back to the table, or remove the room: its sounds fade out and its players go back to the table.
-- When a player moves, what they stop hearing fades out over 2 seconds, and what they hear now comes in at the right place in the track.
-- Rooms and who is in them are kept between sessions. What played in them is not, just like the decks.
+- Green dot: the player hears the sound.
+- Yellow dot: the browser of the player waits for the first click in the Foundry window.
+- Red dot: the player has an error.
+- Grey dot: the player is not online.
 
-**A whisper** is a sound or ambience only one player hears (and you). Drag a track or a pad onto a player's token, pick "Whisper…" in the token's menu, or "Whisper to …" in a track's or pad's menu. The number on a token is how many sounds are whispered to them now. Music and playlists aren't whispered: rooms are for that.
+To make a room:
 
-**What you hear.** By default the GM hears the table and every whisper. The headphones button on a room switches you to it; the players aren't affected. The same button on the table takes you back to it.
+1. Click "New room".
+2. Enter the name.
+3. Press the `Enter` key.
+4. Drag the tokens of the players to the room.
+5. Drag a track, a playlist or a pad to the room.
 
-Rooms and whispers need the Skald module 0.16 or newer in every client of the world. An older module would play such sounds to everyone, so Skald won't start them until the module is updated.
+On a phone, click a token to move the player. To select the sound, click "Play" in the room.
+
+The sound in a room works as follows:
+
+- New music replaces the old music with a crossfade.
+- Ambience becomes a layer of the room.
+- A sound or a pad plays one time.
+- A playlist changes the music in the room. It does not change the decks.
+
+**The table in a room.** This switch has two positions:
+
+- **Off**: the players in the room hear only the room.
+- **On**: the players in the room hear the table and the room.
+
+Room buttons:
+
+- **Next track** starts the next track of the playlist.
+- **Stop** stops the music of the room.
+- **Headphones** play this room for you. The sound of the players does not change.
+- **The "⋯" button** opens a menu: rename the room, send all the players to the table, remove the room.
+
+When you remove a room, its sound fades out. The players go back to the table. Skald keeps the rooms and the list of players until the next game. It does not keep the music of the rooms.
+
+**Whisper.** To play a sound for one player, drag a track or a pad to their token. The menu of the token and the menu of the track have the same command. The number on a token shows how many sounds only this player hears. Music and playlists do not play as a whisper.
+
+**What the GM hears.** The GM hears the table and all the whispers. To listen to a room, click its headphones. To listen to the table again, click the headphones of the table.
+
+> Rooms and whispers work with the Skald module 0.16 or newer. An older module plays such a sound to all the players. Thus, Skald does not start this sound with an older module.
 
 ## Foundry scenes
 
-Pads can be tied to Foundry scenes: a scene's sound then starts by itself.
+Skald can start pads when the GM activates a scene in Foundry.
 
-- **To tie a pad.** "Edit" above the pads → the pad → the line **"Start with a Foundry scene"** → choose the scene. A pad may have several scenes, and a scene several pads: music, an ambience scene and a door creak, say. Such a pad shows a small hills icon.
-- **The GM activates a scene** — its pads start for everyone. A scene changes only what is prepared for it: with a music pad, the music changes through the usual transition on the decks (with several, the first one plays); with ambience, the table's ambience changes to the scene's layers; its sounds play once. Music that already plays does not start over.
-- **A scene with no pads** changes nothing: the table plays on.
-- **A player is pulled to another scene** while the old one stays active. If that scene has pads, Skald makes a room named after it, moves the player there and starts the scene's pads in it; more players on that scene join the same room. A player back on the active scene is back at the table, and a room with no players goes away. If that scene is later activated for everyone, its room goes away too and the scene plays at the table. Players in rooms you made yourself are never moved.
-- **When the world has just opened** or the console reconnects, nothing starts by itself — only a change of the active scene does.
-- The hills button above the pads (or "⋮" → "Foundry scenes…") opens a window where this can be turned off, with which pads each scene starts.
-- If a scene's settings in Foundry name a playlist of its own, Foundry starts it too. To keep two playlists from playing at once, clear the scene's Playlist field — Skald warns about it.
+To connect a pad to a scene:
 
-Needs the Skald module 0.16.1 or newer.
+1. Click "Edit" above the pads.
+2. Click a pad.
+3. Find the line "Start with a Foundry scene".
+4. Select one or more scenes.
+5. Save the pad.
+
+Such a pad has an icon with mountains. One scene can start more than one pad.
+
+When the GM activates a scene, Skald does as follows:
+
+- It starts the pads of the scene for all the players.
+- It changes the music with a transition. If the scene has more than one music pad, the first pad plays.
+- It replaces the ambience layers with the layers of the scene.
+- It does not start again music that plays now.
+- If the scene has no pads, it changes nothing.
+
+When the GM moves one player to a different scene, Skald does as follows:
+
+- It makes a room with the name of that scene.
+- It moves the player to this room.
+- It starts the pads of that scene in the room.
+- When the player goes back to the active scene, it moves the player to the table.
+- It removes the empty room.
+
+Skald does not change the rooms that you made. Skald does not start pads when you open the world.
+
+To turn off the pads for all the scenes, click the button with mountains above the pads. The window shows the scenes and their pads.
+
+**The playlist of a scene in Foundry.** Foundry starts the playlist that is in the settings of the scene. Then two playlists play at the same time. To play only one, clear the field "Playlist" in the settings of the scene.
+
+> Scenes work with the Skald module 0.16.1 or newer.
 
 ## The panel in Foundry
 
-The GM has a **Skald** panel in Foundry's Playlists tab:
+The **Skald** panel is in the tab "Playlists" in Foundry. Only the GM sees it.
 
-- what is playing on the decks, the time and the playlist;
-- pause and play for each deck, transition, "Next" in the playlist, fade out and stop;
-- the ambience layers, each removable with its cross;
-- the gold **"Pads"** button under the controls: a window with the whole grid of a pad page and a list of pages opens right under it, and the pads play as on the console (pressing again follows the same rules) and move when dragged onto another cell. Take the window by its header to put it anywhere on the screen, and Skald remembers the place; a double click on the header or the pin icon puts it back under the button. Close it with its cross or the same "Pads" button, and under the button with `Esc` too;
-- a button that opens the console in a browser, and a button with this guide.
+Parts of the panel:
 
-If the app isn't running, the panel says "offline". If sound is still playing then, you can stop it for everyone with the **"Stop sound for everyone"** button.
+- the tracks on the decks, the time and the playlist
+- the buttons for pause, transition, next track and stop
+- the ambience layers with crosses (a cross removes a layer)
+- the button "Pads"
+- the button that opens the console in a browser
+- the button that opens this guide
+
+**Pads window.** The button "Pads" opens a window with the pads. The pads in the window work the same as on the console.
+
+- To move the window, drag it by its top edge. Skald remembers the position of the window.
+- To put the window back below the button, click the pin icon.
+- To close the window, click the cross.
+
+If the app does not operate, the panel shows "offline". If a sound continues to play, click "Stop sound for everyone".
 
 ## Foundry over http:// on a server
 
-Foundry runs on a server and opens at an address like `http://203.0.113.5:30000`: not `https://` and not on this computer. Then the module won't connect to Skald, even with everything set up right. The Skald panel says the console isn't connected, and the browser doesn't ask anything. This is how Chrome, Edge and other Chromium browsers protect you: they don't let `http://` sites connect to apps on the computer. A Foundry on this computer, on The Forge or at any `https://` address isn't affected.
+Read this section if the address of your Foundry starts with `http://` and Foundry is on a server. Example of an address: `http://203.0.113.5:30000`.
 
-You allow it in the game master's browser only, and only once. Players don't connect to Skald and need to do nothing. In Skald's settings, when the address starts with `http://`, these steps are shown with Copy buttons.
+Chrome, Edge and similar browsers protect your computer. They do not let such sites connect to apps on the computer. Thus, the module does not connect to Skald. The browser does not ask you a question about this.
 
-1. Copy the address `chrome://flags/#unsafely-treat-insecure-origin-as-secure` and paste it into the address bar of a new tab in the browser you play in. The browser won't open this page from a link, and Skald can't open it for you. Edge turns the address into `edge://flags/…` by itself.
-2. The page highlights the setting **Insecure origins treated as secure**. Paste the Foundry address into its box: just the start, `http://`, the server address and the port, for example `http://203.0.113.5:30000`, with no `/game` and no slash at the end. Separate several addresses with commas.
-3. Choose **Enabled** to the right of the box.
-4. Click **Relaunch** at the bottom of the page (in Edge, **Restart**). The browser restarts and brings your tabs back.
-5. Open Foundry. If the browser asks whether the site may connect to devices on your local network or to apps on this device, allow it. In a few seconds the Skald panel shows the console as connected.
+You can permit this connection. Do this one time in the browser of the GM. The players change nothing.
 
-> If Foundry's address or port changes, enter the new one in the setting. To undo it all, choose **Default** there and relaunch the browser.
+1. Copy the address `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
+2. Open a new tab in the browser in which you play.
+3. Paste the address into the address bar. Edge changes the start of the address automatically.
+4. Find the setting **Insecure origins treated as secure**. The page shows it in a different color.
+5. Paste the start of the Foundry address into the field: `http://`, the server address and the port. Example: `http://203.0.113.5:30000`.
+6. Select **Enabled** to the right of the field.
+7. Click **Relaunch** at the bottom of the page. In Edge, the name of this button is **Restart**.
+8. Open Foundry.
+9. If the browser asks about access to the local network, permit the access.
 
-If it didn't work:
+After some seconds, the Skald panel shows that the console is connected. The settings of Skald show the same steps with "Copy" buttons.
 
-- **The browser asked nothing, and the panel still says it isn't connected.** Click the icon left of the site address and open the site settings. Local network access (or access to apps on the device) must be allowed. Then reload the page.
-- **The address in the setting has a path** (`/game`, `/join`) or a slash at the end. Only the start is needed: `http://address:port`.
-- **Foundry is open in another browser**, not the one where you changed the setting. Change it in every browser the game master opens Foundry in.
+If the Foundry address changed, do the steps again with the new address. To cancel the change, select **Default** in this setting. Then restart the browser.
 
-The lasting fix is to open Foundry over `https://`. It takes a domain and a certificate, set up by whoever runs the server. Foundry can use a certificate itself (the SSL fields in Foundry's settings), or Caddy or nginx goes in front of it. Then the browser needs no setting, and Skald's settings get the new `https://` address.
+If the module does not connect:
+
+- **Access to the local network is closed.** Click the icon to the left of the site address. Open the site settings. Permit access to the local network. Reload the page.
+- **The setting contains unwanted text.** Remove `/game`, `/join` and the slash at the end from the address.
+- **Foundry is open in a different browser.** Change the setting in each browser in which the GM opens Foundry.
+
+The most reliable method is to open Foundry at an `https://` address. For this, a domain and a certificate are necessary. The owner of the server installs them. Foundry can use the certificate (the SSL fields in its settings), or an app in front of it, for example Caddy. After that, enter the new address in the settings of Skald.
 
 ## Console on a phone
 
-Open on your phone the address from the app's settings, section "Console on a phone". The phone must be on the same Wi-Fi network. The console can't be reached from the internet or over a VPN, so no stranger can control your sound.
+1. Connect the phone to the same Wi-Fi network.
+2. Open the settings of Skald on the computer.
+3. Find the section "Console on a phone".
+4. Open the address from this section in the browser of the phone.
+
+> The console does not work from the internet or through a VPN. Thus, other people cannot control your sound.
 
 ## For players
 
-- Browsers don't let sites play sound before the first click. After entering the world, click anywhere in the Foundry window.
-- Volume is set in Foundry's Playlists tab: **Music** is the music from the decks, **Environment** is the ambience, **Interface** is the one-shot sounds.
-- The GM sees on the console whether each player hears the sound. If someone doesn't, the reason is shown there too.
+1. Go into the Foundry world.
+2. Click anywhere in the Foundry window. Before the first click, the browser does not play sound.
+3. Open the tab "Playlists" in Foundry.
+4. Set the volume with the three sliders.
+
+The sliders in Foundry:
+
+- **Music**: the music from the decks.
+- **Environment**: the ambience.
+- **Interface**: the sounds.
+
+> The GM sees on the console which players hear the sound. If a player does not hear the sound, the console shows the cause.
 
 ## Your own themes and languages
 
-Themes and translations made by other GMs install in **Settings → Your own themes and languages**: "Install from .zip…" for an archive you were sent, or "Install from a folder…". A theme turns on at once and joins the theme list; a translation joins the Language list. Whatever a translation lacks shows in English.
+A theme changes the appearance of the console. A translation changes the language of the console. Other GMs also make themes and translations.
 
-Your own theme or translation needs no programming: "Make a theme" or "Make a translation" creates a folder from the template and opens it. A theme's colours are in theme.json, the rest in theme.css; a translation's texts are in strings.json. The console shows each change the moment you save the file. If something is wrong in a theme or translation, the settings say so under it. In detail on GitHub: docs/themes.md and docs/languages.md.
+To install a theme or a translation:
+
+1. Open "Your own themes and languages" in the settings.
+2. Click "Install from .zip…" or "Install from a folder…".
+3. If you installed a translation, select it in the list "Language".
+
+Skald uses a new theme immediately. If a translation does not have a text, the console shows this text in English.
+
+To make your own theme or translation:
+
+1. Click "Make a theme" or "Make a translation". Skald makes a folder with files and opens it.
+2. Change the files. A theme has its colors in `theme.json` and its styles in `theme.css`. A translation has its texts in `strings.json`.
+3. Save the file. The console shows the changes immediately.
+
+If a file has an error, the settings show it below the theme or the translation. The full instructions are on GitHub: `docs/themes.md` and `docs/languages.md`.
 
 ## Updates
 
-Once a day the console asks GitHub whether a new version is out. You can switch this off in the settings. When there is one, a button with its number appears in the console's header.
+One time each day, Skald looks for a new version on GitHub. You can turn this off in the settings. If there is a new version, the top bar of the console shows a button with its number.
 
-1. Click that button, or Check for updates in the settings, Updates section. A window opens with the version number and a What's new link.
-2. If Foundry is on this same computer, choose what to update: **The app and the Foundry module** or **Only the app**. The choice is remembered.
-3. Click **Download**. The console works as usual while the file downloads. Skald checks the file against the release's checksum.
-4. Click **Restart and update**. Skald closes for about a minute and opens as the new version. If you chose the module too, Skald puts it into Foundry's folder by itself and reminds you to reload the world (F5).
+> **CAUTION.** Do not update Skald during a game. While the app restarts, you cannot control the sound.
 
-> Don't update during a game: while Skald restarts, you cannot control the sound. You can download ahead of time and restart later. The Later button closes the window; the download is kept.
+1. Click the button with the version number.
+2. If Foundry is on this computer, select "The app and the Foundry module" or "Only the app".
+3. Click "Download". During the download, the console works.
+4. Click "Restart and update". Skald closes for approximately one minute.
+5. If you updated the module, reload the world in Foundry with the `F5` key.
 
-- **A copy run from a folder, not installed.** Instead of a quiet update, the regular installer opens. It puts Skald among your programs; the library and settings stay as they are. Later updates install by themselves.
-- **Linux.** An AppImage updates itself. A .deb package is installed by the system, which asks for your password.
-- **The module in Foundry on a server or The Forge** is updated in Foundry itself: the setup screen, Add-on Modules tab, Update button. If the module is older than the app, the console's header reminds you.
-- **Only the module.** Skald's settings, Updates section, show which module the Foundry on this computer has, with an Update module button.
+You can download a new version before you install it. The button "Later" closes the window, and the downloaded file stays. Skald examines this file with a checksum.
 
-## If something is wrong
+Other conditions:
 
-- **"Foundry is not connected".** Open the world as the GM and check that the module is enabled. The app's address is set in the module's settings; usually it is `ws://localhost:30100/ws`.
-- **Foundry is on a server and the module doesn't connect.** Check that the app's settings have exactly the address you open Foundry at. If the browser asked whether the site may connect to devices on your local network, allow it.
-- **Foundry opens over `http://` from a server.** The browser keeps such sites away from apps on the computer. How to let it through: see the section "Foundry over http:// on a server". The module notices this itself and says so in the Skald panel.
-- **A track is "uploading to Foundry".** It is ready but not yet uploaded to the Foundry server. Uploading goes on while the world is open for the GM. If a track takes a long time, look at the log: usually the server is short of space.
-- **"Can't hear: …"**: a player hasn't clicked in the Foundry window yet, or has an error, and its text is shown next to the name.
-- **A track is "queued" or shows "error".** Wait until it is prepared. For a track with an error, press **"error, retry"** (or "Prepare again" in the track's menu): the app tries once more. If the error stays, hover over it to see the reason. The file may be damaged.
-- **You moved the Data folder.** Enter the new one in the settings: the ready tracks move by themselves, nothing is converted again.
-- **Backup and log** are in the app's settings. A copy of the database is saved by itself once a day. The log helps find out what went wrong.
+- **Skald starts from a folder and is not installed.** The usual installer opens. The library and the settings stay.
+- **Linux.** An AppImage updates automatically. For a .deb package, the system asks for the password.
+- **Foundry on a server or The Forge.** Open the setup screen of Foundry. Select the tab "Add-on Modules". Click "Update" for the Skald module.
+- **Only the module.** Open the section "Updates" in the settings of Skald. Click "Update module".
+
+## If something does not work
+
+- **"Foundry is not connected".** Open the world as the GM. Make sure that the module is enabled. Examine the app address in the module settings: `ws://localhost:30100/ws`.
+- **Foundry is on a server, and the module does not connect.** Examine the Foundry address in the settings of Skald. It must be the same as the address in the browser. If the browser asks about access to the local network, permit the access.
+- **The Foundry address starts with `http://`.** Do the steps in the section "Foundry over http:// on a server".
+- **A track shows "uploading to Foundry".** Do not close the world during the upload. If the upload does not end, open the log. The usual cause: the server has no free space.
+- **"Cannot hear: …".** Ask the player to click in the Foundry window. If the player has an error, the console shows it adjacent to the name.
+- **A track shows "queued".** Wait until Skald prepares the track.
+- **A track shows an error.** Click "error, retry". If the error stays, point to it with the mouse to see the cause. Make sure that the file is not damaged.
+- **You moved the Data folder.** Select the new folder in the settings. Skald moves the prepared tracks automatically.
+
+Skald saves a copy of its database each day. The backup and the log are in the settings.
 
 ## Keyboard shortcuts
 
-The keys work in the console on a computer. They don't fire while you are typing in a field or a window is open.
+The keys work in the console on a computer. They do not work when you type in a field or when a window is open.
 
 - `Space`: transition to the other deck
-- `←` / `→`: crossfader towards deck A or B; with `Shift`, all the way
-- `1`–`4`: jump to a cue on the playing deck; with `Shift`, set the cue at the current spot
-- `Q` / `W`: pause or play deck A or B
-- `L`: an 8-second loop on the playing deck; again to release
-- `N`: next track in the playlist
-- `V`: GM voice
-- `Shift` + `S`: fade everything out
-- `/`: search the library
+- `←` / `→`: crossfader to deck A or B (with `Shift`, to the end)
+- `1`–`4`: go to a cue on the deck that plays (with `Shift`, set the cue)
+- `Q` / `W`: pause or play on deck A or B
+- `L`: set a loop of 8 seconds, or release the loop
+- `N`: next track of the playlist
+- `V`: "GM voice"
+- `Shift` + `S`: "Fade out"
+- `/`: search in the library
 - `?`: this guide
-- `Esc`: close a window
+- `Esc`: close the window

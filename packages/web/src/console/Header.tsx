@@ -6,11 +6,12 @@ import { desktop } from '../desktop.ts';
 import { useLinkState } from '../linkState.ts';
 import { BUS_LABEL } from '../mix.ts';
 import { useStore } from '../store.ts';
-import { useFantasy, usePalette, useStudio } from '../theme.ts';
+import { useFantasy, usePalette, useRift, useStudio } from '../theme.ts';
 import { useNewerRelease } from '../updates.ts';
 import { useThrottledSlider } from '../util.ts';
 import { Icon } from '../ui.tsx';
 import { Bracket, Knob, Screws } from './controls.tsx';
+import { HeadRift } from './Rift.tsx';
 import { tr } from '../i18n.ts';
 
 function BusKnob({ bus }: { bus: BusId }) {
@@ -67,7 +68,7 @@ export function MasterPanel() {
   );
 }
 
-/** The product's name: engraved letters on the Studio panel, brass letters on the Fantasy leather, the app's mark and name in the classic look. */
+/** The product's name: engraved letters on the Studio panel, brass letters on the Fantasy leather, hewn ones in the Rift's stone, the app's mark and name in the classic look. */
 function Brand() {
   const studio = useStudio();
   const fantasy = useFantasy();
@@ -85,6 +86,7 @@ export function ConsoleHeader({ onSettings, onHelp }: { onSettings: () => void; 
   const link = useLinkState();
   const tone = usePalette().tone;
   const studio = useStudio();
+  const rift = useRift();
   const scan = useStore((s) => s.scan);
   const upload = useStore((s) => s.upload);
   const problems = useStore((s) => s.info?.problems.length ?? 0);
@@ -120,7 +122,7 @@ export function ConsoleHeader({ onSettings, onHelp }: { onSettings: () => void; 
           <span className="st-led" style={{ ['--l' as string]: tone.ok }} />{tr('Версия')} {newer.version}
         </button>
       )}
-      <div className="st-fill" />
+      <div className="st-fill">{rift && <HeadRift />}</div>
       <div className="st-master st-desk"><Bracket>{tr('Мастер')}</Bracket><Knobs /></div>
       <div className="st-desk"><TalkButton /></div>
       <div className="st-vsep st-desk" />

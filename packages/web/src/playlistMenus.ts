@@ -23,7 +23,7 @@ export function showPlaylist(p: Playlist) {
 export const TOO_DEEP = () => tr('Глубже трёх уровней папки не вкладываются');
 
 export function confirmDeleteFolder(f: PlaylistFolder) {
-  if (!window.confirm(tr`Удалить папку «${f.name}»? Плейлисты и папки из неё не удалятся: они переместятся туда, где лежала она.`)) return;
+  if (!window.confirm(tr`Удалить папку «${f.name}»? Плейлисты и папки из неё останутся. Они перейдут на уровень выше.`)) return;
   // Tiles: if this folder was open, its parent opens instead.
   if (localStorage.getItem('skald.playlistFolderOpen') === String(f.id)) setPref('skald.playlistFolderOpen', f.parentId === null ? '' : String(f.parentId));
   void api.deletePlaylistFolder(f.id).catch(fail);
@@ -48,7 +48,7 @@ async function toPad(p: Playlist) {
 }
 
 /** A playlist: open, play, rename, its mode and folder, copy, onto a pad, delete. */
-export function playlistMenu(id: number, act: { open: () => void; onDelete: (p: Playlist) => void }): () => MenuEntry[] {
+export function playlistMenu(id: number, act: { open?: () => void; onDelete: (p: Playlist) => void }): () => MenuEntry[] {
   return () => {
     const { playlists, playlistFolders, playback, foundry, send } = useStore.getState();
     const p = playlists.find((x) => x.id === id);
@@ -56,15 +56,15 @@ export function playlistMenu(id: number, act: { open: () => void; onDelete: (p: 
     if (!p) return [{ section: tr('Плейлиста больше нет') }];
     const patch = (x: PlaylistPatch) => void api.updatePlaylist(p.id, x).catch(fail);
     const live = !!playback?.queue?.active && playback.queue.playlistId === p.id;
+    const from = p.shuffle ? tr('Играть через деки вперемешку, начиная с любого трека') : tr('Играть через деки с первого трека');
     return [
-      { label: tr('Открыть'), onClick: act.open },
-      live
-        ? { label: tr('Отпустить деки'), hint: tr('Плейлист отпускает деки, музыка продолжает играть'), onClick: () => send({ type: 'cmd.queue.stop' }) }
-        : { label: tr('Играть через деки'), hint: foundry.connected ? tr('Играть через деки с первого трека') : tr('Foundry не подключён'), disabled: !foundry.connected || !p.trackIds.length, onClick: () => send({ type: 'cmd.queue.start', playlistId: p.id }) },
+      ...(act.open ? [{ label: tr('Открыть'), onClick: act.open }] : []),
+      { label: live ? tr('Начать заново') : tr('Играть через деки'), hint: foundry.connected ? from : tr('Foundry не подключён'), disabled: !foundry.connected || !p.trackIds.length, onClick: () => send({ type: 'cmd.queue.start', playlistId: p.id }) },
+      ...(live ? [{ label: tr('Отпустить деки'), hint: tr('Плейлист отпускает деки. Музыка играет дальше'), onClick: () => send({ type: 'cmd.queue.stop' }) }] : []),
       ...(playback?.rooms ?? []).map((r): MenuEntry => ({
         label: r.queue?.playlistId === p.id ? tr`Играет в комнате «${r.name}»` : tr`Играть в комнате «${r.name}»`,
         checked: r.queue?.playlistId === p.id,
-        hint: roomsSupported(foundry) ? tr('Музыка комнаты: только её игроки') : tr('Обновите модуль Skald в Foundry: старый сыграл бы это всем'),
+        hint: roomsSupported(foundry) ? tr('Музыка комнаты: только её игроки') : tr('Обновите модуль Skald в Foundry. Старый модуль играет это всем игрокам'),
         disabled: !foundry.connected || !p.trackIds.length || !roomsSupported(foundry),
         onClick: () => send({ type: 'cmd.room.playlist', room: r.id, playlistId: p.id }),
       })),

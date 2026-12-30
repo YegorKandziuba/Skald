@@ -24,12 +24,12 @@ export function useLinkState() {
   } else if (!foundry.connected) {
     tone = 'err';
     title = tr('Foundry не подключён — игроки ничего не услышат');
-    detail = tr('Откройте мир в Foundry под мастером: модуль «Skald» подключится сам.');
+    detail = tr('Откройте мир в Foundry под мастером. Модуль «Skald» подключится сам.');
   } else if (deaf.length) {
     tone = 'warn';
     title = tr`Не слышат: ${deaf.map((p) => p.name).join(', ')}`;
-    detail = deaf.map((p) => (p.error ? `${p.name}: ${translate(p.error)}` : tr`${p.name} ещё не кликнул в окне Foundry — браузер не даёт звуку играть до первого клика`)).join(' · ');
-    if (deaf.some((p) => p.error?.includes('не загрузился'))) detail += tr(' · Foundry не нашёл файл: проверьте в настройках Skald папку Data Foundry.');
+    detail = deaf.map((p) => (p.error ? `${p.name}: ${translate(p.error)}` : tr`${p.name}: нет первого нажатия в окне Foundry. До него браузер не играет звук`)).join(' · ');
+    if (deaf.some((p) => p.error?.includes('не загрузился'))) detail += tr(' · Foundry не нашёл файл. Проверьте папку Data в настройках Skald.');
   }
   const heard = players.filter((p) => p.unlocked && !p.error).length;
   return { tone, title, detail, heard, players: players.length, world: foundry.world, user: foundry.user };

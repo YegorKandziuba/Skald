@@ -1,9 +1,9 @@
 // English for the tray menu and the app's dialogs; the key is the Russian text in main.ts.
 export const EN: Record<string, string> = {
-  'Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.': 'Skald keeps running in the tray: the phone and Foundry stay connected. To quit, right-click the icon.',
-  'Пульт работает в фоне: телефон и Foundry остаются на связи. Открыть снова — ярлыком Skald или через значок в трее.': 'Skald keeps running in the background: the phone and Foundry stay connected. Open it again with the Skald shortcut or the tray icon.',
+  'Пульт работает в трее. Телефон и Foundry остаются на связи. Чтобы выйти, нажмите на значок правой кнопкой мыши.': 'The console operates in the tray. The phone and Foundry stay connected. To quit, right-click the icon.',
+  'Пульт работает в фоне. Телефон и Foundry остаются на связи. Чтобы открыть его, запустите Skald ещё раз или нажмите на значок в трее.': 'The console operates in the background. The phone and Foundry stay connected. To open it, start Skald again or click the tray icon.',
   'Закрыть пульт?': 'Close the console?',
-  'В фоне Skald продолжает работать: Foundry и телефон остаются на связи. Окно вернётся, если снова запустить Skald. Выйти полностью можно в любой момент сочетанием Ctrl+Q.': 'In the background Skald keeps working: Foundry and the phone stay connected. The window comes back when you start Skald again. You can quit completely at any time with Ctrl+Q.',
+  'Skald работает дальше в фоне. Foundry и телефон остаются на связи. Чтобы вернуть окно, запустите Skald ещё раз. Чтобы выйти полностью, нажмите Ctrl+Q.': 'Skald continues to operate in the background. Foundry and the phone stay connected. To bring the window back, start Skald again. To quit fully, press Ctrl+Q.',
   'Работать в фоне': 'Keep running in the background',
   'Выйти': 'Quit',
   'Отмена': 'Cancel',
@@ -17,6 +17,6 @@ export const EN: Record<string, string> = {
   'Перезапустить сервер': 'Restart the server',
   'Спрашивать при закрытии окна': 'Ask when the window is closed',
   'Выход': 'Quit',
-  'Порт пульта уже занят: похоже, Skald уже запущен или работает сервер разработки. Закройте его и запустите снова.': 'The console’s port is already taken: Skald seems to be running already, or a development server is. Close it and start again.',
-  'Не удалось запустить сервер:\n{0}': 'Couldn’t start the server:\n{0}',
+  'Порт пульта занят. Возможно, Skald уже работает. Закройте другую программу. Потом запустите Skald снова.': 'A different app uses the port of the console. Possibly, Skald operates already. Close the other app. Then start Skald again.',
+  'Не удалось запустить сервер:\n{0}': 'Skald did not start the server:\n{0}',
 };

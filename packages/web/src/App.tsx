@@ -12,6 +12,7 @@ import { Setup } from './Setup.tsx';
 import { Soundboard } from './Soundboard.tsx';
 import { ContextMenuHost } from './ContextMenu.tsx';
 import { TagPickerHost } from './tags.tsx';
+import { TrackInfo } from './TrackInfo.tsx';
 import { TrackPanel } from './TrackPanel.tsx';
 import { useMedia, usePref } from './util.ts';
 import { useHelp, useHotkeys } from './hotkeys.tsx';
@@ -99,11 +100,11 @@ const SCREENS: [Screen, string][] = [['pads', tr('Пэды')], ['console', tr('�
 const RIGHT_TABS = SCREENS.filter(([id]) => id !== 'console' && id !== 'players');
 type Side = 'decks' | 'rooms';
 /** What a track dragged onto a tab does: pads and playlists take it right there. */
-const tabHint = (id: Screen) => id === 'library' ? undefined : tr('Перетащите сюда трек: вкладка откроется, или отпустите прямо здесь — трек добавится');
+const tabHint = (id: Screen) => id === 'library' ? undefined : tr('Перетащите сюда трек, чтобы открыть вкладку. Если вы отпустите трек на вкладке, Skald добавит его');
 
 // Stable functions (outside the component): the hook runs again only when the server's info changes.
 const moduleUpdated = (version: string) => {
-  useStore.setState({ notice: tr`Модуль Skald в Foundry обновлён до ${version}. Перезагрузите мир в Foundry (F5), чтобы он заработал.` });
+  useStore.setState({ notice: tr`Skald обновил модуль в Foundry до версии ${version}. Перезагрузите мир в Foundry (F5).` });
   void api.info().then((info) => useStore.setState({ info }));
 };
 const moduleUpdateFailed = (message: string) => useStore.setState({ lastError: tr`Не удалось обновить модуль в Foundry: ${message}` });
@@ -183,6 +184,7 @@ export function App() {
     else if (info.problems.length) { setSettingsOpen(true); setAutoOpened(true); }
   }, [info, autoOpened]);
 
+  const infoTrack = useStore((s) => (s.infoTrackId ? s.tracks.find((t) => t.id === s.infoTrackId) ?? null : null));
   const current = tracks.find((t) => t.id === previewId) ?? null;
   /** A right-side screen: on a phone the one chosen, on a wide screen the tab chosen. */
   const shown = (id: Screen) => (wide ? right === id : screen === id) ? 'flex' : 'hidden';
@@ -222,6 +224,7 @@ export function App() {
       {settingsOpen && <SettingsDialog info={info} onClose={() => setSettingsOpen(false)} onSetup={() => { setSettingsOpen(false); setSetupOpen(true); }} />}
       {setupOpen && <Setup onClose={() => setSetupOpen(false)} onGuide={() => help.show()} />}
       {updateOpen && <UpdateDialog onClose={() => useStore.setState({ updateOpen: false })} />}
+      {infoTrack && <TrackInfo atLoop track={infoTrack} onClose={() => useStore.setState({ infoTrackId: null })} />}
       <ErrorToast />
       <ContextMenuHost />
       <TagPickerHost />
@@ -232,7 +235,7 @@ export function App() {
             <div className={`st-side st-modes ${studio ? 'st-module' : ''}`} role="tablist" aria-label={tr('Левая панель')}>
               {([['decks', tr('Деки')], ['rooms', tr('Комнаты')]] as [Side, string][]).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={side === id} onClick={() => setSide(id)} {...sideDrag(id)}
-                  className="st-btn st-mode" title={id === 'rooms' ? tr('Игроки за столом и в комнатах; перетащите сюда трек, чтобы открыть') : undefined}>
+                  className="st-btn st-mode" title={id === 'rooms' ? tr('Игроки за столом и в комнатах. Чтобы открыть, перетащите сюда трек') : undefined}>
                   <span className="st-dot" />{label}{id === 'rooms' && roomsCount > 0 && <small>{roomsCount}</small>}
                 </button>
               ))}

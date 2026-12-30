@@ -70,10 +70,10 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
     <Dialog onClose={onClose} dirty={dirty} labelledBy="setup-title"
       panelClass="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
       <div className="relative border-b border-line px-5 py-4">
-        <button type="button" onClick={close} aria-label={tr('Закрыть')} title={tr('Закрыть (Esc). Мастер можно открыть снова в настройках')}
+        <button type="button" onClick={close} aria-label={tr('Закрыть')} title={tr('Закрыть (Esc). Вы можете снова открыть это окно в настройках')}
           className="absolute right-3 top-3 grid size-8 place-items-center rounded-md text-ink-3 hover:bg-panel-2 hover:text-ink">✕</button>
         <h2 id="setup-title" className="pr-10 font-display text-base font-semibold">{tr('Добро пожаловать в Skald')}</h2>
-        <p className="mt-1 text-sm text-ink-3">{tr('Три шага — и музыка зазвучит у игроков в Foundry.')}</p>
+        <p className="mt-1 text-sm text-ink-3">{tr('Сделайте три шага, чтобы игроки услышали музыку в Foundry.')}</p>
         <ol className="mt-3 grid grid-cols-3 gap-2" aria-label={tr('Шаги')}>
           {STEPS.map((t, i) => (
             <li key={t} aria-current={i === step ? 'step' : undefined}
@@ -88,7 +88,7 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
         {error && <p className="mb-3 rounded-md border border-err/50 bg-err/10 px-3 py-2 text-[#f2a8a1]">{error}</p>}
         {!s ? <p className="text-ink-3">{tr('Загрузка…')}</p> : step === 0 ? (
           <div className="space-y-3">
-            <p className="text-ink-2">{tr('Укажите папки, где лежит ваша музыка. Программа только читает их: файлы не меняются и никуда не переносятся. Новые треки в этих папках подхватываются сами.')}</p>
+            <p className="text-ink-2">{tr('Укажите папки с вашей музыкой. Skald только читает эти папки и не меняет файлы. Новые треки он находит сам.')}</p>
             <ul className="space-y-1.5">
               {s.sourceDirs.map((d) => (
                 <li key={d} className="flex items-center gap-2 rounded-md border border-line bg-panel-2 px-3 py-2">
@@ -104,13 +104,13 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
           </div>
         ) : step === 1 ? (
           <div className="space-y-3">
-            <p className="text-ink-2">{tr('Где работает ваш Foundry? От этого зависит, как музыка попадёт к игрокам.')}</p>
-            {!found?.foundryData && s.delivery === 'local' && <p className="rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-[#ecd9ad]">{trx('Foundry на этом компьютере найти не получилось. Путь к данным пользователя виден в Foundry на стартовом экране, во вкладке «Конфигурация». Добавьте к нему {0}.', <code>{examples.dataSuffix}</code>)}</p>}
+            <p className="text-ink-2">{tr('Где работает ваш Foundry? От этого зависит путь музыки к игрокам.')}</p>
+            {!found?.foundryData && s.delivery === 'local' && <p className="rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-[#ecd9ad]">{trx('Skald не нашёл Foundry на этом компьютере. Путь к данным пользователя показывает вкладка «Конфигурация» на стартовом экране Foundry. Добавьте к этому пути {0}.', <code>{examples.dataSuffix}</code>)}</p>}
             <DeliveryChoice s={s} onChange={setS} found={found?.foundryData} />
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-ink-2">{tr('Настройки сохранены, треки начали готовиться — ход работы виден в шапке пульта. Осталось подключить Foundry:')}</p>
+            <p className="text-ink-2">{tr('Skald сохранил настройки и готовит треки. Верхняя строка пульта показывает ход работы. Теперь подключите Foundry:')}</p>
             <ol className="list-decimal space-y-2 pl-5 text-ink-2">
               <li>
                 {s.delivery === 'local' && found?.moduleVersion
@@ -118,8 +118,8 @@ export function Setup({ onClose, onGuide }: { onClose: () => void; onGuide: () =
                   : <>{tr('Установите модуль Skald в Foundry: «Дополнения» → «Установить модуль».')}</>}
               </li>
               <li>{tr('Включите его в мире: «Настройки игры» → «Управление модулями».')}</li>
-              <li>{tr('Откройте мир под мастером')}{s.delivery === 'upload' ? tr(' в браузере на этом компьютере') : ''} {tr('— модуль подключится сам.')}</li>
-              {s.delivery === 'upload' && <li>{tr('Модуль начнёт загружать готовые треки в Foundry. Сначала уходят треки из плейлистов и пэдов; ход загрузки виден в шапке пульта.')}</li>}
+              <li>{tr('Откройте мир под мастером')}{s.delivery === 'upload' ? tr(' в браузере на этом компьютере') : ''}. {tr('Модуль подключится сам.')}</li>
+              {s.delivery === 'upload' && <li>{tr('Модуль начнёт загружать треки в Foundry. Первыми он загрузит треки из плейлистов и пэдов. Верхняя строка пульта показывает ход загрузки.')}</li>}
             </ol>
             <p className={`flex items-center gap-2 rounded-md border px-3 py-2 ${foundry.connected ? 'border-ok/50 bg-ok/10 text-[#a9e0bf]' : 'border-line bg-panel-2 text-ink-2'}`}>
               <span className={`size-2.5 shrink-0 rounded-full ${foundry.connected ? 'bg-ok' : 'live-dot bg-warn'}`} />

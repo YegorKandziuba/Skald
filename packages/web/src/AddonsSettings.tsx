@@ -80,8 +80,8 @@ function CreateForm({ kind, onDone }: { kind: AddonKind; onDone: () => void }) {
       }
       if (desktop?.openFolder) void desktop.openFolder(kind);
       say(kind === 'themes'
-        ? tr`Тема «${name.trim()}» создана и включена. Её папка: ${made.dir}. Меняйте theme.json и theme.css — пульт покажет изменения сразу.`
-        : tr`Перевод «${name.trim()}» создан. Его папка: ${made.dir}. Переводите strings.json и выберите язык в списке выше.`);
+        ? tr`Skald создал и включил тему «${name.trim()}». Её папка: ${made.dir}. Измените theme.json и theme.css. Пульт сразу покажет изменения.`
+        : tr`Skald создал перевод «${name.trim()}». Его папка: ${made.dir}. Переведите тексты в strings.json. Потом выберите язык в списке выше.`);
       onDone();
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
@@ -96,7 +96,7 @@ function CreateForm({ kind, onDone }: { kind: AddonKind; onDone: () => void }) {
         <label className="block text-xs text-ink-2">
           {tr('Код языка')}
           <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={20} className={`${field} mt-1`} placeholder="uk" />
-          <span className="mt-1 block text-ink-3">{tr('Две буквы языка: uk, de, pl, es. С регионом — через дефис: pt-br.')}</span>
+          <span className="mt-1 block text-ink-3">{tr('Две буквы языка: uk, de, pl, es. Регион стоит после дефиса: pt-br.')}</span>
         </label>
       )}
       {kind === 'themes' && id && <p className="text-xs text-ink-3">{tr`Папка: ${id}`}</p>}
@@ -111,7 +111,7 @@ function CreateForm({ kind, onDone }: { kind: AddonKind; onDone: () => void }) {
 /** One installed theme or language: what it is, by whom, how complete, what is wrong, and a button to remove it. */
 function AddonRow({ kind, a, inUse }: { kind: AddonKind; a: ThemeInfo | LanguageInfo; inUse: boolean }) {
   const remove = async () => {
-    if (!window.confirm(tr`Удалить «${a.name}» из Skald? Папка ${a.id} будет стёрта с диска.`)) return;
+    if (!window.confirm(tr`Удалить «${a.name}» из Skald? Skald удалит папку ${a.id} с диска.`)) return;
     try {
       await addonApi.remove(kind, a.id);
       if (kind === 'themes' && useTheme.getState().skin?.id === a.id) useTheme.getState().skinChanged(null);
@@ -174,8 +174,8 @@ export function AddonsSection() {
         if (s && s !== 'offline' && !s.broken) {
           useTheme.getState().setSkin(s);
           say(tr`Тема «${s.name}» установлена и включена.`);
-        } else say(tr`Тема «${prep.name}» установлена, но в ней есть ошибки: они написаны в списке ниже.`);
-      } else say(tr`Перевод «${prep.name}» установлен: выберите его в списке «Язык».`);
+        } else say(tr`Skald установил тему «${prep.name}», но она имеет ошибки. Список ниже показывает их.`);
+      } else say(tr`Skald установил перевод «${prep.name}». Выберите его в списке «Язык».`);
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
 
@@ -188,7 +188,7 @@ export function AddonsSection() {
     <section>
       <h3 className="mb-1 text-sm font-semibold">{tr('Свои темы и языки')}</h3>
       <p className="mb-2 text-xs text-ink-3">
-        {tr('Темы и переводы, которые сделали другие мастера: установите .zip, который вам прислали, или папку. Свою тему или перевод можно начать с шаблона — изменения в файлах пульт показывает сразу.')}
+        {tr('Здесь вы устанавливаете темы и переводы других мастеров: .zip или папку. Вы можете также создать свою тему или свой перевод. Пульт сразу показывает изменения в файлах.')}
         {' '}<DocLink kind="themes">{tr('Как сделать тему')}</DocLink>{' · '}<DocLink kind="languages">{tr('Как перевести Skald')}</DocLink>
       </p>
       <div className="flex flex-wrap gap-2">

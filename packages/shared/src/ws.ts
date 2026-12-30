@@ -225,7 +225,7 @@ export type ConsoleCommand =
   | { type: 'cmd.pad'; padId: number; action?: 'next'; where?: PadWhere }
   /** Move a pad to another cell of its page (a pad already there takes its place); from the pads window in Foundry. */
   | { type: 'cmd.pad.move'; padId: number; slot: number }
-  /** Play a playlist through the decks (from track `index` of its list). */
+  /** Play a playlist through the decks: from track `index` of its list, or from its beginning (any track when shuffled). */
   | { type: 'cmd.queue.start'; playlistId: number; index?: number }
   | { type: 'cmd.queue.next' }
   /** Let go of the decks; the music keeps playing. */
@@ -241,7 +241,7 @@ export type ConsoleCommand =
   | { type: 'cmd.room.move'; userId: string; room: string | null }
   /** The game master listens to a room (null: the table). */
   | { type: 'cmd.room.monitor'; room: string | null }
-  /** A playlist leads the room's music (from track `index` of its list). */
+  /** A playlist leads the room's music (`index` as in cmd.queue.start). */
   | { type: 'cmd.room.playlist'; room: string; playlistId: number; index?: number }
   /** The room's playlist moves on to its next track. */
   | { type: 'cmd.room.next'; room: string };

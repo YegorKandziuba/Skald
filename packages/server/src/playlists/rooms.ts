@@ -47,13 +47,14 @@ export class RoomQueues {
     };
   }
 
-  /** A playlist leads the room's music, from track `index` of its list. */
-  start(room: string, playlistId: number, index = 0) {
+  /** A playlist leads the room's music: from track `index` of its list, or from its beginning (any track when it is shuffled). */
+  start(room: string, playlistId: number, index?: number) {
     if (this.playback.roomMusicId(room) === undefined) throw new Error('Комната не найдена');
     const playlist = this.playlists.get(playlistId);
     if (!playlist) throw new PlaylistError('Плейлист не найден');
-    const { order, at } = playOrder(playlist, index, (id) => this.repo.get(id));
-    this.#clear(this.#q.get(room));
+    const before = this.#q.get(room);
+    const { order, at } = playOrder(playlist, index, (id) => this.repo.get(id), before?.playlist.id === playlistId ? before.order[before.index] : undefined);
+    this.#clear(before);
     const q: RoomQueue = { room, playlist, order, index: at, soundId: null };
     this.#q.set(room, q);
     this.#play(q);

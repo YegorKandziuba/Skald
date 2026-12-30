@@ -192,7 +192,7 @@
   .st-state.on { color: #120a06; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 45%, transparent); }
   .st-cap { font: 400 12.5px/1 "Alegreya Sans", sans-serif; color: color-mix(in srgb, var(--c) 40%, #8f8272); }
   /* The clock: lining figures, all the same width, so the time does not shift as it counts. */
-  .st-seg { font: 500 28px/1 "Alegreya Sans", sans-serif; font-variant-numeric: lining-nums tabular-nums; color: var(--c); text-shadow: 0 0 10px color-mix(in srgb, var(--c) 50%, transparent); }
+  .st-seg { font: 500 28px/1 "Alegreya Sans", sans-serif; color: var(--c); text-shadow: 0 0 10px color-mix(in srgb, var(--c) 50%, transparent); }
   .st-seg::before { content: none; }
   .is-idle .st-seg, .is-cued .st-seg { color: color-mix(in srgb, var(--c) 50%, #54483e); text-shadow: none; }
   .st-dwave { border-top: 1px solid rgba(232, 214, 184, .08); }
@@ -249,7 +249,7 @@
   .st-layer + .st-layer { border-top: 1px solid rgba(232, 214, 184, .07); }
   .st-layer .nm { font: 500 15.5px/1.25 "Alegreya Sans", sans-serif; color: var(--color-ink); }
   .st-layer .nm small { font: 400 13.5px/1 "Alegreya Sans", sans-serif; color: #a59784; }
-  .st-db { font: 500 13.5px/1 "Alegreya Sans", sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #b5a794; }
+  .st-db { font: 500 13.5px/1 "Alegreya Sans", sans-serif; color: #b5a794; }
   .st-x { border-radius: 4px; color: #a59784; }
   .st-x span { border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(232, 214, 184, .12); }
   .st-x:hover { color: var(--color-ink); } .st-x:hover span { box-shadow: inset 0 0 0 1px rgba(232, 214, 184, .3); }
@@ -442,3 +442,126 @@
   .st-token.ok .hear { box-shadow: 0 0 5px var(--color-ok); }
   .st-rwarn { color: #f0d08a; }
 }
+
+/* ---------- the playlists tab: an illuminated page under glass ---------- */
+/* The cover hangs in a brass frame with garnets in its corners, the name is written in gold, the play button is a brass
+   medallion, and the list lies under dark glass in a brass bezel, as the decks' screens do. The page's form is the
+   Classic's (PlaylistPage.tsx, PlaylistShelf.tsx); only the parts are other. */
+[data-theme="fantasy"] {
+  .pl-glow.on { opacity: .3; }
+
+  /* the frame: brass lit from above left, a dark groove inside it, a garnet in each corner */
+  .pl-cover {
+    padding: 8px; border-radius: 6px;
+    background: linear-gradient(145deg, #f0d9a6 0%, #c79c50 26%, #7d5c27 52%, #b98f48 76%, #e3c481 100%);
+    box-shadow: 0 0 0 1px #1a0e05, inset 0 0 0 1px rgba(255, 240, 200, .35), 0 8px 18px rgba(0, 0, 0, .6);
+  }
+  .pl-cover > * { border-radius: 2px; box-shadow: 0 0 0 1.5px #2a1808, 0 0 6px 1px rgba(20, 8, 2, .7); }
+  .pl-cover::after {
+    --g: radial-gradient(circle at 38% 32%, #ffe0dc 0 .7px, #e0485a 1.8px, #8a1424 3.2px, #2a1808 3.6px 4.2px, transparent 4.6px);
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: var(--g) 0 0 / 9px 9px no-repeat, var(--g) 100% 0 / 9px 9px no-repeat, var(--g) 0 100% / 9px 9px no-repeat, var(--g) 100% 100% / 9px 9px no-repeat;
+  }
+
+  /* the name and what stands under it, between two lines that fade out */
+  .pl-label { padding-top: 6px; gap: 3px; }
+  .pl-name { font: 400 29px/1.15 "Forum", serif; letter-spacing: .02em; color: var(--fy-gold-hi); }
+  h2 .pl-name span {
+    padding-bottom: 2px; background: linear-gradient(180deg, #fbeec8 10%, #e6c070 60%, #b48a40 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 1px 0 #1a0c04);
+  }
+  .pl-meta { display: flex; align-items: center; gap: 9px; align-self: stretch; font: 500 15px/1.3 "Alegreya Sans", sans-serif; color: var(--color-ink-2); white-space: nowrap; }
+  .pl-meta::before, .pl-meta::after { content: ""; flex: 1; min-width: 6px; height: 1px; background: linear-gradient(90deg, transparent, rgba(216, 178, 94, .55)); }
+  .pl-meta::after { transform: scaleX(-1); }
+  .pl-folder { font: 400 14px/1.2 "Alegreya Sans", sans-serif; color: var(--fy-label); }
+  .pl-folder:hover { color: var(--fy-gold-hi); }
+
+  /* round leather buttons in a brass ring; one that is on has a gold ring and a lit gem */
+  .pl-buttons { gap: 0; justify-content: space-between; width: min(100%, 272px); padding: 5px 4px; }
+  .pl-round { width: 38px; height: 38px; color: var(--color-ink-2); background: radial-gradient(circle at 50% 28%, #3a2a1f, #1a110c 72%); box-shadow: 0 0 0 1px #070504, 0 0 0 2.5px var(--fy-brass-lo), 0 0 0 3.5px #0c0705, 0 3px 6px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 235, 210, .12); }
+  .pl-round:hover:not(:disabled) { color: var(--fy-gold-hi); }
+  .pl-round[aria-pressed="true"] { color: var(--fy-gold-hi); background: radial-gradient(circle at 50% 28%, #4a3420, #21150d 72%); box-shadow: 0 0 0 1px #070504, 0 0 0 2.5px var(--fy-gold), 0 0 0 3.5px #0c0705, 0 0 12px 2px rgba(216, 178, 94, .3), 0 3px 6px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 235, 210, .14); }
+  .pl-lamp {
+    bottom: -5px; width: 8px; height: 8px;
+    background: radial-gradient(circle at 35% 30%, #fff 0 .8px, color-mix(in srgb, var(--color-ok) 55%, #fff) 1.6px, var(--color-ok) 55%, color-mix(in srgb, var(--color-ok) 45%, #000));
+    box-shadow: 0 0 0 1.5px var(--fy-brass), 0 0 0 2.5px #0c0705, 0 0 8px var(--color-ok);
+  }
+  /* the medallion: struck brass with a dark sign on it */
+  .pl-play {
+    color: #2a1606;
+    background: radial-gradient(circle at 36% 26%, #fbecc0 0%, #e3bf74 30%, #b0843c 66%, #7a5824 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 244, 210, .5), inset 0 0 0 4px rgba(90, 56, 16, .35), inset 0 0 0 5px rgba(255, 240, 200, .28), 0 0 0 1px #1a0e05, 0 0 0 3px var(--fy-brass-lo), 0 0 0 4px #0c0705, 0 4px 10px rgba(0, 0, 0, .65);
+  }
+  .pl-play svg { filter: drop-shadow(0 1px 0 rgba(255, 244, 210, .55)); }
+  .pl-play:hover:not(:disabled) { filter: brightness(1.1); }
+  .pl-play:active:not(:disabled), .pl-round:active:not(:disabled) { transform: translateY(1px); }
+  .pl-play::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; }
+  .pl-play[data-state="playing"]::before { box-shadow: 0 0 0 2px var(--color-ok), 0 0 16px 2px color-mix(in srgb, var(--color-ok) 55%, transparent); }
+  .pl-play[data-state="paused"]::before { box-shadow: 0 0 0 2px var(--color-warn), 0 0 12px 1px color-mix(in srgb, var(--color-warn) 40%, transparent); }
+  .pl-play.size-9, .pl-play.small { box-shadow: inset 0 0 0 1px rgba(255, 244, 210, .5), 0 0 0 1px #1a0e05, 0 2px 5px rgba(0, 0, 0, .6); }
+  .pl-play.size-9::before { inset: -2px; }
+
+  /* leather keys; the chosen one has a gold thread round it */
+  .pl-mode { gap: 4px; padding: 4px; border-radius: 7px; background: #0b0806; box-shadow: var(--fy-well); }
+  .pl-key, .pl-btn, .pl-new { border-radius: 5px; color: var(--color-ink-2); background: linear-gradient(180deg, #2c1e16, #20150f 60%, #1b120d); box-shadow: var(--fy-raised); }
+  .pl-key { height: 30px; padding: 0 14px; font: 500 15px/1 "Alegreya Sans", sans-serif; }
+  .pl-btn { font: 500 14.5px/1 "Alegreya Sans", sans-serif; }
+  .pl-new { position: relative; font: 700 16px/1 "Alegreya Sans", sans-serif; color: var(--fy-gold-hi); }
+  .pl-new::after { content: ""; position: absolute; inset: 4px; border-radius: 3px; border: 1px dashed rgba(216, 178, 94, .3); pointer-events: none; }
+  :is(.pl-key, .pl-btn, .pl-new):hover:not(:disabled) { color: var(--fy-gold-hi); filter: brightness(1.12); }
+  :is(.pl-key, .pl-btn, .pl-new):active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), 0 0 0 1px #070504; }
+  :is(.pl-key, .pl-btn)[aria-pressed="true"] { color: var(--fy-gold-hi); text-shadow: 0 0 8px rgba(216, 178, 94, .35); box-shadow: var(--fy-chosen); }
+
+  /* fields: dark glass with a hair of brass */
+  .pl-readout, .pl-search, .pl-input { border: 0; border-radius: 5px; background: #0b0806; box-shadow: var(--fy-well), 0 0 0 1px rgba(122, 92, 42, .55); }
+  .pl-readout { height: 34px; padding: 0 13px; font: 500 15px/1 "Alegreya Sans", sans-serif; color: var(--color-ink); }
+  .pl-readout > :last-child, .pl-search > svg, .pl-folder svg { color: var(--fy-gold); }
+  .pl-readout:hover { background: #150e0a; color: var(--fy-gold-hi); }
+  .pl-search:focus-within, .pl-input:focus { outline: 0; box-shadow: var(--fy-well), 0 0 0 1px var(--fy-gold); }
+  .pl-search input, .pl-input { font-size: 15px; }
+  .pl-where { font: 500 15px/1 "Alegreya Sans", sans-serif; }
+  .pl-hint { font: 400 14.5px/1.45 "Alegreya Sans", sans-serif; text-align: center; color: var(--fy-label); }
+  .pl-libname { font: 400 18px/1 "Forum", serif; letter-spacing: .04em; text-transform: none; color: var(--fy-gold-hi); }
+
+  /* The rest of the page under the hint: the great circle, barely there. */
+  @container (min-width: 44rem) {
+    .pl-head::after { content: ""; flex: 1 1 0; align-self: stretch; max-height: 270px; background: var(--fy-circle) no-repeat center / 236px; }
+  }
+
+  /* the list under glass */
+  .pl-bar { padding: 16px 19px 10px; }
+  .pl-well { margin: 5px 19px 19px; padding: 5px; border-radius: 6px; background: linear-gradient(180deg, rgba(12, 8, 8, .7), rgba(9, 6, 6, .86) 60%); box-shadow: 0 0 0 1px #000, 0 0 0 2.5px #7a5c2a, 0 0 0 3.5px #0c0705, inset 0 1px 0 rgba(255, 255, 255, .04); }
+  .pl-well::after { content: ""; position: absolute; inset: 0; border-radius: 6px; pointer-events: none; box-shadow: inset 0 0 16px rgba(0, 0, 0, .85); }
+  .pl-list { mask-image: none; }
+  .pl-list ol { padding: 0; }
+  .pl-row { border-radius: 4px; }
+  .pl-row + .pl-row { border-top: 1px solid rgba(232, 214, 184, .07); }
+  .pl-row:hover, .pl-item:hover { background: rgba(232, 214, 184, .06); }
+  .pl-row[aria-current] { background: radial-gradient(60% 130% at 0% 50%, color-mix(in srgb, var(--color-ok) 24%, transparent), color-mix(in srgb, var(--color-ok) 5%, transparent) 90%); }
+  .pl-row[aria-current]::before { content: ""; position: absolute; inset: 1px; border-radius: 4px; pointer-events: none; border: 1px solid color-mix(in srgb, var(--color-ok) 45%, var(--fy-brass-lo)); }
+  .pl-art { border-radius: 4px; box-shadow: 0 0 0 1px var(--fy-brass-lo), 0 0 0 2px #0c0705; }
+  .pl-num { font: 400 17px/1 "Forum", serif; color: #a88a52; }
+  .pl-title { font: 700 16.5px/1.25 "Alegreya Sans", sans-serif; }
+  .pl-sub { font: 400 14px/1.25 "Alegreya Sans", sans-serif; color: var(--fy-label); }
+  .pl-item .pl-title { font: 500 16px/1.25 "Alegreya Sans", sans-serif; }
+  .pl-time { font: 500 15px/1 "Alegreya Sans", sans-serif; color: #cdb98f; }
+  .pl-row[aria-current] :is(.pl-num, .pl-time) { color: var(--color-ok); }
+  .pl-next { padding: 4px 9px; border-radius: 4px; background: rgba(216, 178, 94, .08); font: 500 13.5px/1 "Alegreya Sans", sans-serif; color: var(--fy-gold-hi); box-shadow: inset 0 0 0 1px rgba(216, 178, 94, .45); }
+  .pl-add { border-radius: 5px; border-color: rgba(232, 214, 184, .2); font: 500 15px/1 "Alegreya Sans", sans-serif; }
+
+  @container (max-width: 28rem) { .pl-bar { padding-inline: 12px; } .pl-well { margin-inline: 12px; } }
+
+  /* the column of playlists and the track list beside it */
+  .pl-shelf, .pl-lib { border-color: rgba(216, 178, 94, .16); background: none; }
+  .pl-shelflist { margin: 3px 13px 19px; padding: 6px 5px; border-radius: 6px; background: rgba(11, 8, 6, .72); box-shadow: var(--fy-well), 0 0 0 1px rgba(122, 92, 42, .4); }
+  .pl-item { border-radius: 4px; }
+  .pl-item[aria-current] { background: linear-gradient(180deg, #2f2118, #20150f); box-shadow: inset 0 0 0 1px rgba(216, 178, 94, .5), inset 0 1px 0 rgba(255, 235, 210, .1); }
+  .pl-item[aria-current] .pl-title:not(.text-ok) { color: var(--fy-gold-hi); }
+  .pl-folderhead { border-radius: 4px; font-family: "Alegreya Sans", sans-serif; }
+  .pl-folderhead > :is(button, span:first-child) { font: 500 14.5px/1.2 "Alegreya Sans", sans-serif; }
+  .pl-tile { border-radius: 6px; background: #1c130e; }
+}
+
+/* Figures of one height and one width, so a time does not shift as it counts. At the very end, in a rule of its own:
+   every `font` resets this, and beside one the build puts the font last. */
+[data-theme="fantasy"] :is(.st-seg, .st-db, .pl-where, .pl-time, .pl-meta) { font-variant-numeric: lining-nums tabular-nums; }

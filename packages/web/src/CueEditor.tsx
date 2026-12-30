@@ -8,10 +8,10 @@ import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { Icon } from './ui.tsx';
 import { useNow } from './util.ts';
+import { usePalette } from './theme.ts';
 import { CUE_COLORS, Waveform } from './Waveform.tsx';
 import { tr } from './i18n.ts';
 
-const DECK_COLOR: Record<DeckId, string> = { A: '#6e9bd8', B: '#d49a5e' };
 const NUDGES = [-1, -0.1, -0.01, 0.01, 0.1, 1];
 const SMOOTH = [[50, tr('Резко')], [250, tr('Мягко')], [600, tr('Плавно')], [1500, tr('Очень плавно')]] as const;
 const MIN_LOOP = 0.5;
@@ -30,11 +30,11 @@ const parseFine = (text: string): number | null => {
   return (m[1] ? Number(m[1]) * 60 : 0) + Number(m[2]);
 };
 
-function TimeField({ value, onChange, disabled }: { value: number | null; onChange: (v: number) => void; disabled?: boolean }) {
+export function TimeField({ value, onChange, disabled, label }: { value: number | null; onChange: (v: number) => void; disabled?: boolean; label?: string }) {
   const [text, setText] = useState(value === null ? '' : fmtFine(value));
   useEffect(() => { setText(value === null ? '' : fmtFine(value)); }, [value]);
   return (
-    <input value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} placeholder="—" aria-label={tr('Время')}
+    <input value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} placeholder="—" aria-label={label ?? tr('Время')}
       onBlur={() => { const v = parseFine(text); if (v !== null) onChange(v); else setText(value === null ? '' : fmtFine(value)); }}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       className="w-24 rounded-md border border-line bg-bg px-2 py-1 text-center font-mono text-sm tabular-nums outline-none focus:border-ink-3 disabled:opacity-40" />
@@ -42,6 +42,7 @@ function TimeField({ value, onChange, disabled }: { value: number | null; onChan
 }
 
 export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track; onClose: () => void }) {
+  const color = usePalette().deck[deck];
   const v = useStore((s) => s.playback?.decks[deck]);
   const send = useStore((s) => s.send);
   const skew = useStore((s) => s.clockSkew);
@@ -145,7 +146,7 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
           <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}><Icon name="close" /></button>
         </div>
         <div className="min-h-0 space-y-3 overflow-y-auto px-4 py-4">
-          <Waveform trackId={track.id} duration={dur} position={position} cue={track.cueStartSec} hotCues={cues} cueNames={names} region={loop} accent={DECK_COLOR[deck]}
+          <Waveform trackId={track.id} duration={dur} position={position} cue={track.cueStartSec} hotCues={cues} cueNames={names} region={loop} accent={color}
             view={view} hi selected={sel} height={120}
             onSeek={(t) => setValue(sel, t)} onLoop={(a, b) => { setLoop({ start: a, end: Math.max(b, a + MIN_LOOP) }); setSel('ls'); }}
             onZoom={(delta, at) => zoom(delta > 0 ? 1.25 : 0.8, at)} />
@@ -158,7 +159,7 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
               onChange={(e) => { const s = Number(e.target.value); setView({ start: s, end: s + (view.end - view.start) }); }} className="min-w-32 flex-1 accent-[#a9b3be]" />
             <span className="tabular-nums">{fmtFine(view.start)} – {fmtFine(view.end)}</span>
           </div>
-          <p className="text-xs text-ink-3">{tr('Выберите строку ниже, затем нажмите по волне — точка встанет туда. Протяжка по волне задаёт петлю. Колесо мыши над волной меняет масштаб. Метке можно дать название: нажмите на «Метка 1» и впишите своё.')}</p>
+          <p className="text-xs text-ink-3">{tr('Выберите строку ниже. Потом нажмите на волну, чтобы поставить точку. Чтобы задать петлю, проведите мышью по волне. Колесо мыши меняет масштаб. Чтобы переименовать метку, нажмите на «Метка 1».')}</p>
 
           <section className="space-y-1">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">{tr('Метки')}</h3>
@@ -167,9 +168,9 @@ export function CueEditor({ deck, track, onClose }: { deck: DeckId; track: Track
 
           <section className="space-y-1">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">{tr('Петля')} {loop ? tr`· длина ${fmtFine(loop.end - loop.start)}` : ''}</h3>
-            {long && <p className="text-xs text-ink-3">{tr('Трек длиннее 10 минут: петлю сервер сначала вырежет в отдельный кусочек, она включится примерно через секунду.')}</p>}
-            {row('ls', tr('Начало'), DECK_COLOR[deck])}
-            {row('le', tr('Конец'), DECK_COLOR[deck])}
+            {long && <p className="text-xs text-ink-3">{tr('Трек длиннее 10 минут. Skald сначала сделает копию петли. Петля включится примерно через секунду.')}</p>}
+            {row('ls', tr('Начало'), color)}
+            {row('le', tr('Конец'), color)}
             <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1 text-xs text-ink-3">
               {tr('Стык петли')}
               {SMOOTH.map(([ms, label]) => (

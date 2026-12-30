@@ -27,7 +27,7 @@ const nameOf = (ref: SceneRef, byId: Map<string, FoundryScene>) => byId.get(ref.
 function ownPlaylistWarning(scenes: (FoundryScene | undefined)[]): string | null {
   const own = scenes.filter((s): s is FoundryScene => !!s?.playlist);
   if (!own.length) return null;
-  return tr`В Foundry у сцены «${own[0]!.name}» указан свой плейлист «${own[0]!.playlist!}»: Foundry тоже включит его. Чтобы не играло два плейлиста сразу, очистите поле «Плейлист» в настройках сцены.`;
+  return tr`Сцена «${own[0]!.name}» в Foundry имеет свой плейлист «${own[0]!.playlist!}». Foundry тоже включит его. Чтобы играл только один плейлист, очистите поле «Плейлист» в настройках сцены.`;
 }
 
 /** The scenes that start this pad (in the pad's window). */
@@ -60,8 +60,8 @@ export function ScenePicker({ value, onChange, id, className }: { value: SceneRe
       )}
       {connected && supported && !scenes.length && <p className={value.length ? '' : 'pt-2.5'}>{tr('В мире Foundry пока нет сцен.')}</p>}
       {!connected && <p className={value.length ? '' : 'pt-2.5'}>{tr('Сцены появятся здесь, когда подключится Foundry.')}</p>}
-      {connected && !supported && <p className="text-warn">{tr('Модуль Skald в Foundry не сообщает сцены: обновите его до 0.16.1 или новее.')}</p>}
-      {value.length > 0 && <p>{tr('Когда мастер активирует сцену, пэд включится у всех. Если игрока перетащить на эту сцену, пока активна другая, он услышит пэд в комнате этой сцены.')}</p>}
+      {connected && !supported && <p className="text-warn">{tr('Модуль Skald в Foundry не сообщает сцены. Обновите его до версии 0.16.1 или новее.')}</p>}
+      {value.length > 0 && <p>{tr('Когда мастер активирует сцену, пэд включается у всех игроков. Когда мастер переносит одного игрока на эту сцену, пэд играет в комнате сцены.')}</p>}
       {warning && <p className="text-warn">{warning}</p>}
     </div>
   );
@@ -103,14 +103,14 @@ export function ScenesDialog({ onClose }: { onClose: () => void }) {
           <span>{tr('Сцены Foundry включают свои пэды')}</span>
         </label>
         <ul className="list-disc space-y-1 pl-5 text-xs text-ink-3">
-          <li>{tr('Мастер активирует сцену — у всех включаются её пэды. Сцена меняет только то, что для неё заготовлено: есть музыка — сменится музыка, есть эмбиент — сменится эмбиент, звуки прозвучат один раз.')}</li>
+          <li>{tr('Когда мастер активирует сцену, Skald включает её пэды у всех игроков. Музыка сцены заменяет музыку, эмбиент сцены заменяет эмбиент. Звуки играют один раз.')}</li>
           <li>{tr('У сцены нет пэдов — ничего не меняется, стол играет дальше.')}</li>
-          <li>{tr('Игрока перетащили на другую сцену, а активна прежняя — Skald сам заводит комнату этой сцены и включает в ней её пэды. Вернулся игрок — вернулся к столу, а пустая комната исчезает. Игроков в комнатах, которые вы сделали сами, Skald не трогает.')}</li>
-          <li>{tr('Когда мир только открылся, само ничего не включается: только при смене активной сцены.')}</li>
+          <li>{tr('Когда мастер переносит одного игрока на другую сцену, Skald создаёт комнату этой сцены. Пэды сцены играют в этой комнате. Когда игрок возвращается, Skald убирает пустую комнату. Комнаты, которые вы создали сами, он не меняет.')}</li>
+          <li>{tr('Skald не включает пэды, когда вы открываете мир. Он включает их только при смене активной сцены.')}</li>
         </ul>
-        <p className="text-xs text-ink-3">{tr('Сцену выбирают в окне пэда: «Изменить», затем пэд, строка «Включать со сценой Foundry». Можно выбрать несколько сцен, а у сцены может быть несколько пэдов — например, музыка и сцена эмбиента.')}</p>
-        {!connected && <p className="text-xs text-ink-3">{tr('Foundry не подключён: сцены сработают, когда он подключится.')}</p>}
-        {connected && !supported && <p className="text-xs text-warn">{tr('Модуль Skald в Foundry не сообщает сцены: обновите его до 0.16.1 или новее.')}</p>}
+        <p className="text-xs text-ink-3">{tr('Чтобы выбрать сцену, нажмите «Изменить». Потом нажмите на пэд. Строка «Включать со сценой Foundry» показывает список сцен. Пэд может иметь несколько сцен, и сцена может иметь несколько пэдов.')}</p>
+        {!connected && <p className="text-xs text-ink-3">{tr('Foundry не подключён. Сцены заработают после подключения.')}</p>}
+        {connected && !supported && <p className="text-xs text-warn">{tr('Модуль Skald в Foundry не сообщает сцены. Обновите его до версии 0.16.1 или новее.')}</p>}
         {warning && <p className="text-xs text-warn">{warning}</p>}
         <div className="space-y-2">
           {list.map(({ ref, pads }) => {

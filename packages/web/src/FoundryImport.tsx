@@ -85,17 +85,17 @@ function MethodChoice({ method, onPick, data, remote }: { method: ImportMethod; 
       <h3 className="px-1 text-xs font-semibold text-ink-2">{tr`Нет в библиотеке Skald: ${n} ${soundWord(n)}`}</h3>
       <div className="flex flex-col gap-2" role="radiogroup" aria-label={tr('Что делать со звуками, которых нет в библиотеке')}>
         <Option className="w-full" on={method === 'convert'} onPick={() => onPick('convert')} title={tr('Перекодировать в Skald')}
-          text={tr('Станут обычными треками: один раз переводятся в Opus с ровной громкостью. Нужно время и место под копии.')} />
+          text={tr('Skald делает из каждого звука обычный трек с ровной громкостью. Это занимает время и место на диске.')} />
         <Option className="w-full" on={method === 'original'} onPick={() => onPick('original')} title={tr('Играть файлы Foundry как есть')}
-          text={tr('Без конвертации: Skald только измерит громкость и нарисует волну, играет сам файл Foundry. Быстро; громкость выравнивается при игре, но очень тихий трек может остаться чуть тише.')} />
+          text={tr('Skald только измеряет громкость и рисует волну. Foundry играет свой файл. Это быстрый способ. Очень тихий трек остаётся немного тише других.')} />
         <Option className="w-full" on={method === 'skip'} onPick={() => onPick('skip')} title={tr('Не брать')}
           text={tr('В плейлисты попадут только треки, которые уже есть в библиотеке.')} />
       </div>
       {method !== 'skip' && (
         <ul className="space-y-0.5 px-1 text-xs text-ink-3">
-          {data > 0 && <li>{tr`Из папки Data Foundry на этом компьютере: ${data}. Файлы читаются на месте, ничего не скачивается.`}</li>}
-          {remote > 0 && <li>{tr`Скачает модуль из Foundry: ${remote}. Не закрывайте Foundry, пока идёт импорт.`}</li>}
-          {remote > 0 && method === 'original' && <li>{tr('Скачанный файл остаётся у Skald для волны и петель, а играет Foundry свой.')}</li>}
+          {data > 0 && <li>{tr`Из папки Data на этом компьютере: ${data}. Skald читает файлы там и ничего не скачивает.`}</li>}
+          {remote > 0 && <li>{tr`Модуль скачает из Foundry: ${remote}. Не закрывайте Foundry во время импорта.`}</li>}
+          {remote > 0 && method === 'original' && <li>{tr('Skald хранит скачанный файл для волны и петель. Foundry играет свой файл.')}</li>}
         </ul>
       )}
     </section>
@@ -194,7 +194,7 @@ export function FoundryImportDialog({ onClose, onDone }: { onClose: () => void; 
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-ink-3">{tr('Проверьте, что эти файлы открываются в Foundry, и запустите импорт ещё раз: уже взятые звуки он найдёт в библиотеке.')}</p>
+            <p className="mt-2 text-xs text-ink-3">{tr('Убедитесь, что эти файлы открываются в Foundry. Потом запустите импорт ещё раз. Skald возьмёт только те звуки, которых ещё нет.')}</p>
           </div>
           <div className="flex justify-end border-t border-line px-4 py-3">
             <button type="button" onClick={() => onDone(result)} className="rounded-md bg-ink px-3 py-2 text-sm font-semibold text-bg">{tr('Готово')}</button>
@@ -204,13 +204,13 @@ export function FoundryImportDialog({ onClose, onDone }: { onClose: () => void; 
         <>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
             {error && <p role="alert" className="mb-3 rounded-lg border border-err/50 bg-err/10 px-3 py-2 text-sm text-ink">{error}</p>}
-            {elsewhere && <p role="status" className="mb-3 rounded-lg border border-warn/50 bg-warn/10 px-3 py-2 text-xs text-ink-2">{tr('Другой импорт из Foundry ещё берёт звуки. Когда он закончится, можно будет начать этот.')}</p>}
+            {elsewhere && <p role="status" className="mb-3 rounded-lg border border-warn/50 bg-warn/10 px-3 py-2 text-xs text-ink-2">{tr('Сейчас работает другой импорт из Foundry. Вы можете начать этот импорт после него.')}</p>}
             {!preview && !error && <p className="py-8 text-center text-sm text-ink-3">{tr('Читаю плейлисты из Foundry…')}</p>}
             {preview && !preview.playlists.length && <p className="py-8 text-center text-sm text-ink-3">{tr('В этом мире нет плейлистов.')}</p>}
             {preview && preview.playlists.length > 0 && (
               <>
                 {anyTakeable && <MethodChoice method={method} onPick={setMethod} data={lacking.data} remote={lacking.remote} />}
-                <p className="mb-3 text-xs text-ink-3">{tr('Skald ищет звуки Foundry в своей библиотеке: по пути к файлу, по имени файла и по названию. Нажмите на плейлист, чтобы увидеть, что нашлось.')}</p>
+                <p className="mb-3 text-xs text-ink-3">{tr('Skald ищет звуки Foundry в своей библиотеке. Он сравнивает путь, имя файла и название. Чтобы увидеть результат, нажмите на плейлист.')}</p>
                 {groups.map(([folder, list]) => (
                   <section key={folder} className="mb-3">
                     {folder

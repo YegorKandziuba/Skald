@@ -16,7 +16,7 @@ export class AddonError extends Error {
 }
 
 /** Names the built-in ones keep. */
-const TAKEN: Record<AddonKind, string[]> = { themes: ['classic', 'studio', 'fantasy'], languages: ['ru', 'en'] };
+const TAKEN: Record<AddonKind, string[]> = { themes: ['classic', 'studio', 'fantasy', 'rift'], languages: ['ru', 'en'] };
 const MANIFEST: Record<AddonKind, string> = { themes: 'theme.json', languages: 'language.json' };
 const FONT_EXT = new Set(['.woff2', '.woff', '.ttf', '.otf']);
 /** What a folder may hold: no scripts, no pages. */
@@ -92,11 +92,11 @@ function fonts(dir: string, v: unknown, needFamily: boolean, problems: string[])
 /** CSS that loads nothing from the internet: only files of its own folder and data: addresses. */
 export function cssProblem(text: string): string | null {
   const css = text.replace(/\/\*[\s\S]*?\*\//g, ''); // what comments say is not loaded
-  if (/@import\b/i.test(css)) return 'theme.css: @import нельзя — всё в одном файле';
+  if (/@import\b/i.test(css)) return 'theme.css: уберите @import. Все стили должны быть в одном файле';
   for (const m of css.matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) {
     const u = m[2]!.trim();
     if (/^data:/i.test(u)) continue;
-    if (u.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(u)) return `theme.css: файлы из интернета нельзя (${u.slice(0, 60)}). Положите их в папку темы`;
+    if (u.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(u)) return `theme.css: уберите файлы из интернета (${u.slice(0, 60)}). Положите их в папку темы`;
   }
   return null;
 }
@@ -166,7 +166,7 @@ export class AddonStore {
     const problems: string[] = [];
     const { value: j, problem } = readJson(path.join(dir, 'theme.json'));
     if (problem) problems.push(problem);
-    if (TAKEN.themes.includes(id)) problems.push(`Название папки «${id}» занято встроенной темой: переименуйте папку`);
+    if (TAKEN.themes.includes(id)) problems.push(`Встроенная тема уже имеет название «${id}». Переименуйте папку`);
     const base = (BASE_THEMES as readonly string[]).includes(String(j?.base)) ? (j!.base as BaseTheme) : 'classic';
     if (j?.base !== undefined && base !== j.base) problems.push(`Неизвестная основа «${String(j.base)}»: взята classic`);
     const colors: Partial<Record<ThemeColor, string>> = {};
@@ -201,7 +201,7 @@ export class AddonStore {
     const problems: string[] = [];
     const { value: j, problem } = readJson(path.join(dir, 'language.json'));
     if (problem) problems.push(problem);
-    if (TAKEN.languages.includes(id)) problems.push(`Коды ru и en заняты встроенными языками: переименуйте папку`);
+    if (TAKEN.languages.includes(id)) problems.push(`Встроенные языки имеют коды ru и en. Переименуйте папку`);
     let locale = str(j?.locale, 35) ?? id;
     try { locale = Intl.getCanonicalLocales(locale)[0] ?? id; } catch {
       problems.push(`Код языка «${locale}» не распознан: формы чисел будут как в английском`);
@@ -254,7 +254,7 @@ export class AddonStore {
 
   #checkId(kind: AddonKind, id: string) {
     if (!ADDON_ID.test(id)) throw new AddonError('Название папки: латинские буквы, цифры и дефис, до 40 знаков');
-    if (TAKEN[kind].includes(id)) throw new AddonError(kind === 'themes' ? `«${id}» — встроенная тема: выберите другое название` : `«${id}» — встроенный язык: выберите другой код`);
+    if (TAKEN[kind].includes(id)) throw new AddonError(kind === 'themes' ? `«${id}» — встроенная тема. Выберите другое название` : `«${id}» — встроенный язык. Выберите другой код`);
   }
 
   /** A new folder from the template. */

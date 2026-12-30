@@ -25,7 +25,7 @@ export function RemovedTracks({ btn }: { btn: string }) {
   return (
     <section aria-labelledby="removed-title">
       <h3 id="removed-title" className="mb-1 text-sm font-semibold">{tr('Удалённые треки')}</h3>
-      <p className="mb-2 text-xs text-ink-3">{tr('Файлы остались на диске, но Skald их пропускает. Трек вернётся с тегами, метками и настройками, на свои места в плейлистах и на пэды.')}</p>
+      <p className="mb-2 text-xs text-ink-3">{tr('Файлы остались на диске, но Skald их пропускает. Трек возвращается с тегами, метками и настройками. Он возвращается также в плейлисты и на пэды.')}</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy} onClick={() => void restore()} className={btn}>{busy ? tr('Возвращаю…') : tr`Вернуть все: ${list.length} ${plural(list.length, 'трек|трека|треков')}`}</button>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="px-2 py-2 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">{open ? tr('Скрыть список') : tr('Показать список')}</button>

@@ -1,6 +1,6 @@
 {
   "name": "@skald/desktop",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "description": "Skald: настольное приложение (Electron) с Companion-сервером внутри",

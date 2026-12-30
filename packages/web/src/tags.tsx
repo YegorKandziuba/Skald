@@ -51,7 +51,7 @@ export interface TagFilterValue extends TagRules { bare?: boolean }
 
 export const tagFilterOn = (f: TagFilterValue) => !!f.bare || hasTagRules(f);
 /** Nothing found by several wanted tags at once: one of them would do. */
-export const looserHint = (f: TagFilterValue) => (!f.bare && f.tags.length > 1 && f.match !== 'any' ? tr('Нет трека, у которого есть все эти теги сразу. Попробуйте «Мягко»: хватит одного из них.') : null);
+export const looserHint = (f: TagFilterValue) => (!f.bare && f.tags.length > 1 && f.match !== 'any' ? tr('Нет трека, у которого есть все эти теги. Выберите «Мягко», чтобы искать хотя бы один тег.') : null);
 export const passesTags = (has: readonly string[], f: TagFilterValue) => (f.bare ? !has.length : tagsFit(has, f));
 export const tagFilterLabel = (f: TagFilterValue) => (f.bare ? tr('без тегов') : tagRulesLabel(f));
 
@@ -91,7 +91,7 @@ function MarkIcon({ mark }: { mark: 'in' | 'out' }) {
 /** Click: wanted, unwanted, off. Right click: unwanted at once. */
 function FilterChip({ tag, color, mark, onMark }: { tag: Tag; color?: string; mark: Mark; onMark: (m: Mark) => void }) {
   const next: Mark = mark === null ? 'in' : mark === 'in' ? 'out' : null;
-  const title = mark === 'in' ? tr('Нужен. Нажмите ещё раз: не нужен') : mark === 'out' ? tr('Не нужен. Нажмите ещё раз, чтобы снять') : tr('Нажмите: нужен. Правой кнопкой: не нужен');
+  const title = mark === 'in' ? tr('Тег нужен. Нажмите ещё раз, чтобы он стал не нужен') : mark === 'out' ? tr('Тег не нужен. Нажмите ещё раз, чтобы убрать отметку') : tr('Нажмите, если тег нужен. Нажмите правой кнопкой мыши, если тег не нужен');
   return (
     <button type="button" onClick={() => onMark(next)} title={title} aria-pressed={mark === 'in' ? true : mark === 'out' ? 'mixed' : false}
       aria-label={mark === 'in' ? tr`${tag.name}: нужен` : mark === 'out' ? tr`${tag.name}: не нужен` : tag.name}
@@ -186,7 +186,7 @@ export function TagFilter({ value, onChange, prefKey = 'skald.tags.open', startO
   const known = useMemo(() => new Set(tags.map((t) => t.name)), [tags]);
   const on = tagFilterOn(value);
   const mark = (name: string, m: Mark) => onChange(withMark(value, name, m));
-  if (!tags.length && !on) return fixed ? <p className="text-[13px] text-ink-3">{tr('Тегов пока нет: создайте их в библиотеке («Теги»).')}</p>
+  if (!tags.length && !on) return fixed ? <p className="text-[13px] text-ink-3">{tr('Тегов нет. Создайте их в библиотеке («Теги»).')}</p>
     : lead ? <div className="flex min-w-0 flex-wrap items-center gap-1.5">{lead}</div> : null;
 
   const chosen = (name: string, m: 'in' | 'out') => {
@@ -221,7 +221,7 @@ export function TagFilter({ value, onChange, prefKey = 'skald.tags.open', startO
         <div className={`space-y-2.5 overflow-y-auto rounded-lg border border-line bg-panel/60 p-2.5 ${fixed ? 'max-h-[min(24rem,50vh)]' : 'max-h-[min(20rem,40vh)]'}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {tags.length > 8 && <div className="w-44 max-w-full"><FindTag value={find} onChange={setFind} /></div>}
-            <p className="min-w-40 flex-1 text-xs leading-snug text-ink-3">{tr('Нажатие на тег: нужен. Второе: не нужен. Третье: снять.')}</p>
+            <p className="min-w-40 flex-1 text-xs leading-snug text-ink-3">{tr('Первое нажатие: тег нужен. Второе: тег не нужен. Третье: отметки нет.')}</p>
           </div>
           {groups.length ? <Palette groups={groups} open={!!find.trim()} render={(t) => <FilterChip key={t.id} tag={t} color={colors.get(t.name)} mark={value.bare ? null : markOf(value, t.name)} onMark={(m) => mark(t.name, m)} />} />
             : <p className="text-xs text-ink-3">{tr('Такого тега нет.')}</p>}
@@ -395,14 +395,14 @@ function TagPicker({ ids, onClose }: { ids: string[]; onClose: () => void }) {
           const color = colors.get(t.name);
           return (
             <button key={t.id} type="button" role="checkbox" aria-checked={checked(h)} onClick={() => toggle(t.name)} style={h === 'none' ? undefined : tagStyle(color ?? NEUTRAL)}
-              title={h === 'some' ? tr('Есть не у всех выбранных треков. Нажмите, чтобы дать всем') : undefined}
+              title={h === 'some' ? tr('Этот тег имеют не все выбранные треки. Нажмите, чтобы дать его всем') : undefined}
               className={`${CHIP} py-1.5 text-sm ${t === first ? 'ring-2 ring-ink-3' : ''} ${h === 'none' ? 'border-line text-ink-2 hover:border-ink-3 hover:text-ink' : h === 'some' ? 'border-dashed text-ink' : 'text-ink'}`}>
               {h === 'all' ? <Icon name="check" className="size-3 shrink-0" /> : h === 'some' ? <span className="h-0.5 w-2 shrink-0 rounded bg-current" /> : color && <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />}
               <span className="truncate">{t.name}</span>
             </button>
           );
         }} />}
-        {!tags.length && !text && <p className="text-sm text-ink-3">{tr('Тегов пока нет: впишите первый в поле выше.')}</p>}
+        {!tags.length && !text && <p className="text-sm text-ink-3">{tr('Тегов нет. Впишите первый тег в поле выше.')}</p>}
       </div>
       <div className="flex justify-end border-t border-line px-4 py-3">
         <button type="button" onClick={onClose} className="h-9 rounded-lg bg-ink px-5 text-sm font-semibold text-bg">{tr('Готово')}</button>

@@ -327,7 +327,7 @@ export class PadsWindow {
       `<button type="button" class="sp-icon sp-${act}" data-pads-act="${act}" data-tooltip="${hint}" aria-label="${label}"><i class="fa-solid ${icon}"></i></button>`;
     const head = (choice = '') => `
       <header>
-        <span class="sp-grip" data-tooltip="${free ? tr('Перетащите, чтобы передвинуть окно. Двойной щелчок вернёт его под кнопку «Пэды»') : tr('Перетащите, чтобы поставить окно в любое место')}"><i class="fa-solid fa-grip-vertical"></i><strong>${tr('Пэды')}</strong></span>
+        <span class="sp-grip" data-tooltip="${free ? tr('Перетащите, чтобы передвинуть окно. Двойное нажатие возвращает окно под кнопку «Пэды»') : tr('Перетащите, чтобы поставить окно в любое место')}"><i class="fa-solid fa-grip-vertical"></i><strong>${tr('Пэды')}</strong></span>
         ${choice}
         <span class="sp-gap"></span>
         ${free ? button('dock', 'fa-thumbtack', tr('Вернуть под кнопку «Пэды»')) : ''}
@@ -335,13 +335,13 @@ export class PadsWindow {
         ${button('close', 'fa-xmark', tr('Закрыть'), free ? tr('Закрыть') : tr('Закрыть (Esc)'))}
       </header>`;
     if (!this.bridge.connected) {
-      this.el.innerHTML = `${head()}<p class="sp-note">${tr('Пульт не подключён. Запустите приложение «Skald» на этом компьютере.')}</p>`;
+      this.el.innerHTML = `${head()}<p class="sp-note">${tr('Пульт не подключён. Запустите программу Skald на этом компьютере.')}</p>`;
       return;
     }
     const page = this.#page;
     if (!page) {
       this.el.innerHTML = `${head()}<p class="sp-note">${this.#stale
-        ? tr('Приложение «Skald» старше модуля: обновите его до 0.16.1 или новее, чтобы включать пэды отсюда.')
+        ? tr('Программа Skald старее модуля. Обновите программу до версии 0.16.1 или новее, чтобы включать здесь пэды.')
         : tr('Загружаю пэды…')}</p>`;
       return;
     }
@@ -356,7 +356,7 @@ export class PadsWindow {
     const grid = `<div class="sp-grid" style="--cols:${cols}">${Array.from({ length: cells }, (_, slot) => {
       const pad = bySlot.get(slot);
       return pad ? this.#tile(pad, page) : `<span class="sp-cell" data-slot="${slot}"></span>`;
-    }).join('')}</div>${page.pads.length ? '' : `<p class="sp-note">${tr('На этой странице нет пэдов. Их добавляют на пульте: «Изменить» на вкладке «Пэды».')}</p>`}`;
+    }).join('')}</div>${page.pads.length ? '' : `<p class="sp-note">${tr('На этой странице нет пэдов. Чтобы добавить пэд, откройте на пульте вкладку «Пэды». Потом нажмите «Изменить».')}</p>`}`;
     this.el.style.setProperty('--w', `${Math.min(cols, 8) * 96 + 20}px`);
     this.el.innerHTML = `${head(choice)}${grid}`;
     this.update();

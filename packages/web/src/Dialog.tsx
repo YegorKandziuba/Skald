@@ -80,7 +80,7 @@ export function Dialog({ onClose, dirty = false, labelledBy, label, panelClass, 
     <div className="fixed inset-0 grid place-items-center bg-black/60 p-3" style={{ zIndex: 50 + layer }} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-label={label}
       onMouseDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (pressedOutside.current && e.target === e.currentTarget) close(); pressedOutside.current = false; }}>
-      <div ref={panel} tabIndex={-1} className={`${panelClass} outline-none`}>{children}</div>
+      <div ref={panel} tabIndex={-1} className={`dlg ${panelClass} outline-none`}>{children}</div>
     </div>
   );
 }

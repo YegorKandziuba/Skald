@@ -13,10 +13,11 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
-  BUSES, DECKS, FILTER_OPEN_HZ, PARAM_DEFAULTS, PARAMS, ROOM_MODES, dbToGain, otherDeck, playGainDb, rampValue, xfadeGain,
+  BUSES, DECKS, FILTER_OPEN_HZ, LONG_TRACK_SEC, PARAM_DEFAULTS, PARAMS, ROOM_MODES, dbToGain, layerArea, layerSeam, otherDeck, playGainDb, rampValue, xfadeGain,
   type AudioCommand, type Audience, type BusId, type DeckId, type DeckStatus, type DeckView, type MixSettings, type ParamId,
   type PlaybackSnapshot, type PlaybackView, type QueueView, type Ramp, type RoomMode, type RoomQueueView, type SceneLayer, type SoundState, type Track, type TrackKind, type TransitionPreset,
 } from '@skald/shared';
+import { layerCopyOf } from '../library/layer-copies.ts';
 import type { LibraryRepo } from '../library/repo.ts';
 import type { Hub } from '../ws/hub.ts';
 import { cleanMixSettings } from './settings.ts';
@@ -109,8 +110,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const newId = () => randomUUID().slice(0, 12);
 const MIN_LOOP_SEC = 0.5;
 const SEEK_FADE_MS = 60;
-/** Foundry streams tracks longer than this from a media element: their loops play from a clip. */
-const LONG_TRACK_SEC = 600;
+/** A layer moves over to another part of its track, or back to the whole file, with a crossfade this long. */
+const RELAYER_FADE_MS = 1500;
 const emptyDeck = (): DeckSlot => ({
   loopRegion: null,
   loopClip: null,
@@ -140,6 +141,8 @@ export class PlaybackService {
 
   /** Set by the server: cuts loop clips for long tracks. */
   loopClipper: LoopClipper | null = null;
+  /** Set by the server: the separate copy of a long track's repeated part, by its path in Foundry (null: not ready). */
+  layerCopy: (trackId: string) => string | null = () => null;
   /** The newest loop request per deck: a slow clip must not override a newer request. */
   #loopRequest: Record<DeckId, number> = { A: 0, B: 0 };
 
@@ -182,7 +185,7 @@ export class PlaybackService {
       // A room removed while the server was away: nobody is in it, its sounds go.
       const room = st.room ? this.#rooms.find((r) => r.id === st.room) : undefined;
       if (st.room && !room) { gone.push({ op: 'stop', id: st.id, fadeMs: ROOM_FADE_MS }); continue; }
-      const trackId = path.basename(st.src, path.extname(st.src));
+      const trackId = layerCopyOf(st.src)?.trackId ?? path.basename(st.src, path.extname(st.src));
       const t = this.repo.get(trackId);
       const s: ActiveSound = {
         id: st.id, bus: st.bus, deck: st.deck, src: st.src, loop: st.loop, volume: st.volume, duration: st.duration, offset: st.offset,
@@ -392,7 +395,7 @@ export class PlaybackService {
   /** Start a cued or paused deck: returns the play command, or null when it already plays. */
   #startDeck(d: DeckId, fadeMs: number, delayMs = 0): AudioCommand | null {
     const slot = this.#decks[d];
-    if (slot.status === 'idle') throw new Error(`Дека ${d} пуста: загрузите в неё трек`);
+    if (slot.status === 'idle') throw new Error(`Дека ${d} пуста. Загрузите на неё трек`);
     if (slot.status === 'playing') return null;
     if (slot.status === 'cued' && slot.trackId) {
       // The start point or gain may have been changed since the track was loaded.
@@ -437,8 +440,8 @@ export class PlaybackService {
     const slot = this.#decks[d];
     const cmds: (AudioCommand | null)[] = [];
     if (slot.status === 'playing') {
-      if (this.#inTransition(d)) throw new Error('Идёт переход: дождитесь его конца');
-      if (this.#audible(d) && !force) throw new Error(`Дека ${d} сейчас звучит. Загрузите трек в другую деку.`);
+      if (this.#inTransition(d)) throw new Error('Сейчас идёт переход. Подождите, пока он закончится');
+      if (this.#audible(d) && !force) throw new Error(`Дека ${d} сейчас играет. Загрузите трек на другую деку.`);
       cmds.push(this.#haltDeck(d, 300));
     }
     Object.assign(slot, {
@@ -487,6 +490,11 @@ export class PlaybackService {
     this.#decks[d] = { ...emptyDeck(), volume };
     this.#sendAll([cmd]);
     this.#emitView();
+  }
+
+  /** Whether a file is being played in Foundry right now. */
+  plays(src: string): boolean {
+    return [...this.#sounds.values()].some((s) => s.src === src);
   }
 
   /** Tracks that sound right now, anywhere: decks, layers, effects, rooms, whispers. */
@@ -565,7 +573,7 @@ export class PlaybackService {
     const dur = slot.duration ?? Infinity;
     const a = clamp(start, 0, dur);
     const b = clamp(end ?? a + 8, 0, dur);
-    if (b - a < MIN_LOOP_SEC) throw new Error('Петля слишком короткая: нужно хотя бы полсекунды');
+    if (b - a < MIN_LOOP_SEC) throw new Error('Петля слишком короткая. Минимум — полсекунды');
     const request = ++this.#loopRequest[d];
     if ((slot.duration ?? 0) > LONG_TRACK_SEC) {
       // A streamed track: cut a clip of that part first (about a second), then loop it.
@@ -654,7 +662,7 @@ export class PlaybackService {
       const side = this.#sideDeck();
       target = this.#decks[otherDeck(side)].status !== 'idle' ? otherDeck(side) : side;
     }
-    if (this.#decks[target].status === 'idle') throw new Error(`Дека ${target} пуста: загрузите в неё трек`);
+    if (this.#decks[target].status === 'idle') throw new Error(`Дека ${target} пуста. Загрузите на неё трек`);
     if (!live) return this.#startSolo(target);
 
     const goal = target === 'A' ? 0 : 1;
@@ -762,13 +770,13 @@ export class PlaybackService {
     const t = this.#ready(p.trackId);
     const where = this.#where(p);
     if (t.kind === 'music') {
-      if (where?.to) throw new Error('Музыку нельзя шепнуть: отправьте её в комнату');
+      if (where?.to) throw new Error('Музыка не играет шёпотом. Отправьте её в комнату');
       if (where?.room) { this.#roomMusic(where.room, t); return; }
       return this.#playMusicNow(t, p.preset);
     }
     const bus = BUS_FOR_KIND[t.kind];
     if (bus === 'environment' && this.#layersAt(where).length >= MAX_LAYERS) {
-      throw new Error(`Слоёв эмбиента уже ${MAX_LAYERS}: сначала уберите один`);
+      throw new Error(`Слоёв эмбиента уже ${MAX_LAYERS}. Сначала уберите один`);
     }
     const s = this.#soundFor(t, p.volume ?? 1, p.duck ?? null);
     if (where?.room) s.room = where.room;
@@ -814,7 +822,48 @@ export class PlaybackService {
       id: newId(), bus: BUS_FOR_KIND[t.kind], src: t.foundryPath, loop: t.playback === 'loop', volume: clamp(volume * dbToGain(playGainDb(t)), 0, 2),
       duration: t.durationSec, offset: t.cueStartSec, since: Date.now(), trackId: t.id, title: t.title, kind: t.kind,
       duck: ducks ? this.settings.duckDepth : undefined,
+      ...this.#repeated(t),
     };
+  }
+
+  /** A layer that repeats only a part of its track: joined by the module, or (a long track) a copy already joined. */
+  #repeated(t: Track): Partial<ActiveSound> {
+    const area = layerArea(t);
+    if (!area) return {};
+    const at = t.cueStartSec >= area.start && t.cueStartSec < area.end ? t.cueStartSec : area.start;
+    if ((t.durationSec ?? 0) > LONG_TRACK_SEC) {
+      const src = this.layerCopy(t.id);
+      // Still being made: the whole file for now, relayer() moves over when it is ready.
+      return src ? { src, duration: area.end - area.start, offset: at - area.start } : {};
+    }
+    const smoothMs = Math.max(10, Math.round(layerSeam(area, t.durationSec ?? area.end).sec * 1000));
+    return { loopStart: area.start, loopEnd: area.end, loopSmoothMs: smoothMs, offset: at };
+  }
+
+  /**
+   * The part a track's layers repeat was changed (or its copy is ready): those that sound go over to it, from the
+   * same place in the track when it is within the part.
+   */
+  relayer(trackId: string) {
+    const t = this.repo.get(trackId);
+    if (!t?.foundryPath || t.missing || t.kind !== 'ambience') return;
+    const cmds: (AudioCommand | null)[] = [];
+    for (const s of [...this.#sounds.values()]) {
+      if (s.trackId !== trackId || s.bus !== 'environment') continue;
+      const next = this.#soundFor(t as Track & { foundryPath: string }, 1, null);
+      if (next.src === s.src && next.loopStart === s.loopStart && next.loopEnd === s.loopEnd) continue;
+      const area = layerArea(t);
+      const whole = next.src === t.foundryPath && next.loopStart === undefined;
+      // The copy of the new part is still being made: the old part plays on until then, not the whole file.
+      if (whole && area && layerCopyOf(s.src)) continue;
+      const place = this.#positionNow(s) + (layerCopyOf(s.src)?.start ?? 0);
+      const from = layerCopyOf(next.src)?.start ?? 0;
+      if (whole || (area && place >= area.start && place < area.end)) next.offset = place - from;
+      cmds.push(this.#drop(s.id, RELAYER_FADE_MS), this.#add({ ...next, volume: s.volume, room: s.room, to: s.to }, RELAYER_FADE_MS));
+    }
+    if (!cmds.length) return;
+    this.#sendAll(cmds);
+    this.#emitView();
   }
 
   /** Ids of the sounds (outside the decks) now playing a track in one place (the table unless told otherwise). */
@@ -971,7 +1020,7 @@ export class PlaybackService {
 
   /** A new room; the players given move into it at once. Returns its id. `scene`: a room of a Foundry scene. */
   createRoom(name: string, mode: RoomMode = 'replace', players: string[] = [], scene?: string): string {
-    if (this.#rooms.length >= MAX_ROOMS) throw new Error(`Комнат уже ${MAX_ROOMS}: сначала уберите одну`);
+    if (this.#rooms.length >= MAX_ROOMS) throw new Error(`Комнат уже ${MAX_ROOMS}. Сначала уберите одну`);
     const room: RoomSlot = {
       id: newId(), name: String(name ?? '').trim().slice(0, ROOM_NAME_MAX) || `Комната ${this.#rooms.length + 1}`,
       mode: ROOM_MODES.includes(mode) ? mode : 'replace', players: [], music: null, volume: 1,

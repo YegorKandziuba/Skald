@@ -5,20 +5,22 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { applySkin, fetchSkin, refreshFontStack } from './addons.ts';
 import dsegUrl from 'dseg/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2?url';
+import { riftArt } from './console/rifts.ts';
 import { tr } from './i18n.ts';
 
-export type ThemeId = 'classic' | 'studio' | 'fantasy';
+export type ThemeId = 'classic' | 'studio' | 'fantasy' | 'rift';
 
 export const THEMES: { id: ThemeId; label: string; hint: string }[] = [
   { id: 'classic', label: tr('Классика'), hint: tr('Спокойный тёмный пульт') },
   { id: 'studio', label: tr('Студия'), hint: tr('Аппаратный пульт: деки с джогами, ручки, фейдеры, силиконовые пэды') },
   { id: 'fantasy', label: tr('Фэнтези'), hint: tr('Пульт из тёмной и бронзовой кожи с латунью: деки-астролябии, лампы-самоцветы') },
+  { id: 'rift', label: tr('Разлом'), hint: tr('Самая тёмная: чёрный камень, в трещинах которого светится музыка') },
 ];
 
 const KEY = 'skald.theme';
 /** Browser bar colour on phones, per theme. */
-const BAR: Record<ThemeId, string> = { classic: '#0f141a', studio: '#131518', fantasy: '#140e0b' };
-const isTheme = (v: string | null): v is ThemeId => v === 'classic' || v === 'studio' || v === 'fantasy';
+const BAR: Record<ThemeId, string> = { classic: '#0f141a', studio: '#131518', fantasy: '#140e0b', rift: '#07090b' };
+const isTheme = (v: string | null): v is ThemeId => THEMES.some((t) => t.id === v);
 
 function stored(): ThemeId {
   // "?theme=studio" in the address picks a theme and remembers it (screenshots for the README, a link for a phone).
@@ -39,12 +41,23 @@ const fetched = skinId ? await fetchSkin(skinId) : null;
 if (fetched === null && skinId) { try { localStorage.removeItem(SKIN_KEY); } catch { /* private mode */ } }
 const startSkin = fetched && fetched !== 'offline' && !fetched.broken ? fetched : null;
 
+let riftDrawn = false;
+/** The Rift's stone and cracks are drawn the first time it is shown: the other themes do not pay for them. */
+function drawRift() {
+  if (riftDrawn) return;
+  riftDrawn = true;
+  const sheet = document.createElement('style');
+  sheet.textContent = riftArt();
+  document.head.append(sheet);
+}
+
 /** Put the theme on the page: the colour tokens and fonts switch by the data-theme attribute. */
 export function applyTheme(theme: ThemeId = stored(), skin: ThemeInfo | null = startSkin) {
   const base = skin?.base ?? theme;
   document.documentElement.dataset.theme = base;
   applySkin(skin);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', skin?.colors.bg ?? BAR[base]);
+  if (base === 'rift') drawRift();
   refreshFontStack();
 }
 
@@ -107,9 +120,16 @@ export const PALETTE: Record<ThemeId, Palette> = {
     bus: { music: '#e0505e', environment: '#43c98a', interface: '#e3b04b' },
     tone: { ok: '#4fd08a', warn: '#e9bf55', err: '#f0525e' },
   },
+  // What burns in black stone: cold light on deck A, embers on deck B.
+  rift: {
+    deck: { A: '#2db6ff', B: '#ff7a33' },
+    deckRest: { A: '#1f4257', B: '#5a3320' },
+    bus: { music: '#ff4d5a', environment: '#38c47c', interface: '#ffc23d' },
+    tone: { ok: '#62df8d', warn: '#ffc23d', err: '#ff4a4a' },
+  },
 };
 
-/** Studio and Fantasy draw the same hardware console (jogs, knobs, faders, pads); only its looks differ. */
+/** Every theme but the Classic draws the same hardware console (jogs, knobs, faders, pads); only its looks differ. */
 export const hardware = (t: ThemeId) => t !== 'classic';
 
 /** The palette of a built-in theme with a community theme's colours over it. */
@@ -129,9 +149,10 @@ export const usePalette = () => {
   const skin = useTheme((s) => s.skin);
   return useMemo(() => skinPalette(PALETTE[theme], skin), [theme, skin]);
 };
-/** The hardware console is on screen (Studio or Fantasy). */
+/** The hardware console is on screen (any theme but the Classic). */
 export const useStudio = () => hardware(useTheme((s) => s.theme));
 export const useFantasy = () => useTheme((s) => s.theme) === 'fantasy';
+export const useRift = () => useTheme((s) => s.theme) === 'rift';
 
 // The segment-display face of the Studio clocks. Declared here because CSS cannot point into a package;
 // the browser downloads it only when a Studio clock is on screen.

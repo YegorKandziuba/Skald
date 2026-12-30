@@ -248,6 +248,25 @@ describe('the server on this system', () => {
     assert.equal(converted.length, names.length, `converted files: ${converted.join(', ')}`);
   });
 
+  it('sets the part an ambience layer repeats, refuses a wrong one, and plays its seam to the game master', async () => {
+    const [t] = await get<Track[]>('/api/tracks');
+    const patch = async (body: unknown) => {
+      const res = await fetch(`${base}/api/tracks/${t!.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, body: (await res.json()) as Track & { error?: string } };
+    };
+    assert.deepEqual([t!.loopArea, t!.loopCopy], [null, null]);
+    const set = await patch({ kind: 'ambience', loopArea: { start: 0.501, end: 2.5 } });
+    // Shorter than ten minutes: no copy is needed.
+    assert.deepEqual([set.status, set.body.loopArea, set.body.loopCopy], [200, { start: 0.5, end: 2.5 }, null]);
+    assert.match((await patch({ loopArea: { start: 1, end: 1.5 } })).body.error!, /слишком короткий/);
+    assert.match((await patch({ loopArea: { start: 1, end: 30 } })).body.error!, /за конец трека/);
+    const seam = await fetch(`${base}/api/tracks/${t!.id}/seam?start=0.5&end=2.5`);
+    assert.deepEqual([seam.status, seam.headers.get('content-type')], [200, 'audio/ogg']);
+    assert.equal(Buffer.from(await seam.arrayBuffer()).subarray(0, 4).toString(), 'OggS');
+    assert.equal((await fetch(`${base}/api/tracks/${t!.id}/seam?start=x&end=2`)).status, 400);
+    assert.deepEqual((await patch({ kind: 'music', loopArea: null })).body.loopArea, null);
+  });
+
   it('lets the browser keep built scripts for good, but checks the page, the service worker and the manifest every time', async () => {
     const web = path.join(dir, 'web');
     writeFileSync(path.join(web, 'sw.js'), 'self.addEventListener("fetch", () => {});');

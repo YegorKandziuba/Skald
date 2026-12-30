@@ -1,0 +1,444 @@
+/*
+ * Theme «Разлом»: the darkest of the looks, made for a dark room. The console is hewn from black stone, broken into tilted
+ * slabs that show even at rest, and here and there the stone is split open. What burns in a split is the music: a deck's
+ * slab lights up in the deck's colour while it plays, as bright as the track is loud (Rift.tsx), cold on deck A, embers
+ * on deck B; a pad that is on splits open in its own colour; the break in the head of the console carries the light of the
+ * deck the table hears. A thing that is chosen but silent is paler stone, without a colour of its own: blue is deck A and
+ * nothing else. So: no colour without a meaning, no light without a sound, and no light under words. The pictures of stone and cracks are made in
+ * rifts.ts and come here as the --rf-* variables. One typeface, Geologica, with its corners cut sharp in the names and
+ * left round in the text. Where the parts stand is in console.css.
+ * The colour tokens of the shared panels (library, playlists, dialogs) are re-tinted here as well.
+ */
+
+[data-theme="rift"] {
+  --color-bg: #050708;
+  --color-panel: #0c1013;
+  --color-panel-2: #141a1f;
+  --color-line: #29323a;
+  --color-ink: #dde7ee;
+  --color-ink-2: #a3b1bc;
+  --color-ink-3: #7c8b97;
+  --color-music: #ff4d5a;
+  --color-ambience: #38c47c;
+  --color-sfx: #ffc23d;
+  --color-deck-a: #2db6ff;
+  --color-deck-b: #ff7a33;
+  --color-ok: #62df8d;
+  --color-warn: #ffc23d;
+  --color-err: #ff4a4a;
+  --font-sans: "Geologica Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Geologica Variable", "Segoe UI", sans-serif;
+
+  /* Stone has corners: the shared panels, the library and the dialogs get them too. */
+  --radius-sm: 1px; --radius-md: 2px; --radius-lg: 2px; --radius-xl: 3px; --radius-2xl: 3px;
+
+  --st-gap: 4px;
+  --rf-void: #020304;
+  --rf-face: #0c1014;
+  /* Pale stone: what is chosen. No blue in it, blue is deck A. */
+  --rf-pale: #eef1f2;
+  /* A slab's edges: light along the top and the left, nothing below. */
+  --rf-edge: inset 0 1px 0 rgba(170, 212, 238, .11), inset 1px 0 0 rgba(170, 212, 238, .045), inset 0 -1px 0 rgba(0, 0, 0, .7);
+  /* A stone that stands out of the slab, and one that is on. */
+  --rf-key: linear-gradient(175deg, #1b2228 0%, #11161a 45%, #0b0e11 100%);
+  --rf-raised: inset 0 1px 0 rgba(180, 218, 240, .15), inset 1px 0 0 rgba(180, 218, 240, .05), 0 0 0 1px #000, 0 3px 5px rgba(0, 0, 0, .7);
+  --rf-pressed: inset 0 2px 4px rgba(0, 0, 0, .85), 0 0 0 1px #000, 0 1px 0 rgba(180, 218, 240, .06);
+  --rf-worn: linear-gradient(175deg, #3a4248 0%, #252b30 45%, #1b2024 100%);
+  --rf-chosen: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px rgba(228, 233, 236, .28), 0 0 0 1px #000, 0 3px 5px rgba(0, 0, 0, .7);
+  /* A hollow cut into the slab. */
+  --rf-hollow: inset 0 3px 8px #000, inset 0 0 0 1px #000, 0 1px 0 rgba(170, 212, 238, .07);
+}
+[data-theme="rift"] body { background: var(--rf-void); }
+
+[data-theme="rift"] {
+  /* ---------- the block ---------- */
+  .st-root { background: var(--rf-void); }
+  .st-tile { display: none; }
+  .st-module { background-color: var(--rf-face); background-image: var(--rf-slabs), var(--rf-rough); background-size: 1300px 900px, auto; background-position: 30% 40%, 0 0; box-shadow: var(--rf-edge); }
+  main.st-module { background-position: right top, 0 0; }
+  .st-deck { background-image: var(--rf-deck-a), var(--rf-rough); background-size: 700px 230px, auto; background-position: center bottom, 0 0; background-repeat: no-repeat, repeat; }
+  .st-deck[aria-label$="B"], .st-rdeck:nth-of-type(odd) { background-image: var(--rf-deck-b), var(--rf-rough); }
+  /* The head is split in its empty place, between the link and the master section, and whole where there is something to read. */
+  .st-fill { position: relative; align-self: stretch; min-width: 0; overflow: hidden; background: var(--rf-head) center / 620px 100% no-repeat; mask: linear-gradient(90deg, transparent, #000 48px calc(100% - 48px), transparent); }
+
+  /*
+   * The light in a slab's crack: the glow it throws and its white-hot middle, both painted once under a mask. Whether
+   * the slab is lit is the outer layer's opacity, how bright it is at the moment the inner one's (Rift.tsx).
+   */
+  .st-rift { position: absolute; inset: 0; opacity: 0; transition: opacity .7s; pointer-events: none; overflow: hidden; }
+  .st-rift > div { position: absolute; inset: 0; will-change: opacity; }
+  /* What stands on the slab is lifted over its light. Not `isolation` on the slab: a window opened from a deck (the cue
+     editor) lives inside its slab, and would be shut in under the panels beside it. */
+  .st-deck > :is(.st-deck-grid, .st-rfoot) { position: relative; z-index: 1; }
+  .st-rift i, .st-rift b { position: absolute; inset: 0; mask: var(--glow) center bottom / 700px 230px no-repeat; background: var(--c); }
+  .st-rift b { mask-image: var(--core); background: color-mix(in srgb, var(--c) 48%, #fff); }
+  .st-rift { --glow: var(--rf-deck-a-glow); --core: var(--rf-deck-a-core); }
+  .st-deck[aria-label$="B"] > .st-rift, .st-rdeck:nth-of-type(odd) > .st-rift { --glow: var(--rf-deck-b-glow); --core: var(--rf-deck-b-core); }
+  .st-fill > .st-rift { --glow: var(--rf-head-glow); --core: var(--rf-head-core); }
+  .st-fill > .st-rift :is(i, b) { mask-size: 620px 100%; mask-position: center; }
+  .is-cued > .st-rift { opacity: .13; }
+  .is-paused > .st-rift { opacity: .4; }
+  .is-playing > .st-rift, .st-rift.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .st-rift { transition: none; } }
+
+  /* The corners knocked off a slab. They keep inside it: a pixel over its edge, and the browser lays the whole column out
+     again each time a clock on it changes. */
+  .st-chip { position: absolute; width: 30px; height: 19px; pointer-events: none; background: var(--rf-chip-1) no-repeat 0 0 / 100% 100%; }
+  .st-chip.tl { left: 0; top: 0; }
+  .st-chip.tr { right: 0; top: 0; width: 13px; height: 10px; background-image: var(--rf-chip-2); transform: scaleX(-1); }
+  .st-chip.bl { left: 0; bottom: 0; background-image: var(--rf-chip-3); transform: scaleY(-1); }
+  .st-chip.br { right: 0; bottom: 0; width: 24px; height: 24px; background-image: var(--rf-chip-4); transform: scale(-1); }
+  .st-module:nth-of-type(odd) > .st-chip.bl, .st-module:nth-of-type(even) > :is(.st-chip.tl, .st-chip.br), .st-header > :is(.st-chip.tr, .st-chip.bl) { display: none; }
+  .st-module:nth-of-type(3n) > .st-chip.tr { width: 34px; height: 16px; background-image: var(--rf-chip-4); }
+
+  .st-silk { font: 500 11.5px/1.1 var(--font-sans); color: var(--color-ink-3); text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 10px #000; }
+  /* A group's title on the stone, with a short scratch at each side. */
+  .st-bracket { align-items: center; gap: 8px; }
+  .st-bracket::before, .st-bracket::after { content: ""; flex: 1; min-width: 6px; height: 1px; background: linear-gradient(90deg, transparent, rgba(150, 190, 215, .24)); }
+  .st-bracket::after { transform: scaleX(-1); }
+  .st-bracket span { padding: 0; font: 500 11.5px/12px var(--font-sans); color: var(--color-ink-3); text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 10px #000; }
+
+  .st-recess { background: #040506; border-radius: 2px; box-shadow: var(--rf-hollow); }
+  /* A lamp is a splinter of what burns below. */
+  .st-led { width: 9px; height: 11px; border-radius: 0; background: linear-gradient(150deg, color-mix(in srgb, var(--l, var(--color-ok)) 35%, #fff), var(--l, var(--color-ok)) 60%); clip-path: polygon(48% 0, 100% 42%, 60% 100%, 0 62%); }
+  .st-led.off { background: #1d252c; }
+
+  /* ---------- keys: small stones ---------- */
+  .st-btn {
+    border-radius: 2px; border: 0; background: var(--rf-key); box-shadow: var(--rf-raised);
+    color: var(--color-ink-2); font: 500 13px/1 var(--font-sans); transition: color .12s, filter .12s;
+  }
+  .st-btn:hover:not(:disabled) { color: var(--color-ink); filter: brightness(1.25); }
+  .st-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: var(--rf-pressed); }
+  .st-btn[aria-pressed="true"], .st-btn[aria-selected="true"], .st-btn.on { color: var(--rf-pale); background: var(--rf-worn); box-shadow: var(--rf-chosen); }
+  .st-btn .st-dot { width: 7px; height: 9px; border-radius: 0; background: #252e36; clip-path: polygon(48% 0, 100% 42%, 60% 100%, 0 62%); }
+  .st-btn[aria-pressed="true"] .st-dot, .st-btn[aria-selected="true"] .st-dot, .st-btn.on .st-dot { background: var(--d, var(--rf-pale)); }
+  .st-mode { font: 600 13px/1 var(--font-sans); }
+  .st-sel .st-btn { padding: 0 2px; font-size: 12px; }
+  @media (max-width: 400px) { .st-sel .st-btn { font-size: 11px; } }
+  /* The strip over a choice: a scratch in the stone, lit when chosen. */
+  .st-sel .st-btn i { width: 20px; border-radius: 0; background: #020304; clip-path: polygon(0 60%, 30% 10%, 55% 55%, 100% 0, 78% 80%, 48% 100%, 26% 62%); }
+  .st-sel .st-btn[aria-pressed="true"] i { background: var(--rf-pale); }
+  .st-select {
+    border-radius: 2px; color: var(--color-ink); font: 500 13.5px/1 var(--font-sans); box-shadow: var(--rf-hollow);
+    background: #040506 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%237c8b97' stroke-width='2.5'/%3E%3C/svg%3E") no-repeat right 10px center / 12px;
+  }
+  .st-select option { background: #0c1013; color: var(--color-ink); }
+
+  /* ---------- the head ---------- */
+  /* The name is hewn: sharp letters, pale where the light falls, dark at the foot. */
+  .st-wordmark {
+    padding-bottom: 1px; font: 900 25px/1 var(--font-sans); font-variation-settings: "SHRP" 100; letter-spacing: .13em; text-transform: uppercase;
+    background: linear-gradient(174deg, #f4f8fa 22%, #b9c5cd 52%, #77858f 88%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 1px 0 #000);
+  }
+  .st-link { font: 400 13px/1.3 var(--font-sans); color: var(--color-ink-2); }
+  .st-link b { color: var(--color-ink); font-weight: 600; }
+  .st-link .d { font-size: 11.5px; color: var(--color-ink-3); }
+  .st-link.warn .t { color: #ffdf9a; } .st-link.err .t { color: #ffb3ad; }
+  .st-vsep { width: 2px; margin: 12px 1px; background: var(--rf-void); box-shadow: 1px 0 0 rgba(170, 212, 238, .06); }
+  .st-help { font: 700 15px/1 var(--font-sans); }
+  .st-soft small, .st-panic small { font: 400 11px/1 var(--font-sans); }
+  .st-soft small { color: var(--color-ink-3); }
+  /* The panic key is the one stone that glows with no music: what is under it is always hot. */
+  .st-guard { padding: 5px; border-radius: 2px; background: #040506; box-shadow: var(--rf-hollow); }
+  .st-panic {
+    border: 0; border-radius: 1px; color: #ffd9d2; font: 700 14px/1.1 var(--font-sans);
+    background: radial-gradient(120% 130% at 50% 120%, #6b1410 0%, #3a0a0a 45%, #1a0607 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 190, 175, .22), inset 0 0 0 1px rgba(255, 74, 60, .38), 0 0 14px rgba(255, 50, 30, .14);
+  }
+  .st-panic small { color: #e58f86; }
+  .st-panic:hover { filter: brightness(1.25); }
+  .st-panic:active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .8); }
+  .st-badge { border-radius: 0; background: var(--color-warn); clip-path: polygon(48% 0, 100% 42%, 60% 100%, 0 62%); }
+  .st-newer { color: var(--color-ok); }
+  @media (max-width: 1023px) { .st-wordmark { font-size: 20px; letter-spacing: .1em; } }
+
+  /* ---------- deck ---------- */
+  .st-deck.is-drop { box-shadow: inset 0 0 0 2px var(--color-ok), inset 0 0 28px color-mix(in srgb, var(--color-ok) 25%, transparent); }
+  .st-jogbody { filter: drop-shadow(0 4px 6px #000); }
+  .st-spin { will-change: transform; animation: st-spin 48s linear infinite; animation-play-state: paused; }
+  .st-spin.on { animation-play-state: running; }
+  @media (prefers-reduced-motion: reduce) { .st-spin { animation: none; } }
+
+  /* Screens are polished stone: the same black, smooth, with a gleam. */
+  .st-display { border-radius: 2px; background: linear-gradient(180deg, #050709, #030405); box-shadow: 0 0 0 1px #000, 0 0 0 2px #1b242b, 0 1px 0 2px rgba(170, 212, 238, .08), inset 0 3px 10px #000; }
+  .st-display::after { content: ""; position: absolute; inset: 0; border-radius: 2px; pointer-events: none; background: linear-gradient(118deg, rgba(170, 212, 238, .05) 0 16%, transparent 16.4% 19%, rgba(170, 212, 238, .025) 19.3% 27%, transparent 27.4%); }
+  .st-dcover { border-radius: 2px; box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(170, 212, 238, .14); }
+  .st-dtitle { font: 600 15.5px/1.2 var(--font-sans); color: #eef6fb; }
+  .is-idle .st-dtitle { color: #71818d; }
+  .st-dsub { font: 400 12px/1.2 var(--font-sans); color: #84949f; }
+  .st-state { font: 600 10.5px/1 var(--font-sans); border-radius: 1px; color: color-mix(in srgb, var(--c) 62%, #7c8b97); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 34%, #10161a); }
+  .st-state.on { color: #04080b; background: linear-gradient(100deg, color-mix(in srgb, var(--c) 72%, #fff), var(--c)); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); }
+  .st-cap { font: 400 11px/1 var(--font-sans); color: #7c8b97; }
+  .st-seg { font: 300 27px/1 var(--font-sans); letter-spacing: -.01em; color: color-mix(in srgb, var(--c) 62%, #fff); text-shadow: 0 0 14px color-mix(in srgb, var(--c) 60%, transparent); }
+  .st-seg::before { content: none; }
+  .is-idle .st-seg, .is-cued .st-seg { color: color-mix(in srgb, var(--c) 34%, #56636d); text-shadow: none; }
+  .st-dwave { border-top: 1px solid #11171b; }
+  .st-dempty { font: 400 12.5px/1.3 var(--font-sans); color: #6d7c88; }
+  .st-wedit, .st-loopchip { border-radius: 2px; background: rgba(5, 7, 9, .9); box-shadow: inset 0 0 0 1px #222b33; color: #93a3af; }
+  .st-wedit:hover, .st-loopchip:hover { color: #fff; }
+  .st-loopchip { font: 500 11.5px/1 var(--font-sans); color: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, #11171b); }
+  .st-loopchip span { color: #93a3af; }
+
+  /* Round keys sit in a broken ring; the ring of the one that plays is lit. */
+  .st-round { color: var(--color-ink-2); background: radial-gradient(circle at 38% 24%, #28323a, #12171b 52%, #090c0e); box-shadow: var(--rf-raised); }
+  .st-round::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid #1d262d; pointer-events: none; mask: conic-gradient(#000 0 58deg, transparent 58deg 67deg, #000 67deg 171deg, transparent 171deg 178deg, #000 178deg 284deg, transparent 284deg 295deg, #000 295deg); }
+  .st-round:hover:not(:disabled) { color: #fff; }
+  .st-round:active:not(:disabled) { transform: translateY(1px); box-shadow: var(--rf-pressed); }
+  .st-round.play.on { color: color-mix(in srgb, var(--c) 25%, #fff); }
+  .st-round.play.on::before { border-color: var(--c); filter: drop-shadow(0 0 4px var(--c)); }
+  .st-round.cue::before { border-color: color-mix(in srgb, var(--c) 38%, #11171b); }
+  .st-round .t { font: 700 10px/1 var(--font-sans); }
+  .st-btn.sq[aria-pressed="true"] { color: color-mix(in srgb, var(--c) 75%, #fff); }
+  .st-hc { font: 600 13.5px/1 var(--font-sans); }
+  .st-hc::after { background: #020304; }
+  .st-hc.set { color: var(--color-ink); }
+  .st-hc.set::after { background: var(--cc); box-shadow: 0 0 6px var(--cc); }
+
+  /* the level: splinters, cold below, hot above */
+  .st-meter b { border-radius: 0; background: #141a1f; clip-path: polygon(0 30%, 100% 0, 100% 72%, 0 100%); }
+  .st-meter b.g { background: color-mix(in srgb, var(--c) 82%, #fff); }
+  .st-meter b.y { background: #ffc23d; }
+  .st-meter b.r { background: #ff4a3a; }
+  .st-knob .st-silk { font-size: 11px; margin-top: -1px; }
+  .st-knob.active .st-silk { color: var(--color-ink); }
+
+  /* ambience and sounds */
+  .st-layer + .st-layer { border-top: 1px solid #0f1418; }
+  .st-layer .nm { font: 500 13.5px/1.25 var(--font-sans); color: #e6eff5; }
+  .st-layer .nm small { font: 400 11.5px/1 var(--font-sans); color: #7c8b97; }
+  .st-db { font: 400 12px/1 var(--font-sans); color: #8a99a4; }
+  .st-x { border-radius: 2px; color: #8a99a4; }
+  .st-x span { border-radius: 2px; box-shadow: inset 0 0 0 1px #1f282f; }
+  .st-x:hover { color: #fff; } .st-x:hover span { box-shadow: inset 0 0 0 1px #46535e; }
+  .st-lvl b { border-radius: 0; background: #12181c; clip-path: polygon(22% 0, 100% 0, 78% 100%, 0 100%); }
+  .st-lvl b.l { background: var(--k); }
+  .st-prog { border-radius: 0; background: #12181c; }
+  .st-prog i { background: linear-gradient(90deg, var(--k) 70%, color-mix(in srgb, var(--k) 30%, #fff)); }
+  .st-lempty { font: 400 13px/1.4 var(--font-sans); color: #7c8b97; }
+
+  /* playlist feeding the decks */
+  .st-queue .t { font: 500 13px/1.3 var(--font-sans); color: #e6eff5; }
+  .st-queue .d { font: 400 12px/1.3 var(--font-sans); color: #84949f; }
+
+  /* mixer: the crossfader slides in a break between the cold side and the hot one */
+  .st-xfader .lt { font: 800 17px/1 var(--font-sans); font-variation-settings: "SHRP" 100; opacity: .72; }
+  .st-xfader .lt.a { color: var(--color-deck-a); }
+  .st-xfader .lt.b { color: var(--color-deck-b); }
+  .st-xfader .lt.live { opacity: 1; text-shadow: 0 0 10px currentColor; }
+  .st-xfader .tick { top: 9px; width: 1px; height: 3px; background: #2a343c; }
+  .st-xfader .tick.m { top: 6px; height: 6px; }
+  .st-xfader .tick.c { top: 1px; height: 12px; background: #8fa3b1; }
+  .st-xfader .slot { top: 23px; height: 12px; background: #010203; box-shadow: none; clip-path: polygon(0 45%, 7% 20%, 13% 36%, 22% 8%, 31% 30%, 38% 12%, 47% 34%, 56% 6%, 64% 28%, 73% 10%, 82% 32%, 91% 14%, 100% 42%, 93% 72%, 84% 60%, 76% 92%, 66% 66%, 57% 88%, 49% 68%, 40% 96%, 29% 70%, 20% 90%, 11% 66%, 5% 84%); }
+  .st-xfader .fill { top: 28px; height: 2px; }
+  .st-xfader .cap {
+    top: 13px; width: 32px; height: 32px; margin-left: -16px; border: 0; clip-path: polygon(8% 0, 90% 4%, 100% 24%, 96% 92%, 82% 100%, 6% 96%, 0 74%, 3% 14%);
+    background: linear-gradient(90deg, transparent 14.5px, #d8effb 14.5px 17px, transparent 17px) 0 0 / 100% 100%, linear-gradient(165deg, #46545f 0%, #222b32 30%, #10151a 70%, #090c0e 100%);
+  }
+  .st-stinger { font-size: 13px; }
+  /* The transition key: the biggest stone. While it waits, the break in it only smoulders in the colour of the deck it leads
+     to; it flares up when the change begins. The break runs round the words. */
+  .st-takewell { padding: 5px; border-radius: 2px; background: #020304; box-shadow: var(--rf-hollow); }
+  .st-take { --t: #2b353d; border-radius: 2px; background: #000; }
+  .st-take .face {
+    isolation: isolate; border-radius: 2px; background: var(--rf-take) center / 100% 100% no-repeat, var(--rf-rough), linear-gradient(175deg, #12171b, #0a0e11 60%);
+    box-shadow: inset 0 1px 0 rgba(180, 218, 240, .22), inset 1px 0 0 rgba(180, 218, 240, .07), inset 0 -2px 3px rgba(0, 0, 0, .7);
+    color: #f4fbff; font: 800 17px/1 var(--font-sans); font-variation-settings: "SHRP" 100; letter-spacing: .02em; text-shadow: 0 1px 3px #000, 0 0 8px #000;
+  }
+  .st-take .face::before, .st-take .face::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .26; background: var(--t); mask: var(--rf-take-glow) center / 100% 100% no-repeat; transition: opacity .3s; }
+  .st-take .face::after { background: color-mix(in srgb, var(--t) 48%, #fff); mask-image: var(--rf-take-core); }
+  .st-take:hover:not(:disabled) .face::before, .st-take:hover:not(:disabled) .face::after { opacity: .7; }
+  .st-take.busy .face::before, .st-take.busy .face::after { opacity: 1; }
+  .st-take small { font: 500 13px/1 var(--font-sans); letter-spacing: 0; color: color-mix(in srgb, var(--t) 40%, #fff); }
+  .st-take .prog { background: color-mix(in srgb, var(--t) 34%, transparent); }
+  .st-take:active:not(:disabled) { transform: translateY(1px); }
+  .st-take:disabled:not(.busy) .face { font: 500 13.5px/1 var(--font-sans); color: #84949f; text-shadow: none; background: var(--rf-take) center / 100% 100% no-repeat, #0d1114; }
+  .st-take:disabled:not(.busy) .face::before, .st-take:disabled:not(.busy) .face::after { content: none; }
+
+  /* ---------- pads: slabs that crack open when they sound ---------- */
+  .st-padzone { padding: 8px; border-radius: 2px; background: var(--rf-void); box-shadow: var(--rf-hollow); }
+  .st-cell { border-radius: 2px; padding: 0; min-width: 0; --cut: var(--rf-pad-1); --core: var(--rf-pad-1-core); --glow: var(--rf-pad-1-glow); }
+  .st-cell:nth-child(6n+2) { --cut: var(--rf-pad-2); --core: var(--rf-pad-2-core); --glow: var(--rf-pad-2-glow); }
+  .st-cell:nth-child(6n+3) { --cut: var(--rf-pad-3); --core: var(--rf-pad-3-core); --glow: var(--rf-pad-3-glow); }
+  .st-cell:nth-child(6n+4) { --cut: var(--rf-pad-4); --core: var(--rf-pad-4-core); --glow: var(--rf-pad-4-glow); }
+  .st-cell:nth-child(6n+5) { --cut: var(--rf-pad-5); --core: var(--rf-pad-5-core); --glow: var(--rf-pad-5-glow); }
+  .st-cell:nth-child(6n) { --cut: var(--rf-pad-6); --core: var(--rf-pad-6-core); --glow: var(--rf-pad-6-glow); }
+  .st-cell.drop { box-shadow: 0 0 0 2px var(--color-ok); }
+  .st-pad {
+    --k: #6d7c88; position: relative; isolation: isolate; height: 100%; min-height: 92px; border-radius: 2px; padding: 10px 11px; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+    cursor: pointer; user-select: none; outline: none; text-align: left; width: 100%;
+    background: var(--cut) right center / cover, var(--rf-rough), linear-gradient(172deg, #13191d, #0c1114 60%);
+    box-shadow: inset 0 1px 0 rgba(180, 218, 240, .14), inset 1px 0 0 rgba(180, 218, 240, .05), inset 0 -3px 0 color-mix(in srgb, var(--k) 46%, #06080a), 0 3px 5px #000;
+    transition: transform .06s;
+  }
+  .st-pad::before, .st-pad::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; background: var(--k); mask: var(--glow) right center / cover no-repeat; transition: opacity .25s; }
+  .st-pad::after { background: color-mix(in srgb, var(--k) 38%, #fff); mask-image: var(--core); }
+  .st-pad > * { position: relative; z-index: 1; }
+  .st-pad .t { font: 500 11px/1.2 var(--font-sans); color: color-mix(in srgb, var(--k) 72%, #cfdde6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-pad .n { font: 600 14.5px/1.18 var(--font-sans); color: #e8f1f7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+  .st-pad .s { margin-top: auto; padding-bottom: 2px; font: 400 11.5px/1.2 var(--font-sans); color: #84949f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-pad:hover:not(.on, .blank) { filter: brightness(1.25); }
+  .st-pad:focus-visible { box-shadow: 0 0 0 2px var(--color-ok), 0 3px 4px #000; }
+  .st-pad.on { background: radial-gradient(120% 130% at 100% 50%, color-mix(in srgb, var(--k) 26%, transparent), color-mix(in srgb, var(--k) 7%, transparent) 60%), var(--cut) right center / cover, var(--rf-rough), linear-gradient(172deg, #13191d, #0c1114 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -3px 0 var(--k), inset 0 0 26px color-mix(in srgb, var(--k) 20%, transparent), 0 0 0 1px color-mix(in srgb, var(--k) 45%, #000), 0 0 18px color-mix(in srgb, var(--k) 26%, transparent); }
+  .st-pad.on::before { opacity: 1; } .st-pad.on::after { opacity: .92; }
+  .st-pad.on > :is(.t, .n, .s) { color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 12px #000; }
+  .st-pad.cued::before { opacity: .3; } .st-pad.cued::after { opacity: .16; }
+  .st-pad.missing { opacity: .4; }
+  .st-pad:active { transform: translateY(2px); }
+  .st-pad .vol { position: absolute; left: 11px; right: 11px; bottom: 8px; height: 4px; display: flex; gap: 2px; }
+  .st-pad .vol b { flex: 1; background: rgba(0, 0, 0, .75); clip-path: polygon(22% 0, 100% 0, 78% 100%, 0 100%); }
+  .st-pad .vol b.l { background: #fff; }
+  .st-pad.withvol .s { margin-bottom: 9px; }
+  .st-pad .nx { position: absolute; right: 7px; top: 7px; width: 24px; height: 24px; border-radius: 2px; display: grid; place-items: center; background: rgba(2, 3, 4, .8); color: var(--color-ink-2); z-index: 2; cursor: pointer; box-shadow: inset 0 0 0 1px #222b33; }
+  .st-pad .nx:hover { color: #fff; background: #000; }
+  .st-pad .nx svg { width: 12px; height: 12px; }
+  /* An empty place: the stone was taken out. */
+  .st-pad.blank { cursor: default; background: #090c0f; box-shadow: inset 0 3px 7px #000, inset 0 0 0 1px #1d242a; }
+  .st-pad.blank::before, .st-pad.blank::after { content: none; }
+  .st-pad.blank:active { transform: none; }
+  .st-pad.add { display: grid; place-items: center; font: 300 24px/1 var(--font-sans); color: #4b5862; }
+  .st-pad.add:hover { color: var(--rf-pale); }
+
+  /* phones: the screen switcher at the bottom */
+  .st-nav { background: var(--rf-rough), var(--rf-face); box-shadow: inset 0 1px 0 rgba(170, 212, 238, .12), 0 -2px 0 #000; }
+  .st-nav button { font: 500 11.5px/1 var(--font-sans); color: var(--color-ink-3); }
+  .st-nav button[aria-pressed="true"] { color: var(--rf-pale); font-weight: 700; box-shadow: inset 0 2px 0 var(--rf-pale); }
+}
+
+/* ---------- rooms ---------- */
+[data-theme="rift"] {
+  .st-side .st-btn small { background: #020304; color: var(--color-ink); box-shadow: inset 0 1px 2px #000; }
+  /* A room is taller than a deck: its break keeps to the upper part, where the deck's is, and goes under the players. */
+  :is(.st-rtable, .st-rdeck) { background-position: center top, 0 0; }
+  :is(.st-rtable, .st-rdeck) > .st-rift :is(i, b) { mask-position: center top; }
+  /* The table stands before the rooms: a lighter stone with a lit edge, pale while the decks are silent. */
+  .st-scroll > .st-rtable { margin: 4px 5px 6px; }
+  .st-rtable { background-color: #12171b; box-shadow: inset 0 1px 0 rgba(180, 218, 240, .2), 0 0 0 1px color-mix(in srgb, var(--c) 42%, #000), 0 0 14px -2px color-mix(in srgb, var(--c) 30%, transparent); }
+  .st-rtable.is-drop { box-shadow: inset 0 0 0 2px var(--color-ok), 0 0 18px -2px color-mix(in srgb, var(--color-ok) 60%, transparent); }
+  .st-rtable .st-rname h3 { font: 800 16px/1.15 var(--font-sans); font-variation-settings: "SHRP" 100; color: #f2f9fd; }
+  .st-rsect .st-silk { font: 800 14px/1 var(--font-sans); font-variation-settings: "SHRP" 100; color: var(--color-ink); }
+  .st-rsect .st-rcount { font: 400 12px/1 var(--font-sans); color: var(--color-ink-3); }
+  .st-rcount { color: var(--color-ink-3); }
+  .st-rdeck .st-rname h3 { font: 700 13.5px/1.2 var(--font-sans); font-variation-settings: "SHRP" 100; color: color-mix(in srgb, var(--c) 80%, #fff); }
+  .st-rinput { border-radius: 2px; background: #040506; color: var(--color-ink); box-shadow: var(--rf-hollow); font: 500 13.5px/1 var(--font-sans); }
+  .st-rinput:focus { box-shadow: var(--rf-hollow), 0 0 0 1px var(--rf-pale); }
+  .st-rpick svg { color: var(--c, var(--color-ok)); }
+  .st-rlisten[aria-pressed="true"] { color: var(--c, var(--color-ok)); }
+  .st-rmode .st-btn[aria-pressed="true"] i { background: var(--c); }
+  .st-rempty, .st-rhint { color: #84949f; }
+  .st-token .nm { color: var(--color-ink-2); }
+  .st-token .face { box-shadow: 0 0 0 2px var(--t), 0 2px 6px #000; }
+  .st-token .hear { border: 2px solid #040506; }
+  .st-rwarn { color: #ffdf9a; }
+}
+
+/* ---------- the playlists tab ---------- */
+/* The cover is set into the stone, the name is hewn over it, and from the foot of the page a break grows up that burns
+   while this playlist leads the decks. The page's form is the Classic's (PlaylistPage.tsx, PlaylistShelf.tsx). */
+[data-theme="rift"] {
+  .pl-glow.on { opacity: .2; }
+  .pl-cover { padding: 4px; border-radius: 2px; background: #000; box-shadow: 0 0 0 1px #000, 0 0 0 2px #232d35, 0 1px 0 2px rgba(170, 212, 238, .14), 0 12px 26px #000; }
+  .pl-cover > * { border-radius: 1px; }
+  .pl-label { padding-top: 6px; gap: 5px; }
+  .pl-name { font: 800 24px/1.12 var(--font-sans); font-variation-settings: "SHRP" 100; letter-spacing: -.01em; color: #f2f9fd; }
+  .pl-meta { font: 400 13px/1.3 var(--font-sans); color: var(--color-ink-2); }
+  .pl-folder { color: var(--color-ink-3); }
+
+  .pl-buttons { gap: 0; justify-content: space-between; width: min(100%, 274px); padding: 4px 5px; }
+  .pl-round, .pl-play { background: radial-gradient(circle at 38% 24%, #28323a, #12171b 52%, #090c0e); box-shadow: var(--rf-raised); }
+  .pl-round { width: 36px; height: 36px; color: var(--color-ink-2); }
+  .pl-play { color: #eef8fe; }
+  .pl-round::before, .pl-play::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid #1d262d; pointer-events: none; mask: conic-gradient(#000 0 58deg, transparent 58deg 67deg, #000 67deg 171deg, transparent 171deg 178deg, #000 178deg 284deg, transparent 284deg 295deg, #000 295deg); }
+  :is(.pl-round, .pl-play):hover:not(:disabled) { color: #fff; filter: brightness(1.25); }
+  :is(.pl-round, .pl-play):active:not(:disabled) { transform: translateY(1px); box-shadow: var(--rf-pressed); }
+  .pl-round[aria-pressed="true"] { color: var(--rf-pale); }
+  .pl-round[aria-pressed="true"]::before { border-color: var(--rf-pale); filter: none; }
+  .pl-lamp { display: none; }
+  .pl-play::before { inset: -7px; border-width: 3px; border-color: #2b3740; }
+  .pl-play[data-state="playing"]::before { border-color: var(--live, var(--color-ok)); filter: drop-shadow(0 0 5px var(--live, var(--color-ok))); }
+  .pl-play[data-state="paused"]::before { border-color: var(--color-warn); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-warn) 60%, transparent)); }
+  .pl-play.size-9::before { inset: -4px; border-width: 2px; }
+  .pl-play.small { background: radial-gradient(circle at 38% 24%, #3a4751, #171d22 60%); }
+  .pl-play.small::before { content: none; }
+
+  .pl-mode { gap: 4px; padding: 4px; border-radius: 2px; background: #040506; box-shadow: var(--rf-hollow); }
+  .pl-key, .pl-btn, .pl-new { border-radius: 2px; color: var(--color-ink-2); background: var(--rf-key); box-shadow: var(--rf-raised); }
+  .pl-key { height: 30px; padding: 0 13px; font: 500 12.5px/1 var(--font-sans); }
+  .pl-btn { font: 500 12.5px/1 var(--font-sans); }
+  .pl-new { font: 600 14px/1 var(--font-sans); color: var(--color-ink); }
+  :is(.pl-key, .pl-btn, .pl-new):hover:not(:disabled) { color: #fff; filter: brightness(1.25); }
+  :is(.pl-key, .pl-btn, .pl-new):active:not(:disabled) { transform: translateY(1px); box-shadow: var(--rf-pressed); }
+  :is(.pl-key, .pl-btn)[aria-pressed="true"] { color: var(--rf-pale); background: var(--rf-worn); box-shadow: var(--rf-chosen); }
+
+  .pl-readout, .pl-search, .pl-input { border: 0; border-radius: 2px; background: #040506; box-shadow: var(--rf-hollow); }
+  .pl-readout { height: 34px; padding: 0 12px; font: 500 12.5px/1 var(--font-sans); color: var(--color-ink); }
+  .pl-readout:hover { background: #0a0e11; }
+  .pl-search:focus-within, .pl-input:focus { outline: 0; box-shadow: var(--rf-hollow), 0 0 0 1px var(--rf-pale); }
+  .pl-where, .pl-art .text-ok { color: color-mix(in srgb, var(--live, var(--color-ok)) 85%, #fff); }
+  .pl-where { font: 500 12.5px/1 var(--font-sans); }
+  .pl-hint { color: var(--color-ink-3); }
+  .pl-libname { font: 800 14px/1 var(--font-sans); font-variation-settings: "SHRP" 100; letter-spacing: 0; text-transform: none; color: var(--color-ink); }
+
+  @container (min-width: 44rem) {
+    .pl-foot {
+      position: relative; display: block; flex: 1 1 0; align-self: stretch; margin: 0 -20px -12px; max-height: 190px; background: var(--rf-root) no-repeat right bottom / 320px 190px;
+      mask: linear-gradient(90deg, #000 68%, transparent 98%), linear-gradient(0deg, transparent 2%, #000 34%); mask-composite: intersect;
+    }
+    .pl-foot :is(i, b) { position: absolute; inset: 0; opacity: 0; transition: opacity .7s; background: var(--live, var(--color-ok)); mask: var(--rf-root-glow) no-repeat right bottom / 320px 190px; }
+    .pl-foot b { background: color-mix(in srgb, var(--live, var(--color-ok)) 48%, #fff); mask-image: var(--rf-root-core); }
+    .pl-head:has(.pl-play[data-state="playing"]) .pl-foot :is(i, b) { opacity: .75; }
+    .pl-head:has(.pl-play[data-state="paused"]) .pl-foot :is(i, b) { opacity: .28; }
+  }
+
+  .pl-bar { padding: 16px 19px 10px; }
+  .pl-well { margin: 5px 19px 19px; padding: 4px; border-radius: 2px; background: rgba(3, 4, 5, .78); box-shadow: 0 0 0 1px #000, 0 0 0 2px #1b242b, 0 1px 0 2px rgba(170, 212, 238, .08); }
+  .pl-well::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 5px 12px rgba(0, 0, 0, .8); }
+  .pl-list { mask-image: none; }
+  .pl-list ol { padding: 0; }
+  .pl-row { border-radius: 0; }
+  .pl-row + .pl-row { border-top: 1px solid #10161a; }
+  .pl-row:hover, .pl-item:hover { background: rgba(170, 212, 238, .06); }
+  .pl-row[aria-current] { background: linear-gradient(90deg, color-mix(in srgb, var(--live, var(--color-ok)) 19%, transparent), transparent 72%); }
+  /* The playing row has a splinter of light at its edge. */
+  .pl-row[aria-current]::before, .pl-item[aria-current]::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 6px; background: linear-gradient(180deg, var(--live, var(--color-ok)), color-mix(in srgb, var(--live, var(--color-ok)) 30%, #fff) 45%, var(--live, var(--color-ok))); clip-path: polygon(0 0, 45% 18%, 25% 36%, 85% 55%, 35% 74%, 55% 86%, 0 100%); }
+  .pl-art { border-radius: 2px; box-shadow: 0 0 0 1px rgba(170, 212, 238, .13); }
+  .pl-num { font: 400 12px/1 var(--font-sans); color: #7f8e99; }
+  .pl-row[aria-current] .pl-num { color: var(--color-ink); }
+  .pl-title { font-weight: 600; }
+  .pl-sub { font-weight: 400; color: #84949f; }
+  .pl-row[aria-current] .pl-title, .pl-title.text-ok { color: color-mix(in srgb, var(--live, var(--color-ok)) 85%, #fff); }
+  .pl-time { font: 400 12.5px/1 var(--font-sans); color: #a3b1bc; }
+  .pl-row[aria-current] .pl-time { color: var(--live, var(--color-ok)); }
+  .pl-next { padding: 4px 7px; border-radius: 1px; background: none; font: 500 11px/1 var(--font-sans); color: var(--rf-pale); box-shadow: inset 0 0 0 1px rgba(228, 233, 236, .34); }
+  .pl-add { border-radius: 2px; }
+  @container (max-width: 28rem) { .pl-bar { padding-inline: 12px; } .pl-well { margin-inline: 12px; } }
+
+  /* the column of playlists and the track list beside it */
+  .pl-shelf, .pl-lib { border-color: #000; background: none; }
+  .pl-shelf { box-shadow: 1px 0 0 rgba(170, 212, 238, .06); }
+  .pl-lib { box-shadow: -1px 0 0 rgba(170, 212, 238, .06); }
+  .pl-shelflist { margin: 3px 13px 19px; padding: 6px 5px; border-radius: 2px; background: rgba(3, 4, 5, .72); box-shadow: 0 0 0 1px #000, 0 1px 0 1px rgba(170, 212, 238, .06), inset 0 4px 10px rgba(0, 0, 0, .7); }
+  .pl-item { position: relative; border-radius: 2px; }
+  .pl-item[aria-current] { background: linear-gradient(90deg, rgba(228, 233, 236, .14), rgba(228, 233, 236, .03)); }
+  .pl-item[aria-current]::before { left: 0; background: var(--rf-pale); }
+  .pl-folderhead { border-radius: 2px; }
+  .pl-tile { border-radius: 2px; background: #0c1013; }
+}
+
+/* ---------- windows, menus, pop-ups ---------- */
+/* The same stone, smooth enough to read on: tilted slabs under the text, a lit upper edge, two corners knocked off. */
+[data-theme="rift"] {
+  .dlg, .ctx, .pop { background-color: #0c1013; background-image: var(--rf-slabs); background-size: 1300px 900px; background-position: 60% 20%; border-color: #000; box-shadow: inset 0 1px 0 rgba(200, 220, 232, .2), inset 1px 0 0 rgba(200, 220, 232, .05), 0 0 0 1px #000, 0 0 0 2px rgba(200, 220, 232, .07), 0 24px 60px #000; }
+  .dlg { position: relative; }
+  .dlg::before, .dlg::after { content: ""; position: absolute; z-index: 1; width: 40px; height: 26px; pointer-events: none; background: var(--rf-chip-1) no-repeat 0 0 / 100% 100%; }
+  .dlg::before { left: 0; top: 0; }
+  .dlg::after { right: 0; bottom: 0; width: 28px; height: 20px; background-image: var(--rf-chip-4); transform: scale(-1); }
+  /* Stone has no round pills: a choice, a label and a filter are cut square. What is a dot or a wheel stays round. */
+  :is(button, span, label)[class*="px-"].rounded-full { border-radius: 2px; }
+  /* The main button of a window: a pale stone, not a white hole in the dark. */
+  button.bg-ink:where(:not(.pl-play, .pl-key)) { background: linear-gradient(175deg, #e4e9ec, #b4bfc6 70%, #9faab2); color: #0a0d0f; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px #000, 0 2px 5px #000; }
+}
+
+/* Figures of one width, so a time does not shift as it counts. At the very end, in a rule of its own: every `font`
+   resets this, and beside one the build puts the font last. */
+[data-theme="rift"] :is(.st-seg, .st-db, .pl-where, .pl-time, .pl-meta, .pl-num) { font-variant-numeric: lining-nums tabular-nums; }

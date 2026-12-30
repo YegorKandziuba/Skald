@@ -129,9 +129,9 @@ function hideToBackground() {
   if (trayHintShown) return;
   trayHintShown = true;
   if (process.platform === 'win32') {
-    tray?.displayBalloon({ title: APP_NAME, content: tr('Пульт работает в трее: телефон и Foundry остаются на связи. Выход — правой кнопкой по значку.'), iconType: 'info' });
+    tray?.displayBalloon({ title: APP_NAME, content: tr('Пульт работает в трее. Телефон и Foundry остаются на связи. Чтобы выйти, нажмите на значок правой кнопкой мыши.'), iconType: 'info' });
   } else if (Notification.isSupported()) {
-    new Notification({ title: APP_NAME, body: tr('Пульт работает в фоне: телефон и Foundry остаются на связи. Открыть снова — ярлыком Skald или через значок в трее.') }).show();
+    new Notification({ title: APP_NAME, body: tr('Пульт работает в фоне. Телефон и Foundry остаются на связи. Чтобы открыть его, запустите Skald ещё раз или нажмите на значок в трее.') }).show();
   }
 }
 
@@ -146,7 +146,7 @@ async function closeOnLinux() {
     type: 'question',
     title: APP_NAME,
     message: tr('Закрыть пульт?'),
-    detail: tr('В фоне Skald продолжает работать: Foundry и телефон остаются на связи. Окно вернётся, если снова запустить Skald. Выйти полностью можно в любой момент сочетанием Ctrl+Q.'),
+    detail: tr('Skald работает дальше в фоне. Foundry и телефон остаются на связи. Чтобы вернуть окно, запустите Skald ещё раз. Чтобы выйти полностью, нажмите Ctrl+Q.'),
     buttons: [tr('Работать в фоне'), tr('Выйти'), tr('Отмена')],
     defaultId: 0,
     cancelId: 2,
@@ -303,7 +303,7 @@ app.whenReady().then(async () => {
     const msg = (err as Error).message ?? String(err);
     const busy = /EADDRINUSE/.test(msg);
     dialog.showErrorBox(APP_NAME, busy
-      ? tr('Порт пульта уже занят: похоже, Skald уже запущен или работает сервер разработки. Закройте его и запустите снова.')
+      ? tr('Порт пульта занят. Возможно, Skald уже работает. Закройте другую программу. Потом запустите Skald снова.')
       : tr`Не удалось запустить сервер:\n${msg}`);
     app.exit(1);
     return;

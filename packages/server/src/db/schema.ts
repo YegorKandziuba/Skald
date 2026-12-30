@@ -1,5 +1,6 @@
 // SQLite schema (Drizzle ORM). Playback state is not stored here: it lives in memory and in the snapshot.
 import { sql } from 'drizzle-orm';
+import type { LoopArea } from '@skald/shared';
 import { integer, primaryKey, real, sqliteTable, text, uniqueIndex, index, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -29,6 +30,8 @@ export const tracks = sqliteTable(
     kind: text('kind', { enum: ['music', 'ambience', 'sfx'] }).notNull().default('music'),
     playback: text('playback', { enum: ['loop', 'shot'] }).notNull().default('loop'),
     cueStartSec: real('cue_start_sec').notNull().default(0),
+    /** The part an ambience layer repeats (seconds); null: the whole file. */
+    loopArea: text('loop_area', { mode: 'json' }).$type<LoopArea>(),
     gainOffsetDb: real('gain_offset_db').notNull().default(0),
     /** Played as a sound effect, the track makes music and ambience dip. */
     duck: integer('duck', { mode: 'boolean' }).notNull().default(false),
@@ -68,6 +71,8 @@ export interface RemovedTrackData {
   kind: 'music' | 'ambience' | 'sfx';
   playback: 'loop' | 'shot';
   cueStartSec: number;
+  /** Absent in notes made before layers could repeat a part. */
+  loopArea?: LoopArea | null;
   gainOffsetDb: number;
   duck: boolean;
   hotCues: (number | null)[];

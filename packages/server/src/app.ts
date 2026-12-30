@@ -36,10 +36,11 @@ import { Scanner } from './library/scanner.ts';
 import { PlaybackService } from './playback/service.ts';
 import { loadMixSettings, saveMixSettings } from './playback/settings.ts';
 import { loadRooms, saveRooms } from './playback/rooms.ts';
+import { LayerCopies } from './library/layer-copies.ts';
 import { cutClip } from './media/ffmpeg.ts';
 import { Hub } from './ws/hub.ts';
 
-export const VERSION = '0.16.2';
+export const VERSION = '0.17.0';
 
 /** A copy of the database once a day, the last two weeks kept: tags, marks and edits live only there. */
 async function backupDatabase(sqlite: { backup: (file: string) => Promise<unknown> }, dataDir: string) {
@@ -133,7 +134,17 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     repo, hub, folder: cfg.cacheFolder, cacheDir: cfg.cacheDir,
     priority: () => new Set([...playlists.list().flatMap((p) => p.trackIds), ...board.board().pads.flatMap((p) => padTrackIds(p))]),
   }) : null;
-  if (uploads) scanner.onTranscoded = () => uploads.pump();
+  // Long ambience layers that repeat only a part of their track play from a copy of that part.
+  const layerCopies = new LayerCopies({
+    repo, cacheDir: cfg.cacheDir, cacheFolder: cfg.cacheFolder, uploads, inUse: (src) => playback.plays(src),
+    onChange: (id, ready) => {
+      const track = repo.get(id);
+      if (track) hub.broadcast({ type: 'library.track', track }, 'console');
+      if (ready) playback.relayer(id);
+    },
+  });
+  playback.layerCopy = (id) => layerCopies.src(id);
+  scanner.onTranscoded = (id) => { uploads?.pump(); layerCopies.sync(id); };
   const pads = new PadRunner(board, repo, playback, queue, roomQueues);
   // Foundry scenes start their pads: at the table when activated, in a room of their own for players pulled there.
   const scenes = new SceneDirector({
@@ -194,7 +205,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     onFoundryGone: (client) => { uploads?.gone(client); foundryImport.gone(client); },
     onFoundryReport: (report, client) => {
       if (report.type === 'foundry.ended') return playback.ended(report.id);
-      if (report.type === 'foundry.storage') return uploads?.storage(client, report.files);
+      if (report.type === 'foundry.storage') { uploads?.storage(client, report.files); return layerCopies.retry(); }
       if (report.type === 'foundry.uploaded') return uploads?.uploaded(report.key, report.path);
       if (report.type === 'foundry.uploadFailed') return uploads?.failed(report.key, report.error);
       if (report.type === 'foundry.playlists') return foundryImport.receive(report.requestId, report.playlists);
@@ -223,7 +234,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (report.type === 'foundry.status') app.log.warn(`Foundry на связи: мир «${report.world}», ${report.user}, v${report.version}`);
     },
     onConsoleCommand: (cmd) => {
-      if (personal(cmd) && !roomsUnderstood()) throw new Error('Модуль Skald в Foundry устарел: он сыграл бы это всем игрокам. Обновите модуль, чтобы играть в комнатах и шёпотом.');
+      if (personal(cmd) && !roomsUnderstood()) throw new Error('Модуль Skald в Foundry устарел. Он играет это всем игрокам. Обновите модуль, чтобы использовать комнаты и шёпот.');
       if (manualMusic(cmd)) queue.detach();
       switch (cmd.type) {
         case 'cmd.play': playback.play(cmd); break;
@@ -314,19 +325,20 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     repo, scanner, hub, info, cfg, configFile: opts.configFile, onSettingsChanged: opts.onSettingsChanged,
     removal: new TrackRemoval({ db, repo, scanner, playlists, board, playback, queue, rooms: roomQueues, hub }),
     onKindsChanged: (kinds) => { if (board.followKinds(kinds)) hub.broadcast({ type: 'board.changed' }); },
+    onLoopAreas: (id) => { layerCopies.sync(id ?? undefined); if (id) playback.relayer(id); },
     onTagChanged: (from, to) => { if (board.followTag(from, to)) hub.broadcast({ type: 'board.changed' }); },
   });
   registerBoardRoutes(app, board, hub);
   registerPlaylistRoutes(app, playlists, queue, hub);
   await registerFoundryRoutes(app, foundryImport, hub);
   registerModuleRoutes(app, localFoundryData, opts.moduleDir);
-  registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner });
+  registerMaintenanceRoutes(app, { db, repo, hub, cfg, board, playlists, scanner, onRestored: () => layerCopies.sync() });
   registerSetupRoutes(app, { cfg });
   registerAddonRoutes(app, addons);
 
   await app.listen({ port: cfg.port, host: cfg.host });
   addons.watch();
-  if (!cfg.problems.length) await scanner.start();
+  if (!cfg.problems.length) { await scanner.start(); layerCopies.sync(); }
 
   return {
     cfg,
@@ -334,7 +346,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     lanUrls: lanUrls(cfg.port),
     stop: async () => {
       addons.close();
-      await scanner.stop();
+      await Promise.all([scanner.stop(), layerCopies.stop()]);
       // Consoles and the Foundry module reconnect by themselves once the server is back.
       hub.closeAll();
       await app.close();

@@ -32,7 +32,7 @@ export function themeTemplate(name: string, base: BaseTheme = 'classic'): Record
       css: 'theme.css',
     }),
     'theme.css': `/*
- * ${name}: the theme's own styles, over the base theme named in theme.json ("classic", "studio" or "fantasy").
+ * ${name}: the theme's own styles, over the base theme named in theme.json ("classic", "studio", "fantasy" or "rift").
  * Save the file and every open console shows the change at once.
  *
  * Start with "colors" in theme.json: they recolour the whole console. Here goes the rest. Start every rule
@@ -87,26 +87,41 @@ theme.json  the name, the base theme and the colours
 theme.css   the theme's own styles (optional)
 Pictures and fonts go in this folder too.
 
-Save a file and Skald shows the change at once. To share the theme, zip this folder: others install the .zip in
-Skald's settings (Внешний вид / Appearance → Установить / Install).
+1. Change a file.
+2. Save the file. The console shows the change immediately.
+3. To share the theme, pack this folder into a .zip.
+4. Send the .zip to the other GM. The GM installs it in the settings of Skald.
 
-Guide: ${url}
+Full instructions: ${url}
 
-Тема для Skald. theme.json — название, основа и цвета; theme.css — свои стили. Сохраните файл — пульт сразу
-покажет изменения. Чтобы поделиться, запакуйте папку в .zip: её ставят в настройках Skald. Инструкция: ${url}
+Тема для Skald. theme.json содержит название, основу и цвета. theme.css содержит стили темы.
+
+1. Измените файл.
+2. Сохраните файл. Пульт сразу покажет изменения.
+3. Чтобы поделиться темой, запакуйте папку в .zip.
+4. Отправьте .zip другому мастеру. Он установит тему в настройках Skald.
+
+Полная инструкция: ${url}
 `
     : `${name}: a translation of Skald.
 
 language.json  the language's name, code and fonts
-strings.json   the texts: translate each value, keep the keys (they are the Russian in the app's code)
-Anything not translated shows in English.
+strings.json   the texts
 
-Save strings.json and Skald shows the change at once. To share the translation, zip this folder: others install
-the .zip in Skald's settings (Язык / Language → Установить / Install).
+1. Translate the values in strings.json. Do not change the keys. The keys are the Russian texts of the app.
+2. Save the file. The console shows the change immediately. A text without a translation shows in English.
+3. To share the translation, pack this folder into a .zip.
+4. Send the .zip to the other GM. The GM installs it in the settings of Skald.
 
-Guide: ${url}
+Full instructions: ${url}
 
-Перевод Skald. В strings.json переведите значения, ключи не трогайте. Сохраните файл — пульт сразу покажет
-изменения. Чтобы поделиться, запакуйте папку в .zip. Инструкция: ${url}
+Перевод Skald. strings.json содержит тексты пульта.
+
+1. Переведите значения в strings.json. Не меняйте ключи. Ключи — это русские тексты программы.
+2. Сохраните файл. Пульт сразу покажет изменения. Текст без перевода остаётся на английском.
+3. Чтобы поделиться переводом, запакуйте папку в .zip.
+4. Отправьте .zip другому мастеру. Он установит перевод в настройках Skald.
+
+Полная инструкция: ${url}
 `;
 }

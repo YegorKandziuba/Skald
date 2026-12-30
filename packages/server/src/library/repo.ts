@@ -6,7 +6,7 @@ import { chunked, SQL_CHUNK, type Db } from '../db/index.ts';
 import { tagCategories, tags, tracks, trackTags } from '../db/schema.ts';
 import { caseInsensitiveFs } from './paths.ts';
 
-type TrackRow = typeof tracks.$inferSelect;
+export type TrackRow = typeof tracks.$inferSelect;
 
 /** A Foundry sound played as it is: Foundry plays its own file, Skald keeps no copy of it. */
 export const playsOriginal = (row: Pick<TrackRow, 'playOriginal' | 'foundrySrc'>) => row.playOriginal && !!row.foundrySrc;
@@ -22,6 +22,9 @@ const methodReset = (playOriginal: boolean) =>
 const META_FIELDS = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
 
 export class LibraryRepo {
+  /** Set by LayerCopies: how the separate copy of a long layer's part is doing. */
+  loopCopy: (row: TrackRow) => Track['loopCopy'] = () => null;
+
   /** `upload`: Foundry runs elsewhere and plays a track only once the module has uploaded it. */
   constructor(private readonly db: Db, private readonly cacheFolder: string, private readonly upload = false) {}
 
@@ -44,6 +47,8 @@ export class LibraryRepo {
       kind: row.kind,
       playback: row.playback,
       cueStartSec: row.cueStartSec,
+      loopArea: row.loopArea ?? null,
+      loopCopy: row.loopArea ? this.loopCopy(row) : null,
       gainOffsetDb: row.gainOffsetDb,
       duck: row.duck,
       loudnessLufs: row.loudnessLufs,
@@ -139,6 +144,7 @@ export class LibraryRepo {
     if (p.kind !== undefined) set.kind = p.kind;
     if (p.playback !== undefined) set.playback = p.playback;
     if (p.cueStartSec !== undefined) set.cueStartSec = p.cueStartSec;
+    if (p.loopArea !== undefined) set.loopArea = p.loopArea;
     if (p.gainOffsetDb !== undefined) set.gainOffsetDb = p.gainOffsetDb;
     if (p.duck !== undefined) set.duck = p.duck;
     // A Foundry sound changes how it plays: its copy is made, or its loudness measured, anew (the caller queues it).
@@ -153,6 +159,11 @@ export class LibraryRepo {
     this.db.transaction((tx) => {
       for (const r of rows) tx.update(tracks).set({ cachePath: path.join(cacheDir, `${r.id}.ogg`) }).where(eq(tracks.id, r.id)).run();
     });
+  }
+
+  /** Tracks with a part of their own to repeat. */
+  withLoopArea(): TrackRow[] {
+    return this.db.select().from(tracks).where(isNotNull(tracks.loopArea)).all();
   }
 
   /** Upload mode: where Foundry now holds a track (null: it has to be uploaded again). */

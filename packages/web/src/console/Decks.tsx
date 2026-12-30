@@ -10,13 +10,14 @@ import { CueEditor, fmtFine } from '../CueEditor.tsx';
 import { carriesTracks, droppedTracks } from '../dnd.ts';
 import { MAX_LAYERS, useMix } from '../mix.ts';
 import { useStore } from '../store.ts';
-import { useFantasy, usePalette, useStudio } from '../theme.ts';
+import { useFantasy, usePalette, useRift, useStudio } from '../theme.ts';
 import { Cover, TRANSITIONS_INFO } from '../ui.tsx';
 import { fmtTime, useNow, useThrottledSlider } from '../util.ts';
 import { showRooms, usePeople, whisperLabel } from '../players.ts';
 import { CUE_COLORS, peakGlide, usePeaks, Waveform } from '../Waveform.tsx';
 import { Bracket, fmtDb, Jog, LedMeter, LevelBar, Screws, Seg, VFader, Vial, XFader } from './controls.tsx';
 import { layerMenu } from './layerMenu.ts';
+import { DeckRift } from './Rift.tsx';
 import { tr } from '../i18n.ts';
 
 /** The cover for the jog's middle (about 50 px across): the server's nearest thumbnail, sharp on dense screens. */
@@ -48,7 +49,7 @@ function HotCue({ index, sec, name, onSet, onJump, onClear, disabled }: { index:
       onClick={() => { if (held.current) return; if (set) onJump(); else onSet(); }}
       onContextMenu={(e) => { e.preventDefault(); if (set) onClear(); }}
       title={set
-        ? (name ? tr`${index + 1}. ${name}: ${fmtFine(sec)} — перейти. Правой кнопкой или долгим нажатием — стереть` : tr`Метка ${index + 1}: ${fmtFine(sec)} — перейти. Правой кнопкой или долгим нажатием — стереть`)
+        ? (name ? tr`${index + 1}. ${name}: ${fmtFine(sec)}. Нажмите, чтобы перейти. Правая кнопка мыши или долгое нажатие стирает метку` : tr`Метка ${index + 1}: ${fmtFine(sec)}. Нажмите, чтобы перейти. Правая кнопка мыши или долгое нажатие стирает метку`)
         : (name ? tr`${index + 1}. ${name}: поставить на текущее место` : tr`Метка ${index + 1}: поставить на текущее место`)}
       aria-label={set ? (name ? tr`Перейти к метке ${index + 1}: ${name}` : tr`Перейти к метке ${index + 1}`) : tr`Поставить метку ${index + 1}`}>
       {index + 1}
@@ -108,6 +109,7 @@ const Deck = memo(function Deck({ v, gain }: { v: DeckView; gain: number }) {
   const [dropping, setDropping] = useState(false);
   const pal = usePalette();
   const studio = useStudio();
+  const rift = useRift();
   const color = pal.deck[v.id];
   const pos = deckPosition(v, serverNow);
   const idle = v.status === 'idle';
@@ -127,6 +129,7 @@ const Deck = memo(function Deck({ v, gain }: { v: DeckView; gain: number }) {
     <section className={`st-module st-deck ${dropping ? 'is-drop' : ''} is-${v.status}`} style={{ ['--c' as string]: color }} aria-label={tr`Дека ${v.id}`}
       onDragOver={(e) => { if (carriesTracks(e)) { e.preventDefault(); setDropping(true); } }} onDragLeave={() => setDropping(false)}
       onDrop={(e) => { e.preventDefault(); setDropping(false); const [id] = droppedTracks(e); if (id) send({ type: 'cmd.deck.load', deck: v.id, trackId: id }); }}>
+      {rift && <DeckRift v={v} />}
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog" title={v.duration ? tr`Прошло ${fmtTime(pos)} из ${fmtTime(v.duration)}` : undefined}>
@@ -138,7 +141,7 @@ const Deck = memo(function Deck({ v, gain }: { v: DeckView; gain: number }) {
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="st-dtitle">{v.title ?? tr`Дека ${v.id} свободна`}</div>
               <div className="st-dsub">
-                <span className={`st-state ${playing && !silent ? 'on' : ''}`} title={silent ? tr('Кроссфейдер закрыт: игроки эту деку не слышат') : undefined}>{silent ? tr('Не слышно') : STATE[v.status]}</span>
+                <span className={`st-state ${playing && !silent ? 'on' : ''}`} title={silent ? tr('Кроссфейдер закрыт: игроки не слышат эту деку') : undefined}>{silent ? tr('Не слышно') : STATE[v.status]}</span>
                 <span>{idle ? tr`Перетащите сюда трек или нажмите «${v.id}» у трека в библиотеке` : sub}</span>
               </div>
             </div>
@@ -151,7 +154,7 @@ const Deck = memo(function Deck({ v, gain }: { v: DeckView; gain: number }) {
               : <div className="st-dempty">{idle ? tr('Нет трека') : ''}</div>}
             {v.loopRegion && (
               <button type="button" className="st-loopchip" onClick={() => send({ type: 'cmd.deck.loopRegion', deck: v.id, start: null })}
-                title={tr('Отпустить петлю: трек пойдёт дальше с того же места (клавиша L)')}>
+                title={tr('Отпустить петлю (клавиша L). Трек играет дальше с того же места')}>
                 ⟲ {fmtTime(v.loopRegion.start)}–{fmtTime(v.loopRegion.end)} <span>{tr('· отпустить')}</span>
               </button>
             )}
@@ -174,7 +177,7 @@ const Deck = memo(function Deck({ v, gain }: { v: DeckView; gain: number }) {
                 ? <button type="button" className="st-round play on" onClick={() => send({ type: 'cmd.deck.pause', deck: v.id })} title={tr('Пауза')} aria-label={tr`Пауза деки ${v.id}`}><Ico d={PATH.pause} /></button>
                 : <button type="button" className="st-round play" disabled={idle} onClick={() => send({ type: 'cmd.deck.play', deck: v.id })} title={tr('Играть (без перехода)')} aria-label={tr`Играть деку ${v.id}`}><Ico d={PATH.play} /></button>}
               <button type="button" className="st-btn sq" disabled={idle} aria-pressed={v.loop} onClick={() => send({ type: 'cmd.deck.loop', deck: v.id, loop: !v.loop })}
-                title={v.loop ? tr('Играет по кругу. Нажмите — один раз') : tr('Играет один раз. Нажмите — по кругу')} aria-label={tr('По кругу')}><Ico d={PATH.loop} /></button>
+                title={v.loop ? tr('Трек повторяется. Нажмите, чтобы он играл один раз') : tr('Трек играет один раз. Нажмите, чтобы он повторялся')} aria-label={tr('По кругу')}><Ico d={PATH.loop} /></button>
               <button type="button" className="st-btn sq" disabled={idle} onClick={() => send({ type: 'cmd.deck.eject', deck: v.id })} title={tr('Убрать трек с деки')} aria-label={tr`Освободить деку ${v.id}`}><Ico d={PATH.eject} /></button>
             </div>
           </div>
@@ -207,7 +210,7 @@ function Queue({ q, serverNow }: { q: QueueView; serverNow: number }) {
         </div>
       </div>
       {q.active && <button type="button" className="st-btn" disabled={!q.next} onClick={() => send({ type: 'cmd.queue.next' })} title={tr('Перейти к следующему треку плейлиста (N)')}>{tr('Следующий')}</button>}
-      {q.active && <button type="button" className="st-btn" onClick={() => send({ type: 'cmd.queue.stop' })} title={tr('Плейлист отпускает деки, музыка продолжает играть')}>{tr('Отпустить')}</button>}
+      {q.active && <button type="button" className="st-btn" onClick={() => send({ type: 'cmd.queue.stop' })} title={tr('Плейлист отпускает деки. Музыка играет дальше')}>{tr('Отпустить')}</button>}
       {!q.active && !q.finished && <button type="button" className="st-btn" onClick={() => send({ type: 'cmd.queue.resume' })} title={tr('Плейлист снова ведёт деки')}>{tr('Продолжить')}</button>}
       {q.finished && <button type="button" className="st-btn" onClick={() => send({ type: 'cmd.queue.start', playlistId: q.playlistId })}>{tr('Сначала')}</button>}
     </section>
@@ -281,7 +284,7 @@ export function Layers() {
       <div className="st-recess st-lscreen">
         {layers.length
           ? layers.map((p) => <LayerRow key={p.id} p={p} serverNow={now + skew} />)
-          : <p className="st-lempty">{tr('Тишина. Слои и звуки запускаются пэдами или кнопками «Слой» и «Звук» в библиотеке.')}</p>}
+          : <p className="st-lempty">{tr('Тишина. Чтобы включить слой или звук, нажмите на пэд. В библиотеке есть кнопки «Слой» и «Звук».')}</p>}
         {inRooms > 0 && (
           <button type="button" className="st-lempty st-rooms-note" onClick={showRooms}>
             {tr`В комнатах звучит ещё: ${inRooms}. Открыть комнаты`}

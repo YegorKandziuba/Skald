@@ -1,0 +1,1 @@
+ALTER TABLE `tracks` ADD `loop_area` text;

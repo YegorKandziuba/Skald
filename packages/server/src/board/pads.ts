@@ -29,7 +29,7 @@ export class PadRunner {
     // A pad set to play in a room that has since been removed.
     const at = 'where' in run.config ? run.config.where : undefined;
     if (at && 'room' in at && !this.playback.hasRoom(at.room)) {
-      throw new BoardError(place ? 'Комната не найдена' : `Комнаты пэда «${pad.label}» больше нет: выберите в пэде другое место`);
+      throw new BoardError(place ? 'Комната не найдена' : `Комнаты пэда «${pad.label}» больше нет. Выберите в окне пэда другое место`);
     }
     const now = Date.now();
     const quick = now - (this.#pressed.get(padId) ?? -Infinity) < DOUBLE_TAP_MS;
@@ -130,7 +130,7 @@ export class PadRunner {
         return;
       }
       case 'ambience_scene':
-        if (!pad.config.layers.length) throw new BoardError('В сцене нет слоёв: добавьте их в редакторе пэда');
+        if (!pad.config.layers.length) throw new BoardError('Сцена не имеет слоёв. Добавьте их в окне пэда');
         return this.playback.applyScene(pad.config.layers, pad.config.where);
       case 'sfx': {
         const { trackId, duck, where } = pad.config;

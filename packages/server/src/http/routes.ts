@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { ServerInfo, Settings, TrackKind } from '@skald/shared';
+import { LOOP_AREA_MIN_SEC, type ServerInfo, type Settings, type TrackKind } from '@skald/shared';
 import { cacheDirFor, readStoredConfig, saveSettings, type AppConfig } from '../config.ts';
 import { originOf } from './guard.ts';
 import { pathKey } from '../library/paths.ts';
@@ -14,7 +14,7 @@ import { audioFileOf, playsOriginal, type LibraryRepo } from '../library/repo.ts
 import type { Scanner } from '../library/scanner.ts';
 import type { TrackRemoval } from '../library/removal.ts';
 import type { Hub } from '../ws/hub.ts';
-import { computePeaks, makeThumbnail } from '../media/ffmpeg.ts';
+import { computePeaks, makeThumbnail, seamPreview } from '../media/ffmpeg.ts';
 import { Limiter } from '../media/queue.ts';
 
 /** Thumbnails are made once per size and kept; concurrent requests share the work. */
@@ -69,6 +69,11 @@ const Kind = z.enum(['music', 'ambience', 'sfx']);
 const Playback = z.enum(['loop', 'shot']);
 
 const Text = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullable().optional();
+/** The part an ambience layer repeats, to the hundredth of a second; null: the whole file. */
+export const LoopAreaBody = z.object({ start: z.number().min(0), end: z.number().max(360_000) })
+  .transform((a) => ({ start: Math.round(a.start * 100) / 100, end: Math.round(a.end * 100) / 100 }))
+  .refine((a) => a.end - a.start >= LOOP_AREA_MIN_SEC).nullable();
+
 const TrackPatchBody = z.object({
   title: z.string().trim().min(1).max(300).optional(),
   artist: Text(300),
@@ -82,6 +87,7 @@ const TrackPatchBody = z.object({
   kind: Kind.optional(),
   playback: Playback.optional(),
   cueStartSec: z.number().min(0).max(36000).optional(),
+  loopArea: LoopAreaBody.optional(),
   gainOffsetDb: z.number().min(-24).max(24).optional(),
   duck: z.boolean().optional(),
   playOriginal: z.boolean().optional(),
@@ -134,6 +140,8 @@ interface RouteDeps {
   onSettingsChanged?: () => void;
   /** Tracks changed their type (music, ambience, sound): the pads that play them follow. */
   onKindsChanged?: (kinds: ReadonlyMap<string, TrackKind>) => void;
+  /** What a layer repeats may have changed for this track (null: for several). */
+  onLoopAreas?: (trackId: string | null) => void;
   /** A tag got a new name, or went (`to` is null): the pads that choose by it follow. */
   onTagChanged?: (from: string, to: string | null) => void;
 }
@@ -159,7 +167,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
       return reply.code(400).send({ error: 'Это не папка Data Foundry: в ней нет папки modules.' });
     }
     const foundryUrl = body.data.foundryUrl.trim();
-    if (foundryUrl && !originOf(foundryUrl)) return reply.code(400).send({ error: 'Адрес Foundry не похож на адрес сайта: нужен вид https://vtt.example.com' });
+    if (foundryUrl && !originOf(foundryUrl)) return reply.code(400).send({ error: 'Адрес Foundry не похож на адрес сайта. Пример правильного адреса: https://vtt.example.com' });
     const before = readStoredConfig(deps.configFile);
     // The ready copies follow a new Data folder or a change of mode, so nothing is converted again.
     let moved = 0;
@@ -200,15 +208,22 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
 
   app.patch<{ Params: { id: string } }>('/api/tracks/:id', async (req, reply) => {
     const body = TrackPatchBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: 'Неверные данные трека: проверьте год и номер' });
+    if (!body.success) {
+      const area = body.error.issues.some((i) => i.path[0] === 'loopArea');
+      return reply.code(400).send({ error: area ? 'Отрезок слишком короткий. Минимум — одна секунда' : 'Неверные данные трека. Проверьте год и номер' });
+    }
     const before = repo.row(req.params.id);
+    const end = body.data.loopArea?.end;
+    if (end !== undefined && before?.durationSec && end > before.durationSec + 0.01) return reply.code(400).send({ error: 'Отрезок выходит за конец трека' });
     const t = repo.patch(req.params.id, body.data);
     if (!t) return reply.code(404).send({ error: 'Трек не найден' });
     if (body.data.kind && before?.kind !== body.data.kind) deps.onKindsChanged?.(new Map([[t.id, t.kind]]));
     // A Foundry sound now plays another way: make its copy, or measure its loudness, anew.
     if (before && t.playOriginal !== playsOriginal(before)) scanner.queueTranscode(t.id);
-    hub.broadcast({ type: 'library.track', track: t }, 'console');
-    return t;
+    if (body.data.loopArea !== undefined || body.data.kind || body.data.playback) deps.onLoopAreas?.(t.id);
+    const now = repo.get(t.id) ?? t;
+    hub.broadcast({ type: 'library.track', track: now }, 'console');
+    return now;
   });
 
   app.post('/api/tracks/batch', async (req, reply) => {
@@ -222,6 +237,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     // Only what changed goes out: consoles patch their list instead of downloading the whole library.
     hub.broadcast({ type: 'library.tracks', tracks: updated }, 'console');
     tellTags();
+    if (body.data.kind || body.data.playback) deps.onLoopAreas?.(null);
     return updated;
   });
 
@@ -302,6 +318,18 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps) {
     }
     reply.header('Content-Length', size);
     return reply.send(createReadStream(row.sourcePath));
+  });
+
+  /** How the end of a part flows into its beginning, for the game master's own ears: ?start=&end= in seconds. */
+  app.get<{ Params: { id: string } }>('/api/tracks/:id/seam', async (req, reply) => {
+    const row = repo.row(req.params.id);
+    const audio = row ? audioFileOf(row) : null;
+    if (!row?.durationSec || !audio || !existsSync(audio)) return reply.code(404).send({ error: 'Файл трека не найден' });
+    const q = req.query as { start?: string; end?: string };
+    const area = LoopAreaBody.safeParse({ start: Number(q.start), end: Number(q.end) });
+    if (!area.success || !area.data || area.data.end > row.durationSec + 0.01) return reply.code(400).send({ error: 'Отрезок слишком короткий. Минимум — одна секунда' });
+    reply.header('Cache-Control', 'no-store').type('audio/ogg');
+    return reply.send(await seamPreview(audio, area.data, row.durationSec));
   });
 
   app.get<{ Params: { id: string } }>('/api/tracks/:id/peaks', async (req, reply) => {

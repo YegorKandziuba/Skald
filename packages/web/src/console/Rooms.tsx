@@ -10,7 +10,8 @@ import { useMenu, type MenuEntry } from '../ContextMenu.tsx';
 import { carriesPad, carriesPlaylist, carriesTracks, droppedPad, droppedPlaylist, droppedTracks } from '../dnd.ts';
 import { carriesPlayer, dragPlayer, droppedPlayer, roomOf, roomSounds, roomsSupported, usePeople, type Person } from '../players.ts';
 import { useStore } from '../store.ts';
-import { useFantasy, usePalette, useStudio } from '../theme.ts';
+import { useFantasy, usePalette, useRift, useStudio } from '../theme.ts';
+import { Rift } from './Rift.tsx';
 import { fmtTime, setPref, useNow, useThrottledSlider } from '../util.ts';
 import { Waveform } from '../Waveform.tsx';
 import { LayerRow, usePlayhead, useProgressAt } from './Decks.tsx';
@@ -27,7 +28,7 @@ const MODE_LABEL: Record<RoomMode, string> = { replace: tr('Вместо сто�
 /** On the room's switch "Общий стол": whether its players still hear the table. */
 const MODE_SHORT: Record<RoomMode, string> = { replace: tr('Выкл'), overlay: tr('Вкл') };
 const MODE_HINT: Record<RoomMode, string> = {
-  replace: tr('Игроки этой комнаты не слышат общий стол: только её музыку и эмбиент'),
+  replace: tr('Игроки этой комнаты не слышат общий стол. Они слышат только музыку и эмбиент комнаты'),
   overlay: tr('Игроки этой комнаты слышат общий стол и вдобавок — звуки комнаты'),
 };
 
@@ -60,8 +61,8 @@ function playTracks(ids: string[], place: Place) {
   }
   if (skipped) {
     notice('to' in place
-      ? tr('Музыку не шепчут: отправьте её в комнату. Звуки и эмбиент — отправлены.')
-      : tr('Музыка играет по одному треку: взят первый из перетащенных.'));
+      ? tr('Музыка не играет шёпотом. Отправьте её в комнату. Skald отправил звуки и эмбиент.')
+      : tr('Комната играет один музыкальный трек. Skald взял первый трек.'));
   }
 }
 
@@ -80,7 +81,7 @@ function dropOn(e: DragEvent, place: Place) {
   }
   const playlist = carriesPlaylist(e) ? droppedPlaylist(e) : null;
   if (playlist !== null) {
-    if ('to' in place) notice(tr('Плейлист не шепчут: отправьте его в комнату.'));
+    if ('to' in place) notice(tr('Плейлист не играет шёпотом. Отправьте его в комнату.'));
     else if ('room' in place) send({ type: 'cmd.room.playlist', room: place.room, playlistId: playlist });
     else send({ type: 'cmd.queue.start', playlistId: playlist });
     return;
@@ -206,6 +207,7 @@ function TableModule({ list, rooms, playing, monitor, serverNow, onWhisper }: {
   const pal = usePalette();
   const studio = useStudio();
   const fantasy = useFantasy();
+  const rift = useRift();
   const drop = useDrop({ table: true });
   const here = list.filter((p) => !roomOf(rooms, p.id));
   const also = rooms.filter((r) => r.mode === 'overlay' && r.players.length);
@@ -214,8 +216,8 @@ function TableModule({ list, rooms, playing, monitor, serverNow, onWhisper }: {
   const track = useStore((s) => (deck?.trackId ? s.tracks.find((t) => t.id === deck.trackId) : undefined));
   const layers = playing.filter((p) => !p.deck && !p.room && !p.to && p.bus === 'environment');
   const on = deck?.status === 'playing';
-  // Lit by the live deck while it plays; a bright steel otherwise (candle gold in Fantasy), so the table never fades into the rooms.
-  const color = on && live ? pal.deck[live] : fantasy ? '#e6c47e' : studio ? '#b8d8ff' : '#c9d3dd';
+  // Lit by the live deck while it plays; a bright steel otherwise (candle gold in Fantasy, pale ice in the Rift), so the table never fades into the rooms.
+  const color = on && live ? pal.deck[live] : fantasy ? '#e6c47e' : rift ? '#8fb4c9' : studio ? '#b8d8ff' : '#c9d3dd';
   const pos = deck ? deckPosition(deck, serverNow) : 0;
   const left = on && deck?.duration ? Math.max(0, deck.duration - pos) : null;
   const tableProgress = useProgressAt(usePlayhead(deck), deck?.duration);
@@ -227,6 +229,7 @@ function TableModule({ list, rooms, playing, monitor, serverNow, onWhisper }: {
   return (
     <section {...drop.props} className={`st-module st-deck st-rtable ${drop.over ? 'is-drop' : ''} ${on ? 'is-playing' : 'is-idle'}`}
       style={{ '--c': color } as CSSProperties} aria-label={tr('Общий стол')}>
+      {rift && <Rift />}
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog">
@@ -271,6 +274,7 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
   const send = useStore((s) => s.send);
   const openMenu = useMenu((s) => s.open);
   const studio = useStudio();
+  const rift = useRift();
   const [renaming, setRenaming] = useState(false);
   const drop = useDrop({ room: room.id });
   const sounds = roomSounds(playing, room);
@@ -313,6 +317,7 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
   return (
     <section {...drop.props} className={`st-module st-deck st-rdeck ${drop.over ? 'is-drop' : ''} ${music ? 'is-playing' : 'is-idle'}`}
       style={{ '--c': color } as CSSProperties} aria-label={room.name} onContextMenu={(e) => openMenu(e, room.name, menu)}>
+      {rift && <Rift />}
       <Screws />
       <div className="st-deck-grid">
         <div className="st-jog">
@@ -326,7 +331,7 @@ function RoomDeck({ room, index, color, list, rooms, playing, monitor, serverNow
                   onKeyDown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value); if (e.key === 'Escape') setRenaming(false); }} />
               : <h3 onDoubleClick={() => setRenaming(true)} title={tr('Дважды щёлкните, чтобы переименовать')} aria-label={room.name}>{room.name}</h3>}
             {room.scene && (
-              <span className="shrink-0 opacity-70" title={tr('Комната сцены Foundry: Skald завёл её сам для игроков на этой сцене и уберёт, когда они вернутся')}
+              <span className="shrink-0 opacity-70" title={tr('Комната сцены Foundry. Skald создал её для игроков на этой сцене. Он уберёт её, когда игроки вернутся')}
                 aria-label={tr('Комната сцены Foundry')}><Icon name="scene" className="size-3.5" /></span>
             )}
             <span className={`st-state ${music ? 'on' : ''}`}>{music ? tr('Играет') : tr('Тишина')}</span>
@@ -400,11 +405,11 @@ function NewRoom({ count }: { count: number }) {
         : (
           <>
             <button type="button" className="st-btn" disabled={full} onClick={() => setEditing(true)}
-              title={full ? tr('Комнат уже 8: сначала уберите одну') : undefined}><Ico d={ICON.plus} />{tr('Новая комната')}</button>
+              title={full ? tr('Есть уже 8 комнат. Сначала уберите одну') : undefined}><Ico d={ICON.plus} />{tr('Новая комната')}</button>
             <span className="st-rhint">
               {count
-                ? tr('Игроков перетаскивают между столом и комнатами. Трек, плейлист или пэд, брошенный на комнату, играет только там; на игрока — шёпотом, только ему.')
-                : tr('Комната уводит игроков от общего стола: им играет своя музыка и свой эмбиент — например, видение одного героя или разделившаяся партия.')}
+                ? tr('Чтобы перенести игрока, перетащите его фишку. Трек, плейлист или пэд на комнате играет только там. Трек или пэд на игроке играет шёпотом.')
+                : tr('Игроки в комнате не слышат общий стол. Они слышат свою музыку и свой эмбиент. Пример: видение одного героя.')}
             </span>
           </>
         )}
@@ -428,7 +433,7 @@ export function Rooms() {
     <>
       {!roomsSupported(foundry) && (
         <section className="st-module st-rwarn" role="alert">
-          {tr('Модуль Skald в Foundry старее программы: он сыграл бы комнаты и шёпот всем игрокам, поэтому Skald их пока не запускает. Обновите модуль (Настройки → Foundry) и перезагрузите мир.')}
+          {tr('Модуль Skald в Foundry старее программы. Он играет комнаты и шёпот всем игрокам, поэтому Skald их не включает. Обновите модуль (Настройки → Foundry). Потом перезагрузите мир.')}
         </section>
       )}
       <TableModule list={list} rooms={rooms} playing={playing} monitor={monitor} serverNow={serverNow} onWhisper={whisper} />

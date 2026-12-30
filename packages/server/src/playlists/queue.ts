@@ -39,22 +39,23 @@ const playable = (t: Track | null) => !!t?.foundryPath && !t.missing && t.kind =
 
 /**
  * The order a playlist plays in: only music tracks ready for Foundry (sounds and ambience in a playlist are passed
- * over: a playlist plays on the decks), shuffled if the playlist says so, starting from track `index` of its list.
- * Throws when nothing is ready.
+ * over: a playlist plays on the decks), shuffled if the playlist says so. `index`: the track of its list to start
+ * from; without one a playlist starts from its first track, a shuffled one from any, but not from `last` (what it
+ * played last). Throws when nothing is ready.
  */
-export function playOrder(playlist: Playlist, index: number, track: (trackId: string) => Track | null): { order: string[]; at: number } {
+export function playOrder(playlist: Playlist, index: number | undefined, track: (trackId: string) => Track | null, last?: string): { order: string[]; at: number } {
   const ok = playlist.trackIds.filter((id) => playable(track(id)));
   if (!ok.length) {
     const music = playlist.trackIds.some((id) => track(id)?.kind === 'music');
-    throw new PlaylistError(!playlist.trackIds.length ? 'Плейлист пуст: добавьте в него треки'
+    throw new PlaylistError(!playlist.trackIds.length ? 'Плейлист пуст. Добавьте в него треки'
       : music ? 'В плейлисте нет треков, готовых для Foundry'
-      : 'В плейлисте нет музыки: плейлисты играют только треки с типом «Музыка», звуки и эмбиент пропускаются');
+      : 'В плейлисте нет музыки. Плейлисты играют только треки с типом «Музыка»');
   }
-  const first = playlist.trackIds[index];
-  let order = playlist.shuffle ? shuffled(ok) : ok;
-  // Starting from a chosen track: it goes first, the shuffle (if any) follows.
-  if (first && order.includes(first)) order = playlist.shuffle ? [first, ...order.filter((x) => x !== first)] : order;
-  return { order, at: first && order.includes(first) ? order.indexOf(first) : 0 };
+  const chosen = index === undefined ? undefined : playlist.trackIds[index];
+  const at = chosen === undefined ? -1 : ok.indexOf(chosen);
+  if (!playlist.shuffle) return { order: ok, at: Math.max(0, at) };
+  // A chosen track goes first and the others follow in any order.
+  return { order: at < 0 ? shuffled(ok, last) : [ok[at]!, ...shuffled(ok.filter((_, i) => i !== at))], at: 0 };
 }
 
 export class QueueService {
@@ -86,11 +87,11 @@ export class QueueService {
 
   // ------------------------------------------------------------ commands
 
-  /** Play a playlist from track `index` of its list. */
-  start(playlistId: number, index = 0) {
+  /** Play a playlist: from track `index` of its list, or from its beginning (any track when it is shuffled). */
+  start(playlistId: number, index?: number) {
     const playlist = this.playlists.get(playlistId);
     if (!playlist) throw new PlaylistError('Плейлист не найден');
-    const { order, at } = playOrder(playlist, index, (id) => this.repo.get(id));
+    const { order, at } = playOrder(playlist, index, (id) => this.repo.get(id), this.#s?.playlist.id === playlistId ? this.#s.order[this.#s.index] : undefined);
     this.#s = { playlist, order, index: at, deck: null, soundId: null, active: true, finished: false, lastLap: false, endedSoundId: null, autoAt: null };
     this.#playCurrent();
   }
@@ -136,20 +137,34 @@ export class QueueService {
     if (this.#s?.active) this.stop();
   }
 
-  /** A playlist was edited: an active queue takes the new settings (the order stays as it is). */
+  /** A playlist was edited: the queue takes the new settings and goes on from the track it is at. */
   refresh(playlistId: number) {
     const s = this.#s;
     if (!s || s.playlist.id !== playlistId) return;
     const p = this.playlists.get(playlistId);
     if (!p) { this.#s = null; this.playback.emitView(); return; }
     const modeChanged = p.mode !== s.playlist.mode;
+    const mixNow = p.shuffle && !s.playlist.shuffle;
     s.playlist = p;
     const [keep, had] = [new Set(p.trackIds), new Set(s.order)];
     this.#drop((id) => !keep.has(id));
     s.order.push(...p.trackIds.filter((id) => !had.has(id) && playable(this.repo.get(id))));
+    const here = s.order[s.index];
+    if (mixNow) {
+      const rest = shuffled(s.order.filter((id) => id !== here));
+      s.order = here === undefined ? rest : [here, ...rest];
+      s.index = here === undefined ? -1 : 0;
+    } else if (!p.shuffle) {
+      // Not shuffled: always the order of the list, also after a track was moved in it.
+      const all = new Set(s.order);
+      s.order = p.trackIds.filter((id) => all.has(id));
+      s.index = here === undefined ? -1 : s.order.indexOf(here);
+    }
     s.lastLap = this.#nextIndex() === null;
     if (modeChanged && s.active && s.deck) this.#act(() => this.playback.deckLoop(s.deck!, p.mode === 'manual'));
     this.#follow();
+    // The consoles show its name, mode and next track, also while it is paused.
+    this.#act(() => this.playback.emitView());
   }
 
   /** Tracks left the library (never one that sounds): they will not come up. A paused one was the queue's place: it steps aside. */

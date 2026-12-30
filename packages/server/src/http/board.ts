@@ -104,12 +104,12 @@ export function registerBoardRoutes(app: FastifyInstance, board: BoardRepo, hub:
 
   app.put<{ Params: { id: string; slot: string } }>('/api/pages/:id/pads/:slot', async (req, reply) => {
     const b = PadBody.safeParse(req.body);
-    if (!b.success) return bad(reply, 'Пэд заполнен не до конца: выберите трек или теги');
+    if (!b.success) return bad(reply, 'Пэд не готов. Выберите трек или теги');
     return act(reply, () => board.putPad(num(req.params.id), num(req.params.slot), b.data as PadInput));
   });
   app.post<{ Params: { id: string } }>('/api/pages/:id/pads', async (req, reply) => {
     const b = PadBody.safeParse(req.body);
-    if (!b.success) return bad(reply, 'Пэд заполнен не до конца: выберите трек или теги');
+    if (!b.success) return bad(reply, 'Пэд не готов. Выберите трек или теги');
     return act(reply, () => board.addPad(num(req.params.id), b.data as PadInput));
   });
   app.patch<{ Params: { id: string } }>('/api/pads/:id', async (req, reply) => {

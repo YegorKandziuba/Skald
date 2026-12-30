@@ -212,7 +212,7 @@ function BatchBar({ ids, visible, onPickAll, onDone }: { ids: string[]; visible:
         <option value="loop">{tr('По кругу')}</option>
         <option value="shot">{tr('Один раз')}</option>
       </select>
-      <button type="button" disabled={none} onClick={() => void askRemoveTracks(ids)} title={tr('Удалить выбранные треки из библиотеки; файлы на диске останутся')}
+      <button type="button" disabled={none} onClick={() => void askRemoveTracks(ids)} title={tr('Удалить выбранные треки из библиотеки. Файлы на диске останутся')}
         className="rounded-md border border-line px-2 py-1.5 hover:border-err/60 hover:text-err disabled:opacity-40">{tr('Удалить…')}</button>
       <button type="button" onClick={onDone} className="ml-auto rounded-md bg-ink px-3 py-1.5 font-semibold text-bg">{tr('Готово')}</button>
     </div>

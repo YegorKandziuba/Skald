@@ -72,7 +72,7 @@ describe('decks', () => {
     env.playback.load(a);
     env.playback.deckPlay('A');
     assert.equal(env.playback.load(b), 'B');
-    assert.throws(() => env.playback.load(b, 'A'), /звучит/);
+    assert.throws(() => env.playback.load(b, 'A'), /сейчас играет/);
     assert.doesNotThrow(() => env.playback.load(b, 'A', true));
   });
 });
@@ -261,7 +261,7 @@ describe('rooms and whispers', () => {
     env.playback.play({ trackId: fx, to: [masha.id, masha.id, ilya.id] });
     assert.deepEqual(plays()[0]!.to, [masha.id, ilya.id]);
     assert.deepEqual(env.playback.view().playing[0]!.to, [masha.id, ilya.id]);
-    assert.throws(() => env.playback.play({ trackId: music, to: [masha.id] }), /шепнуть/);
+    assert.throws(() => env.playback.play({ trackId: music, to: [masha.id] }), /шёпотом/);
   });
 
   it('counts ambience layers per place, and a scene changes only its own place', () => {

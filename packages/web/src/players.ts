@@ -125,7 +125,7 @@ export function onlyForEntries(o: { music: boolean; ready: boolean; play: (where
   const online = o.music ? [] : people(foundry).filter((p) => p.online);
   if (!rooms.length && !online.length) return [];
   const ok = o.ready && foundry.connected && roomsSupported(foundry);
-  const hint = roomsSupported(foundry) ? undefined : tr('Обновите модуль Skald в Foundry: старый сыграл бы это всем');
+  const hint = roomsSupported(foundry) ? undefined : tr('Обновите модуль Skald в Foundry. Старый модуль играет это всем игрокам');
   return [
     { section: tr('Только для') },
     ...rooms.map((r): MenuEntry => ({ label: o.roomLabel ? o.roomLabel(r.name) : tr`В комнате «${r.name}»`, hint, disabled: !ok, onClick: () => o.play({ room: r.id }) })),

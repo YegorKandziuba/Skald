@@ -14,7 +14,7 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 const at = args.indexOf('--url');
 const url = at >= 0 ? args.splice(at, 2)[1] : 'http://127.0.0.1:30101';
-const themes = args.length ? args : ['classic', 'studio', 'fantasy'];
+const themes = args.length ? args : ['classic', 'studio', 'fantasy', 'rift'];
 const chrome = [
   process.env.CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',

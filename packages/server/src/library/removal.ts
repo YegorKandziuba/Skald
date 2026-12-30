@@ -124,7 +124,7 @@ export class TrackRemoval {
 }
 
 function dataOf(r: TrackRow, tags: string[], playlists: RemovedTrackData['playlists']): RemovedTrackData {
-  const { kind, playback, cueStartSec, gainOffsetDb, duck, hotCues, cueNames, foundrySrc, playOriginal, userFields } = r;
+  const { kind, playback, cueStartSec, loopArea, gainOffsetDb, duck, hotCues, cueNames, foundrySrc, playOriginal, userFields } = r;
   const edits = Object.fromEntries(userFields.map((f) => [f, r[f as keyof TrackRow] as string | number | null]));
-  return { kind, playback, cueStartSec, gainOffsetDb, duck, hotCues, cueNames, foundrySrc, playOriginal, userFields, edits, tags, playlists };
+  return { kind, playback, cueStartSec, loopArea, gainOffsetDb, duck, hotCues, cueNames, foundrySrc, playOriginal, userFields, edits, tags, playlists };
 }

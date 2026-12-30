@@ -87,17 +87,17 @@ function InsecureHint({ url }: { url: string }) {
   return (
     <div role="note" className="space-y-2 rounded-lg border border-warn/50 bg-warn/10 px-3 py-2.5 text-xs leading-relaxed text-ink-2">
       <p>
-        <b className="text-ink">{tr('Foundry открывается по http://, и браузер не пустит модуль к Skald.')}</b>{' '}
-        {tr('Chrome, Edge и другие браузеры на Chromium разрешают связь с программами на компьютере только сайтам на https://. Для вашего Foundry это можно разрешить: один раз и только в браузере, где играет мастер. Игрокам ничего делать не нужно.')}
+        <b className="text-ink">{tr('Адрес Foundry начинается с http://. Браузер не даст модулю подключиться к Skald.')}</b>{' '}
+        {tr('Chrome, Edge и похожие браузеры дают связь с программами на компьютере только сайтам https://. Вы можете разрешить эту связь для вашего Foundry. Сделайте это один раз в браузере мастера. Игроки ничего не меняют.')}
       </p>
       <ol className="list-decimal space-y-1.5 pl-5">
-        <li>{tr('Скопируйте адрес настройки и вставьте его в адресную строку новой вкладки: по ссылке браузер её не откроет.')}<CopyLine text={FLAGS_PAGE} /></li>
-        <li>{trx('В подсвеченной настройке {0} вставьте в поле адрес Foundry:', b('Insecure origins treated as secure'))}<CopyLine text={origin} /></li>
-        <li>{trx('Справа от поля выберите {0}, потом нажмите {1} внизу страницы (в Edge — {2}). Браузер перезапустится.', b('Enabled'), b('Relaunch'), b('Restart'))}</li>
-        <li>{tr('Откройте Foundry. Если браузер спросит про доступ к локальной сети или к приложениям на этом устройстве, — разрешите.')}</li>
+        <li>{tr('Скопируйте адрес настройки. Вставьте его в адресную строку новой вкладки.')}<CopyLine text={FLAGS_PAGE} /></li>
+        <li>{trx('Найдите настройку {0}. Вставьте в её поле адрес Foundry:', b('Insecure origins treated as secure'))}<CopyLine text={origin} /></li>
+        <li>{trx('Справа от поля выберите {0}. Потом нажмите {1} внизу страницы (в Edge — {2}). Браузер перезапустится.', b('Enabled'), b('Relaunch'), b('Restart'))}</li>
+        <li>{tr('Откройте Foundry. Если браузер спросит о доступе к локальной сети, разрешите доступ.')}</li>
       </ol>
       <p>
-        {tr('Надёжнее — открывать Foundry по https://: тогда ничего настраивать не нужно.')}{' '}
+        {tr('Самый надёжный способ — открывать Foundry по адресу https://. Тогда эти шаги не нужны.')}{' '}
         <button type="button" onClick={() => setGuide(true)} className="text-ink underline underline-offset-2 hover:text-ok">{tr('Подробная инструкция')}</button>
       </p>
       {guide && <Guide start={HTTP_SECTION} onClose={() => setGuide(false)} />}
@@ -115,14 +115,14 @@ export function DeliveryChoice({ s, onChange, found }: { s: Settings; onChange: 
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={tr('Где работает Foundry')}>
         <Option on={s.delivery === 'local'} onPick={() => onChange({ ...s, delivery: 'local' })} title={tr('На этом компьютере')}
-          text={tr('Готовые треки кладутся прямо в папку Data Foundry. Самый быстрый вариант.')} />
+          text={tr('Skald кладёт готовые треки в папку Data. Это самый быстрый способ.')} />
         <Option on={s.delivery === 'upload'} onPick={() => onChange({ ...s, delivery: 'upload' })} title={tr('На сервере или The Forge')}
-          text={tr('Модуль у мастера сам загружает треки в Foundry. Первая загрузка большой библиотеки займёт время, дальше уходят только новые.')} />
+          text={tr('Модуль сам загружает треки в Foundry. Первая загрузка большой библиотеки занимает много времени. Потом модуль загружает только новые треки.')} />
       </div>
 
       {s.delivery === 'local' ? (
         <div className="space-y-1.5">
-          <p className="text-xs text-ink-3">{trx('Папка {0} — та, в которой лежат {1}, {2} и {3}. Если её поменять, готовые треки переедут вместе с ней.', <b className="text-ink-2">Data</b>, <code>modules</code>, <code>systems</code>, <code>worlds</code>)}</p>
+          <p className="text-xs text-ink-3">{trx('В папке {0} лежат папки {1}, {2} и {3}. Если вы смените папку, Skald перенесёт готовые треки.', <b className="text-ink-2">Data</b>, <code>modules</code>, <code>systems</code>, <code>worlds</code>)}</p>
           {found && s.foundryDataPath === found && <p className="text-xs text-[#a9e0bf]">{tr('Найдена по настройкам Foundry на этом компьютере.')}</p>}
           <div className="flex gap-2">
             <input value={s.foundryDataPath} onChange={(e) => onChange({ ...s, foundryDataPath: e.target.value })} aria-label={tr('Папка Data Foundry')}
@@ -132,11 +132,11 @@ export function DeliveryChoice({ s, onChange, found }: { s: Settings; onChange: 
         </div>
       ) : (
         <div className="space-y-1.5">
-          <p className="text-xs text-ink-3">{tr('Адрес, по которому вы открываете Foundry в браузере. По нему программа узнаёт страницу Foundry и разрешает ей связь с пультом.')}</p>
+          <p className="text-xs text-ink-3">{tr('Адрес, по которому вы открываете Foundry в браузере. По этому адресу программа узнаёт вашу страницу Foundry.')}</p>
           <input value={s.foundryUrl} onChange={(e) => onChange({ ...s, foundryUrl: e.target.value })} aria-label={tr('Адрес Foundry')}
             placeholder="https://vtt.example.com" className={`${field} w-full`} />
           <InsecureHint url={s.foundryUrl} />
-          <p className="text-xs text-ink-3">{trx('Открывайте Foundry под мастером в браузере {0}. Если браузер спросит, можно ли сайту подключаться к устройствам в локальной сети, — разрешите: так модуль связывается с программой.', <b className="text-ink-2">{tr('на этом компьютере')}</b>)}</p>
+          <p className="text-xs text-ink-3">{trx('Открывайте Foundry под мастером в браузере {0}. Если браузер спросит о доступе к локальной сети, разрешите доступ. Через неё модуль связывается с программой.', <b className="text-ink-2">{tr('на этом компьютере')}</b>)}</p>
         </div>
       )}
     </div>

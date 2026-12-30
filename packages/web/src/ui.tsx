@@ -1,5 +1,5 @@
 // Shared bits of the console UI: icons, track kind labels and tag chips.
-import { useEffect, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { Track, TrackKind, TransitionPreset } from '@skald/shared';
 import { api } from './api.ts';
 import { tr } from './i18n.ts';
@@ -33,6 +33,8 @@ const PATHS = {
   waves: 'M2 8.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2v2c-2.5 0-2.5-2-5-2s-2.5 2-5 2-2.5-2-5-2-2.5 2-5 2zm0 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2v2c-2.5 0-2.5-2-5-2s-2.5 2-5 2-2.5-2-5-2-2.5 2-5 2z',
   layers: 'm12 18.54-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27z',
   bolt: 'M7 2v11h3v9l7-12h-4l4-8z',
+  repeat: 'M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z',
+  more: 'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4m0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
   /** A Foundry scene: hills under a sun. */
   scene: 'M2 19.5 8.5 10l4.6 6.2 3.1-4.1 5.8 7.4zM17 3.5a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2',
 } as const;
@@ -123,10 +125,38 @@ export function Cover({ t, px, className = '' }: { t: Pick<Track, 'id' | 'hasCov
     className={`${className} object-cover`} onError={() => setOk(false)} />;
 }
 
+/** The cover of a playlist or a folder: four covers of different albums as a 2×2 mosaic, one big cover, or the name's colour. */
+export const Mosaic = memo(function Mosaic({ ids, byId, name, px = 180, single = false }: {
+  ids: readonly string[]; byId: Map<string, Track>; name: string; /** The largest width it takes. */ px?: number; /** Small: one cover only. */ single?: boolean;
+}) {
+  const covers = useMemo(() => {
+    const out: Track[] = [];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      const t = byId.get(id);
+      if (!t?.hasCover) continue;
+      const album = t.album || t.relDir;
+      if (seen.has(album)) continue;
+      seen.add(album);
+      out.push(t);
+      if (single || out.length === 4) break;
+    }
+    return out;
+  }, [ids, byId, single]);
+  if (covers.length === 4) return <span className="grid aspect-square w-full grid-cols-2 grid-rows-2">{covers.map((t) => <Cover key={t.id} t={t} px={px / 2} className="size-full min-h-0" />)}</span>;
+  if (covers[0]) return <Cover t={covers[0]} px={px} className="aspect-square w-full" />;
+  return <Placeholder seed={name} label={name} className="aspect-square w-full" />;
+});
+
+/** Three bars on what plays now. They dance in one place only, on the track in its list; elsewhere, and when paused, they stand `still`. */
+export function Equalizer({ still = false }: { still?: boolean }) {
+  return <span className="eq" aria-hidden="true">{still ? <><i /><i /><i /></> : <b />}</span>;
+}
+
 /** Transitions by their usual DJ names, with one line on what each does. */
 export const TRANSITIONS_INFO: { id: TransitionPreset; label: string; hint: string }[] = [
-  { id: 'smooth', label: tr('Кроссфейд'), hint: tr('Одна музыка затихает, другая в это же время нарастает.') },
-  { id: 'filter_wash', label: tr('Фильтр'), hint: tr('Уходящая музыка теряет верхние частоты и глохнет, новая вступает чисто.') },
-  { id: 'impact_cut', label: tr('Кат'), hint: tr('Резкая смена: старая музыка обрывается, новая вступает сразу. Можно со стингером — коротким звуком на стыке.') },
+  { id: 'smooth', label: tr('Кроссфейд'), hint: tr('Старая музыка затихает, и в это же время новая становится громче.') },
+  { id: 'filter_wash', label: tr('Фильтр'), hint: tr('Старая музыка теряет высокие звуки и затихает. Новая музыка сразу звучит полностью.') },
+  { id: 'impact_cut', label: tr('Кат'), hint: tr('Старая музыка останавливается, и сразу начинается новая. Вы можете добавить стингер — короткий звук в момент смены.') },
 ];
 export const TRANSITION_LABEL = Object.fromEntries(TRANSITIONS_INFO.map((p) => [p.id, p.label])) as Record<TransitionPreset, string>;

@@ -70,7 +70,7 @@ export class BoardRepo {
   }
 
   deleteProject(id: number) {
-    if (this.db.select({ id: projects.id }).from(projects).all().length <= 1) throw new BoardError('Это последний проект: его нельзя удалить');
+    if (this.db.select({ id: projects.id }).from(projects).all().length <= 1) throw new BoardError('Это последний проект. Вы не можете его удалить');
     this.db.delete(projects).where(eq(projects.id, id)).run();
   }
 
@@ -85,14 +85,14 @@ export class BoardRepo {
     const cols = p.cols ?? page.cols;
     const rows = p.rows ?? page.rows;
     const cut = this.padsOf(id).filter((x) => x.slot >= cols * rows);
-    if (cut.length) throw new BoardError(`Сетка ${cols}×${rows} мала: ${cut.length} пэд(ов) окажутся за её краем. Сначала переместите их.`);
+    if (cut.length) throw new BoardError(`Сетка ${cols}×${rows} мала. Число пэдов за её краем: ${cut.length}. Сначала переставьте их.`);
     this.db.update(pages).set({ ...p, cols, rows }).where(eq(pages.id, id)).run();
   }
 
   deletePage(id: number) {
     const page = this.#page(id);
     if (this.db.select({ id: pages.id }).from(pages).where(eq(pages.projectId, page.projectId)).all().length <= 1) {
-      throw new BoardError('Это последняя страница проекта: удалите проект целиком или добавьте другую страницу');
+      throw new BoardError('Это последняя страница проекта. Удалите проект или добавьте другую страницу');
     }
     this.db.delete(pages).where(eq(pages.id, id)).run();
   }

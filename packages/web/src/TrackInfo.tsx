@@ -9,6 +9,7 @@ import { useStore } from './store.ts';
 import { fmt, Icon } from './ui.tsx';
 import { decimal, tr, translate } from './i18n.ts';
 import { decodeSafe } from './util.ts';
+import { canRepeatPart, LoopAreaEditor, sameArea } from './LoopArea.tsx';
 import { retryTracks } from './menus.ts';
 import { askRemoveTracks } from './removal.ts';
 
@@ -22,15 +23,20 @@ const FIELDS: { key: keyof TrackPatch & keyof Track; label: string; kind?: 'numb
   { key: 'comment', label: tr('Заметка'), kind: 'area', wide: true },
 ];
 
-export function TrackInfo({ track, onClose }: { track: Track; onClose: () => void }) {
+/** `atLoop`: open the window at what an ambience layer repeats. */
+export function TrackInfo({ track, onClose, atLoop = false }: { track: Track; onClose: () => void; atLoop?: boolean }) {
   const initial = Object.fromEntries(FIELDS.map((f) => [f.key, track[f.key] == null ? '' : String(track[f.key])])) as Record<string, string>;
   const [values, setValues] = useState(initial);
   const [original, setOriginal] = useState(track.playOriginal);
+  const [picked, setArea] = useState(track.loopArea);
+  // Edges left at the very ends: that is the whole file.
+  const area = picked && (picked.start > 0.01 || picked.end < (track.durationSec ?? 0) - 0.02) ? picked : null;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const edited = new Set(track.userFields);
   const switching = original !== track.playOriginal;
-  const dirty = switching || FIELDS.some((f) => values[f.key] !== initial[f.key]);
+  const areaChanged = !sameArea(area, track.loopArea);
+  const dirty = switching || areaChanged || FIELDS.some((f) => values[f.key] !== initial[f.key]);
 
   const save = async () => {
     setError(null);
@@ -47,13 +53,15 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
       }
     }
     if (switching) patch.playOriginal = original;
+    // The same part once more: its copy could not be made, try again.
+    if (areaChanged || (area && track.loopCopy === 'error')) patch.loopArea = area;
     if (!Object.keys(patch).length) return onClose();
     setSaving(true);
     try { await api.patchTrack(track.id, patch as TrackPatch); onClose(); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   };
 
   const reset = async () => {
-    if (!window.confirm(tr('Вернуть название, исполнителя и остальное так, как записано в самом файле? Ваши правки этих полей пропадут.'))) return;
+    if (!window.confirm(tr('Вернуть название, исполнителя и другие поля из файла? Ваши правки этих полей пропадут.'))) return;
     try { await api.resetMeta(track.id); onClose(); } catch (e) { setError((e as Error).message); }
   };
 
@@ -95,17 +103,18 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
               <p className="text-xs text-ink-3">{tr('Как играть в Foundry')}</p>
               <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={tr('Как играть в Foundry')}>
                 <Option on={!original} onPick={() => setOriginal(false)} title={tr('Копия Skald')}
-                  text={tr('Перекодирована в Opus с ровной громкостью. Нужно место под копию.')} />
+                  text={tr('Skald делает копию с ровной громкостью. Она занимает место на диске.')} />
                 <Option on={original} onPick={() => setOriginal(true)} title={tr('Файл Foundry как есть')}
-                  text={tr('Без копии: Foundry играет свой файл, а громкость Skald подправляет при игре.')} />
+                  text={tr('Без копии. Foundry играет свой файл, а Skald исправляет громкость во время игры.')} />
               </div>
               {switching && <p className="text-xs text-[#e8c98a]">{original
-                ? tr('После сохранения Skald заново измерит громкость, а копия трека больше не понадобится. Пока трек готовится, его нельзя запустить.')
-                : tr('После сохранения трек перекодируется. Пока он готовится, его нельзя запустить.')}</p>}
+                ? tr('После сохранения Skald заново измерит громкость. Копия трека больше не нужна. Пока Skald готовит трек, этот трек не играет.')
+                : tr('После сохранения Skald сделает новую копию. Пока он готовит трек, этот трек не играет.')}</p>}
             </div>
           )}
+          {canRepeatPart(track) && <LoopAreaEditor inView={atLoop} track={track} area={picked} onChange={(a) => { setError(null); setArea(a); }} onError={setError} />}
           <p className="rounded-md border border-line bg-panel-2/50 px-3 py-2 text-xs text-ink-3">
-            {tr('Файл на диске не меняется: правки хранятся в библиотеке Skald. Копия для Foundry, пэды, плейлисты и теги остаются привязаны к треку, даже если потом переименовать или перенести файл (пока он лежит в папке с музыкой).')}
+            {tr('Файл на диске не меняется: Skald хранит правки в своей библиотеке. Вы можете переименовать файл или перенести его внутри папки с музыкой. Трек сохранит теги, плейлисты и пэды.')}
           </p>
           <dl className="space-y-1 text-xs">
             {info.map(([k, v]) => (
@@ -115,7 +124,7 @@ export function TrackInfo({ track, onClose }: { track: Track; onClose: () => voi
           {error && <p className="rounded-md border border-err/40 bg-err/10 px-3 py-2 text-sm text-[#f2a8a1]">{error}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
-          <button type="button" onClick={() => void askRemoveTracks([track.id])} title={tr('Удалить трек из библиотеки; файл на диске останется')}
+          <button type="button" onClick={() => void askRemoveTracks([track.id])} title={tr('Удалить трек из библиотеки. Файл на диске останется')}
             className="rounded-md border border-line px-3 py-2 text-xs text-ink-3 hover:border-err/60 hover:text-err">{tr('Удалить…')}</button>
           {track.cacheStatus === 'error' && !track.missing && (
             <button type="button" onClick={() => retryTracks([track.id])} className="rounded-md border border-err/50 px-3 py-2 text-xs text-[#f2a8a1] hover:text-ink">{tr('Подготовить заново')}</button>

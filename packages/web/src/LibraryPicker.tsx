@@ -218,7 +218,7 @@ export function LibraryPicker({ on, onToggle, onAddAll, preview, words, kind: st
           : <ul className="overflow-hidden rounded-xl border border-line bg-panel">{shown.map(item)}</ul>)}
         {!shown.length && (searching || album || !albums.length) && (
           <p className="px-2 py-10 text-center text-sm text-ink-3">
-            {tracks.length === 0 ? tr('В библиотеке пока нет треков: добавьте папку с музыкой в настройках.') : searching ? (!needle && looserHint(tagFilter)) || tr('Ничего не найдено. Попробуйте «Все типы» или другое слово.') : tr('Здесь нет треков такого типа.')}
+            {tracks.length === 0 ? tr('В библиотеке нет треков. Добавьте папку с музыкой в настройках.') : searching ? (!needle && looserHint(tagFilter)) || tr('Ничего не найдено. Выберите «Все типы» или впишите другое слово.') : tr('Здесь нет треков такого типа.')}
           </p>
         )}
       </div>

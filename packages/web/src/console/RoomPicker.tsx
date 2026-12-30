@@ -109,9 +109,9 @@ export function RoomPicker({ place, onClose }: { place: PickPlace; onClose: () =
           className="w-full rounded-md border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-ink-3" />
         <p className="text-xs text-ink-3">
           {tab === 'playlists' || tab === 'music'
-            ? tr('Музыка комнаты сменится плавно. Деки и общий стол не меняются.')
+            ? tr('Музыка комнаты сменится плавно. Деки не изменятся.')
             : tab === 'ambience' ? tr('Нажмите ещё раз, чтобы выключить слой.')
-            : tab === 'pads' ? tr('Пэд сыграет здесь один раз, сам пэд не меняется.')
+            : tab === 'pads' ? tr('Пэд играет здесь один раз. Сам пэд не меняется.')
             : whisper ? tr('Звук услышит только этот игрок (и вы).') : tr('Звук сыграет только в этой комнате.')}
         </p>
       </div>

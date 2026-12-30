@@ -196,7 +196,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
   const ambienceTracks = tracks.filter((t) => t.kind === 'ambience');
   const toggleLayer = (t: Track) => {
     if (scene.layers.some((l) => l.trackId === t.id)) return set('ambience_scene', { layers: scene.layers.filter((l) => l.trackId !== t.id) });
-    if (scene.layers.length >= MAX_SCENE_LAYERS) return setError(tr`В сцене не больше ${MAX_SCENE_LAYERS} слоёв: уберите один, чтобы добавить другой`);
+    if (scene.layers.length >= MAX_SCENE_LAYERS) return setError(tr`Сцена имеет максимум ${MAX_SCENE_LAYERS} слоёв. Чтобы добавить слой, уберите другой`);
     set('ambience_scene', { layers: [...scene.layers, { trackId: t.id, volume: 1 }] });
     setError(null);
   };
@@ -251,7 +251,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
       const t = byId.get(p.trackId);
       return { trackId: p.trackId, volume: Math.round((p.volume / dbToGain(t ? playGainDb(t) : 0)) * 100) / 100 };
     });
-    if (!layers.length) return setError(tr('Сейчас эмбиент не играет: включите слои и нажмите ещё раз'));
+    if (!layers.length) return setError(tr('Эмбиент не играет. Включите слои. Потом нажмите ещё раз'));
     set('ambience_scene', { layers: layers.slice(0, 6) });
     setError(null);
   };
@@ -353,7 +353,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
             {type === 'tag_pool' && (
               <div className="space-y-2">
                 <TagFilter fixed value={pool} onChange={({ tags, not, match }) => { set('tag_pool', { tags, not, match }); setError(null); }} />
-                <p className={`text-[13px] leading-snug ${poolCount || !poolSet ? 'text-ink-3' : 'text-warn'}`}>{poolSet ? tr`Подходит треков: ${poolCount}. Нажатие играет случайный из них, повторное — следующий.` : tr('Отметьте, какие теги нужны, а какие нет: пэд будет играть случайный подходящий трек.')}</p>
+                <p className={`text-[13px] leading-snug ${poolCount || !poolSet ? 'text-ink-3' : 'text-warn'}`}>{poolSet ? tr`Подходит треков: ${poolCount}. Пэд включает случайный трек. Повторное нажатие включает другой.` : tr('Отметьте нужные и ненужные теги. Пэд играет случайный подходящий трек.')}</p>
               </div>
             )}
 
@@ -364,7 +364,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
                   <option value="">{tr('— выберите плейлист —')}</option>
                   <PlaylistOptions withCount />
                 </select>
-                {!playlists.length && <p className="text-[13px] text-warn">{tr('Плейлистов пока нет: создайте их на вкладке «Плейлисты».')}</p>}
+                {!playlists.length && <p className="text-[13px] text-warn">{tr('Плейлистов нет. Создайте их на вкладке «Плейлисты».')}</p>}
               </div>
             )}
 
@@ -392,7 +392,7 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
                   </p>
                 )}
                 <button type="button" onClick={fromCurrent} className="h-9 rounded-lg border border-line px-3 text-sm text-ink-2 hover:text-ink">{tr('Взять то, что играет сейчас')}</button>
-                {!ambienceTracks.length && <p className="text-[13px] text-warn">{tr('В библиотеке нет треков типа «Эмбиент»: отметьте нужные треки как эмбиент.')}</p>}
+                {!ambienceTracks.length && <p className="text-[13px] text-warn">{tr('В библиотеке нет треков типа «Эмбиент». Дайте этот тип нужным трекам.')}</p>}
               </div>
             )}
           </Section>
@@ -443,14 +443,14 @@ export function PadEditor({ pageId, slot, pad, cells, onClose, preview }: {
           {type === 'tag_pool' && (
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
               <p className="mb-2 px-1 text-[13px] text-ink-3">
-                {poolSet ? tr`Пэд играет случайный из этих треков (${KIND_LABEL[pool.kind].toLowerCase()}: ${tagRulesLabel(pool)}).` : tr('Выберите теги слева: здесь появятся треки, из которых пэд берёт случайный.')}
+                {poolSet ? tr`Пэд играет случайный из этих треков (${KIND_LABEL[pool.kind].toLowerCase()}: ${tagRulesLabel(pool)}).` : tr('Выберите теги слева. Здесь появятся треки для этого пэда.')}
               </p>
-              <TrackRows list={poolList} preview={preview} empty={poolSet ? tr('Таких треков нет: попробуйте другие теги или тип.') : ''} />
+              <TrackRows list={poolList} preview={preview} empty={poolSet ? tr('Таких треков нет. Выберите другие теги или другой тип.') : ''} />
             </div>
           )}
           {type === 'playlist' && (
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-              <p className="mb-2 px-1 text-[13px] text-ink-3">{list ? tr`Плейлист «${list.name}» по порядку.` : tr('Выберите плейлист слева: здесь появятся его треки.')}</p>
+              <p className="mb-2 px-1 text-[13px] text-ink-3">{list ? tr`Плейлист «${list.name}» по порядку.` : tr('Выберите плейлист слева. Здесь появятся его треки.')}</p>
               <TrackRows list={listTracks} preview={preview} empty={list ? tr('Плейлист пуст.') : ''} />
             </div>
           )}

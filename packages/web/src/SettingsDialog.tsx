@@ -65,6 +65,30 @@ function ThemePreview({ id }: { id: ThemeId }) {
       </div>
     );
   }
+  if (id === 'rift') {
+    // Slabs of dark stone with a wide break: dark in the silent ones, lit in the one that plays and in the pads that are on.
+    const crack = (d: string, c: string) => (
+      <svg viewBox="0 0 40 24" preserveAspectRatio="none" className="absolute inset-0 size-full">
+        {c && <path d={d} fill={c} stroke={c} strokeWidth={5} strokeLinejoin="round" opacity={0.3} />}
+        <path d={d} fill={c || '#000'} stroke="#000" strokeWidth={0.8} />
+      </svg>
+    );
+    const slab = { background: 'linear-gradient(155deg, #1c2329 45%, #13181c 46%)', boxShadow: 'inset 0 1px 0 rgba(180,218,240,.2)' };
+    return (
+      <div aria-hidden="true" className="grid h-16 grid-cols-[1fr_1.3fr] gap-[3px] p-[3px]" style={{ background: '#020304' }}>
+        <div className="flex flex-col gap-[3px]">
+          <div className="relative flex-1 overflow-hidden" style={slab}>{crack('M6 -1L11 6L19 10L22 18L28 25L23 25L18 19L15 12L8 8L2 -1Z', '#2db6ff')}</div>
+          <div className="relative flex-1 overflow-hidden" style={slab}>{crack('M32 -1L28 8L21 12L18 25L14 25L18 11L25 6L28 -1Z', '')}</div>
+          <div className="relative h-3 overflow-hidden" style={slab}>{crack('M-1 8L9 12L17 9L26 25L20 25L15 15L9 17L-1 14Z', '')}</div>
+        </div>
+        <div className="grid grid-cols-3 gap-[3px]">
+          {[['#ff4d5a', 'M41 3L31 8L34 16L27 25L22 25L29 15L26 7L41 -2Z'], ['', 'M30 -1L33 9L29 15L41 21L41 16L34 14L38 8L35 -1Z'], ['', 'M41 12L31 14L28 20L20 25L27 25L32 21L34 17L41 17Z'], ['', 'M24 -1L29 6L41 9L41 5L32 3L29 -1Z'], ['#38c47c', 'M41 21L34 18L36 10L30 4L32 -1L27 -1L25 5L31 11L29 20L41 26Z'], ['', 'M41 7L32 11L33 18L39 25L34 25L28 19L28 9L41 3Z']].map(([c, d], i) => (
+            <div key={i} className="relative overflow-hidden" style={slab}>{crack(d!, c!)}</div>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div aria-hidden="true" className="grid h-16 grid-cols-[1fr_1.3fr] gap-[3px] rounded-md p-[3px]" style={{ background: '#060708' }}>
       <div className="flex flex-col gap-[3px]">
@@ -141,7 +165,7 @@ function ThemePicker() {
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); }
   };
   return (
-    <Section title={tr('Тема')} hint={tr('Меняется сразу и хранится на этом устройстве: на телефоне можно выбрать другой.')}>
+    <Section title={tr('Тема')} hint={tr('Тема меняется сразу. Каждое устройство хранит свою тему.')}>
       <div ref={box} className="relative">
         <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={tr`Тема: ${current.label}`} onClick={() => setOpen((o) => !o)}
           className="flex w-full items-center gap-2 rounded-lg border border-line bg-panel-2 p-2 text-left hover:border-ink-3">
@@ -176,7 +200,7 @@ function LanguagePicker() {
   ];
   if (!langs.some((l) => l.id === lang)) langs.push({ id: lang, tag: lang, label: pack ? pack.info.name : tr`${lang} (нет в программе, показан английский)` });
   return (
-    <Section title={tr('Язык')} hint={tr('Хранится на этом устройстве. Страница перезагрузится на выбранном языке; звук у игроков это не прерывает.')}>
+    <Section title={tr('Язык')} hint={tr('Каждое устройство хранит свой язык. После выбора страница перезагрузится. Звук у игроков не прервётся.')}>
       <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} aria-label={tr('Язык')}
         className="w-full rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm font-semibold text-ink hover:border-ink-3">
         {langs.map((l) => <option key={l.id} value={l.id} lang={l.tag}>{l.label}</option>)}
@@ -200,8 +224,8 @@ function ModuleStatus({ info, btn }: { info: ServerInfo | null; btn: string }) {
       const r = await api.installModule();
       useStore.setState({
         notice: local?.installed
-          ? tr`Модуль Skald в Foundry обновлён до ${r.version}. Перезагрузите мир в Foundry (F5), чтобы он заработал.`
-          : tr`Модуль Skald ${r.version} записан в Foundry. Перезапустите Foundry и включите модуль в настройках мира.`,
+          ? tr`Skald обновил модуль в Foundry до версии ${r.version}. Перезагрузите мир в Foundry (F5).`
+          : tr`Skald записал модуль ${r.version} в Foundry. Перезапустите Foundry. Потом включите модуль в настройках мира.`,
         info: await api.info(),
       });
     } catch (e) {
@@ -216,11 +240,11 @@ function ModuleStatus({ info, btn }: { info: ServerInfo | null; btn: string }) {
       <div className="mt-3 space-y-2 text-xs text-ink-3">
         <p>
           {!local.installed
-            ? tr`В Foundry на этом компьютере модуля Skald нет. Программа может поставить модуль ${local.bundled} в папку ${local.dir}.`
+            ? tr`Foundry на этом компьютере не имеет модуля Skald. Программа может установить модуль ${local.bundled} в папку ${local.dir}.`
             : older
-              ? tr`Модуль в Foundry на этом компьютере — ${local.installed}, а программа принесла ${local.bundled}.`
+              ? tr`Версия модуля в Foundry: ${local.installed}. Программа имеет версию модуля ${local.bundled}.`
               : newerVersion(local.installed, local.bundled)
-                ? tr`Модуль в Foundry (${local.installed}) новее программы (${local.bundled}): обновите программу.`
+                ? tr`Модуль в Foundry (${local.installed}) новее программы (${local.bundled}). Обновите программу.`
                 : tr`Модуль в Foundry на этом компьютере — ${local.installed}, как у программы.`}
         </p>
         {older && (
@@ -232,7 +256,7 @@ function ModuleStatus({ info, btn }: { info: ServerInfo | null; btn: string }) {
     );
   }
   if (live && newerVersion(info.version, live)) {
-    return <p className="mt-3 text-xs text-[#e8c98a]">{tr`Модуль Skald в Foundry — ${live}, программа — ${info.version}. Обновите модуль в самом Foundry: на экране настройки, вкладка «Модули» → «Обновить».`}</p>;
+    return <p className="mt-3 text-xs text-[#e8c98a]">{tr`Версия модуля в Foundry: ${live}. Версия программы: ${info.version}. Обновите модуль в Foundry: экран настройки, вкладка «Модули» → «Обновить».`}</p>;
   }
   return null;
 }
@@ -300,7 +324,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
     setError(null);
     try {
       const r = await api.saveSettings(s);
-      if (r.moved) useStore.setState({ notice: tr`Готовые треки перенесены в новую папку Data: ${r.moved} ${plural(r.moved, 'файл|файла|файлов')}, конвертировать заново не нужно` });
+      if (r.moved) useStore.setState({ notice: tr`Skald перенёс готовые треки в новую папку Data: ${r.moved} ${plural(r.moved, 'файл|файла|файлов')}. Он не готовит их ещё раз` });
       const portChanged = info && s.port !== info.port;
       if (portChanged) setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${s.port}/`; }, 1500);
       else onClose();
@@ -314,7 +338,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
   const restore = async (file: File) => {
     try {
       const r = await api.importLibrary(JSON.parse(await file.text()));
-      useStore.setState({ notice: tr`Восстановлено треков: ${r.restored}${r.notFound ? tr` (не нашлось: ${r.notFound})` : ''}; плейлистов добавлено: ${r.playlistsAdded}; проектов пэдов: ${r.projectsAdded.length}` });
+      useStore.setState({ notice: tr`Восстановлено треков: ${r.restored}${r.notFound ? tr` (не нашлось: ${r.notFound})` : ''}. Добавлено плейлистов: ${r.playlistsAdded}. Добавлено проектов пэдов: ${r.projectsAdded.length}` });
     } catch (e) {
       setError(e instanceof SyntaxError ? tr('Файл не читается как JSON') : (e as Error).message);
     }
@@ -336,7 +360,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
     <Dialog onClose={onClose} dirty={dirty} labelledBy="settings-title" panelClass="flex h-[46rem] max-h-full w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 id="settings-title" className="font-display text-sm font-semibold uppercase tracking-wider text-ink-2">{tr('Настройки')}</h2>
-        {onSetup && <button type="button" onClick={onSetup} className="ml-auto mr-2 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">{tr('Мастер первого запуска')}</button>}
+        {onSetup && <button type="button" onClick={onSetup} className="ml-auto mr-2 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">{tr('Первый запуск')}</button>}
         <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}>✕</button>
       </div>
 
@@ -365,7 +389,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
           </div>
         ) : !s ? <p className="px-4 py-6 text-sm text-ink-3">{tr('Загрузка…')}</p> : tab === 'library' ? (
           <div className="space-y-6 px-4 py-4">
-            <Section title={tr('Папки с музыкой')} hint={tr('Только чтение: файлы в них не меняются. Новые треки подхватываются сами.')}>
+            <Section title={tr('Папки с музыкой')} hint={tr('Skald только читает эти папки и не меняет файлы. Новые треки он находит сам.')}>
               <ul className="mb-2 space-y-1.5">
                 {s.sourceDirs.map((d) => (
                   <li key={d} className="flex items-center gap-2 rounded-md border border-line bg-panel-2 px-3 py-2 text-sm">
@@ -383,7 +407,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
 
             <RemovedTracks btn={btn} />
 
-            <Section title={s.delivery === 'upload' ? tr('Готовые треки на этом компьютере') : tr('Готовые треки в Foundry Data')} hint={s.delivery === 'upload' ? tr('Копии для загрузки в Foundry. Файлы, уже загруженные на сервер, отсюда не удаляются.') : tr('Копии, которые Skald сделал для игроков.')}>
+            <Section title={s.delivery === 'upload' ? tr('Готовые треки на этом компьютере') : tr('Готовые треки в Foundry Data')} hint={s.delivery === 'upload' ? tr('Копии для загрузки в Foundry. Если вы удалите их здесь, файлы на сервере останутся.') : tr('Копии, которые Skald сделал для игроков.')}>
               {cache ? (
                 <div className="space-y-2 text-sm">
                   <p className="text-ink-2">{tr`Всего: ${cache.files} ${plural(cache.files, 'файл|файла|файлов')}, ${mb(cache.bytes)}.`}</p>
@@ -404,7 +428,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
           </div>
         ) : tab === 'foundry' ? (
           <div className="space-y-6 px-4 py-4">
-            <Section title={tr('Где работает Foundry')} hint={tr('От этого зависит, как готовые треки попадают к игрокам. При смене готовые треки переезжают сами — конвертировать заново не придётся.')}>
+            <Section title={tr('Где работает Foundry')} hint={tr('Путь треков к игрокам зависит от этого выбора. Если вы измените выбор, Skald сам перенесёт готовые треки.')}>
               <DeliveryChoice s={s} onChange={setS} />
             </Section>
 
@@ -417,7 +441,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
             </Section>
 
             {info?.lanUrls.length ? (
-              <Section title={tr('Пульт на телефоне')} hint={tr('Откройте в браузере телефона, подключённого к той же Wi-Fi сети. Из интернета и через VPN пульт недоступен.')}>
+              <Section title={tr('Пульт на телефоне')} hint={tr('Подключите телефон к той же сети Wi-Fi. Потом откройте этот адрес в браузере телефона. Пульт не работает из интернета и через VPN.')}>
                 <ul className="text-sm">{(info.lanUrls.some((u) => u.includes('//192.168.')) ? info.lanUrls.filter((u) => u.includes('//192.168.')) : info.lanUrls).map((u) => <li key={u} className="font-mono">{u}</li>)}</ul>
               </Section>
             ) : null}
@@ -429,14 +453,14 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
                 <input type="checkbox" checked={checkUpdates} onChange={(e) => { setUpdatesEnabled(e.target.checked); setCheckUpdates(e.target.checked); }} />
                 {tr('Раз в день проверять на GitHub, не вышла ли новая версия')}
               </label>
-              <p className="mt-1 text-xs text-ink-3">{trx('Больше программа никуда ничего не отправляет. Все версии — на странице {0}.', <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(e) => { if (desktop) { e.preventDefault(); void desktop.openExternal(`${REPO_URL}/releases`); } }} className="underline underline-offset-2 hover:text-ink">{tr('выпусков на GitHub')}</a>)}</p>
+              <p className="mt-1 text-xs text-ink-3">{trx('Skald не отправляет другие данные. Все версии есть на странице {0}.', <a href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(e) => { if (desktop) { e.preventDefault(); void desktop.openExternal(`${REPO_URL}/releases`); } }} className="underline underline-offset-2 hover:text-ink">{tr('выпусков на GitHub')}</a>)}</p>
               {desktop?.update && (
                 <button type="button" onClick={() => useStore.setState({ updateOpen: true })} className={`${btn} mt-2`}>{tr('Проверить обновления')}</button>
               )}
               <ModuleStatus info={info} btn={btn} />
             </Section>
 
-            <Section title={tr('Резервная копия')} hint={tr('Теги, метки, правки свойств треков, плейлисты и пэды — в одном файле. Кроме того, программа сама каждый день сохраняет копию базы (последние две недели).')}>
+            <Section title={tr('Резервная копия')} hint={tr('Один файл с тегами, метками, свойствами треков, плейлистами и пэдами. Программа также каждый день сохраняет копию базы. Она хранит копии за две недели.')}>
               <div className="flex flex-wrap gap-2">
                 <a href={api.libraryExportUrl()} download className={btn}>{tr('Сохранить копию…')}</a>
                 <button type="button" onClick={() => fileRef.current?.click()} className={btn}>{tr('Восстановить из файла…')}</button>
@@ -446,7 +470,7 @@ export function SettingsDialog({ info, onClose, onSetup }: { info: ServerInfo | 
             </Section>
 
             {desktop?.openFolder && (
-              <Section title={tr('Журнал работы')} hint={tr('Если что-то пошло не так, приложите отсюда файл за нужный день.')}>
+              <Section title={tr('Журнал работы')} hint={tr('Если есть ошибка, приложите к сообщению файл за тот день.')}>
                 <button type="button" onClick={() => void desktop!.openFolder!('logs')} className={btn}>{tr('Открыть папку логов')}</button>
               </Section>
             )}

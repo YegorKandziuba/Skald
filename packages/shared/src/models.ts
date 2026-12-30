@@ -38,6 +38,10 @@ export interface Track {
   kind: TrackKind;
   playback: PlaybackMode;
   cueStartSec: number;
+  /** An ambience layer repeats only this part, its end flowing into its beginning; null: the whole file. */
+  loopArea: LoopArea | null;
+  /** The separate copy of that part (tracks over ten minutes only); until it is ready, the whole file plays. */
+  loopCopy: 'making' | 'ready' | 'error' | null;
   gainOffsetDb: number;
   /** While this track plays as a sound effect, music and ambience dip (auto-ducking). */
   duck: boolean;
@@ -58,6 +62,44 @@ export interface Track {
   tags: string[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** A part of a track, in seconds from its beginning. */
+export interface LoopArea { start: number; end: number }
+
+/** The shortest part of an ambience track that may repeat. */
+export const LOOP_AREA_MIN_SEC = 1;
+
+/**
+ * Foundry streams tracks longer than this instead of keeping them in memory. A part of such a track cannot be looped
+ * by the module: Skald makes a separate copy of that part, already joined end to start.
+ */
+export const LONG_TRACK_SEC = 600;
+
+/**
+ * The part an ambience layer repeats; null: the whole file (also for music, sounds and layers that play once).
+ * A file replaced by a shorter one keeps what is left of the part.
+ */
+export function layerArea(t: Pick<Track, 'kind' | 'playback' | 'loopArea' | 'durationSec'>): LoopArea | null {
+  if (t.kind !== 'ambience' || t.playback !== 'loop' || !t.loopArea) return null;
+  const { start } = t.loopArea;
+  const end = Math.min(t.loopArea.end, t.durationSec ?? t.loopArea.end);
+  return end - start >= LOOP_AREA_MIN_SEC ? { start, end } : null;
+}
+
+/** How long the end of a layer's part flows into its beginning, at most. */
+const LAYER_SEAM_SEC = 1.5;
+
+/**
+ * The seam of a repeated part: how long it is, and what it is made of. The sound that follows the part's end fades out
+ * under its beginning ("after"); when too little follows, the sound before the beginning fades in under the end
+ * ("before"). The Foundry module joins loops by the same rule (loop.ts), so a layer sounds the same either way.
+ */
+export function layerSeam(a: LoopArea, duration: number): { sec: number; from: 'after' | 'before' } {
+  // A little less than there is: the decoded sound may be some milliseconds shorter than the file says.
+  const spare = Math.max(duration - a.end, a.start) - 0.02;
+  const sec = Math.max(0, Math.min(LAYER_SEAM_SEC, (a.end - a.start) / 3, spare));
+  return { sec, from: duration - a.end >= sec ? 'after' : 'before' };
 }
 
 /** How loud a track is played: the user's own gain plus the correction of a Foundry file played as it is. */
@@ -128,6 +170,7 @@ export interface TrackPatch {
   kind?: TrackKind;
   playback?: PlaybackMode;
   cueStartSec?: number;
+  loopArea?: LoopArea | null;
   gainOffsetDb?: number;
   duck?: boolean;
   /** A sound from Foundry: play Foundry's own file as it is (true) or a Skald copy (false). */

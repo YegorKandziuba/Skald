@@ -10,7 +10,7 @@ import { plural, tr } from './i18n.ts';
 import { confirmDeleteFolder, playlistFolderMenu, playlistMenu, TOO_DEEP } from './playlistMenus.ts';
 import { buildPlaylistTree, canMoveFolder, countUnder, pathLabel, pathOf, playlistsUnder, type FolderNode, type PlaylistTree } from './playlistTree.ts';
 import { useStore } from './store.ts';
-import { Cover, Icon, Placeholder } from './ui.tsx';
+import { Equalizer, Icon, Mosaic } from './ui.tsx';
 import { usePref } from './util.ts';
 
 const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
@@ -80,6 +80,8 @@ const folderTitle = (n: FolderNode) => `${n.folder.name} · ${countUnder(n)} ${p
 
 export interface ShelfProps {
   tree: PlaylistTree;
+  /** The library, for the covers. */
+  byId: Map<string, Track>;
   closed: Set<number>;
   toggle: (folderId: number) => void;
   /** The folder whose name is being typed (a new one starts like this). */
@@ -104,19 +106,28 @@ export function ShelfToolbar({ view, setView, folderId, folderFull, onCreated, o
   setView: (v: 'list' | 'grid') => void; onCreated: (id: number) => void; onNewFolder: () => void; onImport: () => void;
 }) {
   const foundryOn = useStore((s) => s.foundry.connected);
-  const [name, setName] = useState('');
+  /** The name being typed; null: the button is shown. */
+  const [name, setName] = useState<string | null>(null);
   const create = async () => {
-    try { const p = await api.createPlaylist(name.trim() || tr('Новый плейлист'), [], folderId); setName(''); onCreated(p.id); } catch (e) { fail(e); }
+    const typed = name?.trim();
+    setName(null);
+    try { const p = await api.createPlaylist(typed || tr('Новый плейлист'), [], folderId); onCreated(p.id); } catch (e) { fail(e); }
   };
-  const tool = 'inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-line px-2 text-xs text-ink-2 hover:text-ink disabled:opacity-40';
-  const seg = (on: boolean) => `grid size-8 place-items-center rounded-md border ${on ? 'border-ink-3 bg-panel-2 text-ink' : 'border-line text-ink-3 hover:text-ink'}`;
-  const input = (
-    <div className="flex min-w-0 gap-2">
-      <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} placeholder={folderId === null ? tr('Новый плейлист') : tr('Новый плейлист в этой папке')} aria-label={tr('Название нового плейлиста')}
-        className="min-w-0 flex-1 rounded-md border border-line bg-bg px-3 py-1.5 text-sm outline-none focus:border-ink-3" />
-      <button type="button" onClick={() => void create()} className="shrink-0 rounded-md bg-ink px-3 text-sm font-semibold text-bg" aria-label={tr('Создать плейлист')}>+</button>
-    </div>
-  );
+  const tool = 'pl-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs text-ink-2 hover:bg-ink/10 hover:text-ink disabled:opacity-40';
+  const seg = (on: boolean) => `pl-btn grid size-8 place-items-center rounded-full ${on ? 'bg-ink/10 text-ink' : 'text-ink-3 hover:text-ink'}`;
+  const input = name === null
+    ? (
+      <button type="button" onClick={() => setName('')} title={folderId === null ? undefined : tr('Новый плейлист в этой папке')}
+        className="pl-new flex h-10 w-full items-center justify-center gap-2 rounded-full bg-ink/10 text-sm text-ink hover:bg-ink/15"><Icon name="plus" className="size-5" />{tr('Новый плейлист')}</button>
+    )
+    : (
+      <div className="pl-search flex h-10 min-w-0 items-center gap-1 rounded-full bg-ink/10 pr-1 pl-4 outline-2 outline-ink-3">
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={tr('Название плейлиста')} aria-label={tr('Название нового плейлиста')}
+          onKeyDown={(e) => { if (e.key === 'Enter') void create(); if (e.key === 'Escape') { e.stopPropagation(); setName(null); } }} onBlur={() => { if (!name.trim()) setName(null); }}
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-3" />
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void create()} className="pl-play small grid size-8 shrink-0 place-items-center rounded-full bg-ink text-bg" aria-label={tr('Создать плейлист')} title={tr('Создать плейлист')}><Icon name="check" /></button>
+      </div>
+    );
   const tools = (
     <>
       <button type="button" disabled={!foundryOn} onClick={onImport} title={foundryOn ? tr('Перенести плейлисты из мира Foundry') : tr('Foundry не подключён')} className={`${tool} flex-1 justify-center`}>
@@ -132,7 +143,7 @@ export function ShelfToolbar({ view, setView, folderId, folderFull, onCreated, o
       </span>
     </>
   );
-  return <div className="space-y-2 p-3">{input}<div className="flex items-center gap-1.5">{tools}</div></div>;
+  return <div className="space-y-2 p-3">{input}<div className="flex items-center gap-0.5">{tools}</div></div>;
 }
 
 /**
@@ -163,7 +174,7 @@ function FolderHeader({ node, props, page }: { node: FolderNode | null; props: S
     }));
   };
   return (
-    <div onContextMenu={menu} {...drop} className={`group flex min-w-0 items-center gap-1 rounded-lg px-1 ${over ? 'bg-ok/10 ring-2 ring-ok' : ''}`}>
+    <div onContextMenu={menu} {...drop} className={`pl-folderhead group flex min-w-0 items-center gap-1 rounded-lg px-1 ${over ? 'bg-ok/10 ring-2 ring-ok' : ''}`}>
       {!folder && <span className="flex-1 py-1.5 text-xs font-semibold text-ink-3">{tr('Без папки')}</span>}
       {folder && renaming && (
         <input autoFocus defaultValue={folder.name} maxLength={80} aria-label={tr('Название папки')}
@@ -199,26 +210,35 @@ function FolderHeader({ node, props, page }: { node: FolderNode | null; props: S
   );
 }
 
+/** A playlist in the column: its cover, what it holds, and a play button under the pointer. */
 function PlaylistRow({ p, props }: { p: Playlist; props: ShelfProps }) {
   const [over, setOver] = useState(false);
   const openMenu = useMenu((s) => s.open);
+  const send = useStore((s) => s.send);
+  const foundryOn = useStore((s) => s.foundry.connected);
   const live = props.live === p.id;
   return (
-    <li className={`group flex items-center rounded-lg ${over ? 'ring-2 ring-ok' : ''}`}
+    <li className={`group relative rounded-lg ${over ? 'ring-2 ring-ok' : ''}`}
       onContextMenu={(e) => openMenu(e, `${p.name} · ${p.trackIds.length} ${trackWord(p.trackIds.length)}`, playlistMenu(p.id, { open: () => props.onOpen(p.id), onDelete: props.onDelete }))}
       onDragOver={(e) => { if (carriesTracks(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { if (!carriesTracks(e)) return; e.preventDefault(); setOver(false); const ids = droppedTracks(e); if (ids.length) props.onDropTracks(p.id, ids); }}>
       <button type="button" onClick={() => props.onOpen(p.id)} draggable onDragStart={(e) => dragPlaylist(e, p.id, p.name)} title={tr('Перетащите на папку, чтобы переложить, или на комнату, чтобы включить там')}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left ${props.openId === p.id ? 'bg-panel-2 text-ink' : 'text-ink-2 hover:bg-panel-2/60'}`}>
-        <span className={`grid size-7 shrink-0 place-items-center rounded-md ${live ? 'bg-ok/20 text-ok' : 'bg-panel-2 text-ink-3'}`}><Icon name={live ? 'play' : 'list'} className="size-3.5" /></span>
-        <span className="min-w-0">
-          <span className="block truncate text-sm">{p.name}</span>
-          <span className="block text-xs text-ink-3">{p.trackIds.length} {trackWord(p.trackIds.length)} · {p.mode === 'auto' ? tr('автомикс') : tr('вручную')}</span>
+        aria-current={props.openId === p.id ? 'true' : undefined}
+        className={`pl-item flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left ${props.openId === p.id ? 'bg-ink/10 text-ink' : 'text-ink-2 hover:bg-ink/5'}`}>
+        <span className="pl-art relative size-9 shrink-0 overflow-hidden rounded-md">
+          <Mosaic ids={p.trackIds} byId={props.byId} name={p.name} px={36} single />
+          {live && <span className="absolute inset-0 grid place-items-center bg-black/60 text-ok"><Equalizer still /></span>}
+        </span>
+        <span className="min-w-0 flex-1 group-focus-within:pr-8 group-hover:pr-8">
+          <span className={`pl-title block truncate text-sm ${live ? 'text-ok' : ''}`}>{p.name}</span>
+          <span className="pl-sub block truncate text-xs font-normal text-ink-3">{p.trackIds.length} {trackWord(p.trackIds.length)}, {p.mode === 'auto' ? tr('автомикс') : tr('вручную')}</span>
         </span>
       </button>
-      <button type="button" onClick={() => props.onDelete(p)} aria-label={tr`Удалить плейлист ${p.name}`} className="ml-1 hidden size-7 place-items-center rounded-md text-ink-3 hover:text-err group-hover:grid">
-        <Icon name="close" className="size-3.5" />
-      </button>
+      {!live && (
+        <button type="button" disabled={!foundryOn || !p.trackIds.length} onClick={() => send({ type: 'cmd.queue.start', playlistId: p.id })} aria-label={tr`Играть плейлист ${p.name}`}
+          title={!foundryOn ? tr('Foundry не подключён') : p.shuffle ? tr('Играть через деки вперемешку, начиная с любого трека') : tr('Играть через деки с первого трека')}
+          className="pl-play small absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full bg-ink text-bg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:hidden pointer-coarse:hidden"><Icon name="play" /></button>
+      )}
     </li>
   );
 }
@@ -233,7 +253,7 @@ function FolderBlock({ node, props }: { node: FolderNode; props: ShelfProps }) {
         <div className="ml-2.5 border-l border-line/70 pl-1">
           {node.children.map((c) => <FolderBlock key={c.folder.id} node={c} props={props} />)}
           {node.playlists.length > 0 && <ul>{node.playlists.map((p) => <PlaylistRow key={p.id} p={p} props={props} />)}</ul>}
-          {!node.children.length && !node.playlists.length && <p className="px-3 py-1.5 text-xs text-ink-3">{tr('Пусто: перетащите сюда плейлист или нажмите «+»')}</p>}
+          {!node.children.length && !node.playlists.length && <p className="px-3 py-1.5 text-xs text-ink-3">{tr('Папка пуста. Перетащите сюда плейлист или нажмите «+»')}</p>}
         </div>
       )}
     </div>
@@ -246,7 +266,7 @@ export function ShelfList(props: ShelfProps) {
   const total = tree.loose.length + tree.flat.reduce((n, f) => n + f.playlists.length, 0);
   const rows = (list: Playlist[]) => <ul>{list.map((p) => <PlaylistRow key={p.id} p={p} props={props} />)}</ul>;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+    <div className="pl-shelflist min-h-0 flex-1 overflow-y-auto px-2 pb-3">
       {tree.roots.map((n) => <FolderBlock key={n.folder.id} node={n} props={props} />)}
       {tree.roots.length > 0
         ? (
@@ -257,43 +277,24 @@ export function ShelfList(props: ShelfProps) {
           </div>
         )
         : rows(tree.loose)}
-      {!total && <p className="px-2 py-6 text-center text-sm text-ink-3">{tr('Плейлистов пока нет. Впишите название и нажмите «+» или импортируйте их из Foundry.')}</p>}
+      {!total && <p className="px-2 py-6 text-center text-sm text-ink-3">{tr('Плейлистов нет. Нажмите «Новый плейлист». Вы можете также импортировать плейлисты из Foundry.')}</p>}
     </div>
   );
 }
 
-/** Up to four covers of different albums: a 2×2 mosaic, one big cover, or the name's colour. */
-function Mosaic({ ids, byId, name }: { ids: Iterable<string>; byId: Map<string, Track>; name: string }) {
-  const covers: Track[] = [];
-  const seen = new Set<string>();
-  for (const id of ids) {
-    const t = byId.get(id);
-    if (!t?.hasCover) continue;
-    const album = t.album || t.relDir;
-    if (seen.has(album)) continue;
-    seen.add(album);
-    covers.push(t);
-    if (covers.length === 4) break;
-  }
-  if (covers.length === 4) return <span className="grid aspect-square w-full grid-cols-2 grid-rows-2">{covers.map((t) => <Cover key={t.id} t={t} px={96} className="size-full min-h-0" />)}</span>;
-  if (covers[0]) return <Cover t={covers[0]} px={180} className="aspect-square w-full" />;
-  return <Placeholder seed={name} label={name} className="aspect-square w-full" />;
-}
-
 /** A folder as a tile: the covers of what is in it; a click opens it; a playlist or a folder dropped on it moves in. */
-function FolderTile({ node, props, byId, onOpen, onMenu }: {
-  node: FolderNode; props: ShelfProps; byId: Map<string, Track>; onOpen: () => void; onMenu: (e: MouseEvent) => void;
-}) {
+function FolderTile({ node, props, onOpen, onMenu }: { node: FolderNode; props: ShelfProps; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const { over, drop } = useDropInto(props.tree, node.folder.id);
-  const lists = [...playlistsUnder(node)];
+  const lists = useMemo(() => [...playlistsUnder(node)], [node]);
+  const ids = useMemo(() => lists.flatMap((p) => p.trackIds), [lists]);
   const live = props.live !== null && lists.some((p) => p.id === props.live);
   const subs = node.children.length;
   return (
     <button type="button" onClick={onOpen} onContextMenu={onMenu} aria-label={tr`Открыть папку ${node.folder.name}`} title={node.folder.name}
       draggable onDragStart={(e) => dragFolder(e, node.folder.id, node.folder.name)} onDragEnd={endFolderDrag} {...drop}
-      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-panel text-left transition ${live ? 'border-ok' : 'border-line hover:border-ink-3'} ${over ? 'ring-2 ring-ok' : ''}`}>
+      className={`pl-tile flex min-w-0 flex-col overflow-hidden rounded-xl border bg-panel text-left transition ${live ? 'border-ok' : 'border-line hover:border-ink-3'} ${over ? 'ring-2 ring-ok' : ''}`}>
       <span className="relative block">
-        <Mosaic ids={(function* () { for (const p of lists) yield* p.trackIds; })()} byId={byId} name={node.folder.name} />
+        <Mosaic ids={ids} byId={props.byId} name={node.folder.name} />
         <span className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-md bg-bg/75 text-ink-2"><Icon name="folder" className="size-3.5" /></span>
         {live && <span className="absolute bottom-1.5 left-1.5 rounded-md bg-ok px-1.5 py-0.5 text-[11px] font-semibold text-bg">{tr('Играет')}</span>}
       </span>
@@ -310,13 +311,11 @@ function FolderTile({ node, props, byId, onOpen, onMenu }: {
 
 /** Folders as tiles, two to a row in the column. */
 function FolderTiles({ nodes, props, setFolder }: { nodes: FolderNode[]; props: ShelfProps; setFolder: (id: number | null) => void }) {
-  const tracks = useStore((s) => s.tracks);
   const openMenu = useMenu((s) => s.open);
-  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">
       {nodes.map((n) => (
-        <FolderTile key={n.folder.id} node={n} props={props} byId={byId} onOpen={() => setFolder(n.folder.id)}
+        <FolderTile key={n.folder.id} node={n} props={props} onOpen={() => setFolder(n.folder.id)}
           onMenu={(e) => openMenu(e, folderTitle(n), playlistFolderMenu(n.folder.id, {
             open: { label: tr('Открыть'), run: () => setFolder(n.folder.id) },
             addIn: () => props.onAddIn(n.folder.id),
@@ -359,14 +358,14 @@ function FolderPage({ node, props, setFolder }: { node: FolderNode; props: Shelf
       <div className="flex min-w-0 items-center gap-1 px-2">
         <button type="button" onClick={() => setFolder(parent?.folder.id ?? null)} {...back.drop}
           aria-label={parent ? tr`Назад в папку ${parent.folder.name}` : tr('Ко всем папкам')}
-          title={tr('Назад. Перетащите сюда плейлист или папку, чтобы переложить их на уровень выше')}
+          title={tr('Назад. Чтобы переложить плейлист или папку на уровень выше, перетащите их сюда')}
           className={`grid size-8 shrink-0 place-items-center rounded-md border hover:text-ink ${back.over ? 'border-ok bg-ok/10 text-ok' : 'border-line text-ink-2'}`}><Icon name="back" /></button>
         <div className="min-w-0 flex-1"><FolderHeader node={node} props={props} page /></div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
+      <div className="pl-shelflist min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
         {node.children.length > 0 && <div className="px-1 pb-2"><FolderTiles nodes={node.children} props={props} setFolder={setFolder} /></div>}
         <ul>{node.playlists.map((p) => <PlaylistRow key={p.id} p={p} props={props} />)}</ul>
-        {!node.playlists.length && !node.children.length && <p className="px-2 py-4 text-xs text-ink-3">{tr('В папке пока пусто. Нажмите «+», чтобы создать здесь плейлист, или перетащите готовый на плитку папки.')}</p>}
+        {!node.playlists.length && !node.children.length && <p className="px-2 py-4 text-xs text-ink-3">{tr('Папка пуста. Чтобы создать в ней плейлист, нажмите «+». Вы можете также перетащить плейлист на плитку папки.')}</p>}
       </div>
     </div>
   );
@@ -377,12 +376,12 @@ export function ShelfTiles({ props, folderId, setFolder }: { props: ShelfProps; 
   const { tree } = props;
   const node = folderId === null ? undefined : tree.byId.get(folderId);
   if (node) return <FolderPage node={node} props={props} setFolder={setFolder} />;
-  if (!tree.roots.length && !tree.loose.length) return <p className="px-4 py-6 text-center text-sm text-ink-3">{tr('Плейлистов пока нет. Впишите название и нажмите «+» или импортируйте их из Foundry.')}</p>;
+  if (!tree.roots.length && !tree.loose.length) return <p className="px-4 py-6 text-center text-sm text-ink-3">{tr('Плейлистов нет. Нажмите «Новый плейлист». Вы можете также импортировать плейлисты из Foundry.')}</p>;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+    <div className="pl-shelflist min-h-0 flex-1 overflow-y-auto px-3 pb-3">
       {tree.roots.length
         ? <FolderTiles nodes={tree.roots} props={props} setFolder={setFolder} />
-        : <p className="rounded-lg border border-dashed border-line px-3 py-3 text-xs text-ink-3">{tr('Папок пока нет. Создайте первую кнопкой с папкой вверху и перетащите в неё плейлисты.')}</p>}
+        : <p className="rounded-lg border border-dashed border-line px-3 py-3 text-xs text-ink-3">{tr('Папок нет. Чтобы создать папку, нажмите кнопку с папкой вверху. Потом перетащите в неё плейлисты.')}</p>}
       {tree.loose.length > 0 && (
         <div className="-mx-1 mt-3">
           {tree.roots.length > 0 && <FolderHeader node={null} props={props} />}

@@ -2,19 +2,21 @@
 
 *По-русски — [ниже](#по-русски).*
 
-A theme changes how the console looks: colours, backgrounds, fonts, shapes. It is a folder with two files. It needs
-no programming, no build and no developer tools: Skald shows every change the moment you save a file.
+A theme changes the appearance of the console: colors, backgrounds, fonts and shapes. A theme is a folder with two files. You do not write a program. The console shows each change when you save a file.
 
-## Start
+## Make a theme
 
-1. In Skald open **Settings → Your own themes and languages → Make a theme**, give it a name.
-   Skald makes the folder from the template, switches the console to the new theme and opens the folder.
-   *(Or copy [templates/theme](../templates/theme) from this repository into the themes folder: its path is shown
-   in the same section of the settings.)*
-2. Open `theme.json` in any text editor and change the colours. Save: the console changes at once.
-3. For more, write CSS in `theme.css`.
+1. Open "Settings" → "Appearance" → "Your own themes and languages".
+2. Click "Make a theme".
+3. Enter the name of the theme. Skald makes a folder, turns on the theme and opens the folder.
+4. Open `theme.json` in a text editor.
+5. Change the colors.
+6. Save the file. The console shows the change immediately.
+7. If you know CSS, add your styles to `theme.css`.
 
-## theme.json
+You can also copy the folder [templates/theme](../templates/theme) from this repository. Put it into the folder of themes. The settings show the path to this folder.
+
+## The file theme.json
 
 ```json
 {
@@ -29,36 +31,50 @@ no programming, no build and no developer tools: Skald shows every change the mo
 }
 ```
 
-| Field | What it is |
+| Field | Function |
 |---|---|
-| `name`, `authors`, `version`, `hint` | Shown in the theme list and in the settings. |
-| `base` | The built-in theme yours is drawn over: `classic` (calm panels), `studio` (DJ hardware: jogs, knobs, LED meters) or `fantasy` (leather and brass). The base gives the layout and the controls. |
-| `colors` | The console's colours. Any you leave out stay as in the base. |
-| `fonts` | Font files in the folder; use them in `theme.css` by their `family`. `.woff2` is best. |
-| `css` | Your style file (optional). |
+| `name`, `authors`, `version`, `hint` | The settings show these texts in the list of themes. |
+| `base` | The built-in theme below your theme. It gives the layout and the controls. |
+| `colors` | The colors of the console. A color that you do not write stays as in the base. |
+| `fonts` | The font files in the folder. In `theme.css`, use a font by its `family`. The best format is `.woff2`. |
+| `css` | The file with your styles. It is not mandatory. |
 
-Colours (any CSS colour: `#0b0f14`, `rgb(…)`, `oklch(…)`):
+The base can be one of four themes:
 
-| Key | Used for |
+- `classic` has calm panels.
+- `studio` is DJ equipment with jogs, knobs and LED meters.
+- `fantasy` is leather and brass.
+- `rift` is black stone with light in its cracks.
+
+If your theme changes only colors, use `classic`. In the other bases, the metal, the leather and the stone keep their colors. To change them, use `theme.css`.
+
+## Colors
+
+You can write a color in any CSS format: `#0b0f14`, `rgb(…)` or `oklch(…)`.
+
+| Key | Function |
 |---|---|
-| `bg`, `panel`, `panel2` | Page background; panels and windows; raised parts inside them |
-| `line` | Borders |
-| `ink`, `ink2`, `ink3` | Text: main, secondary, dim |
-| `deckA`, `deckB` | Deck A and B: waveforms, rings, labels |
-| `music`, `ambience`, `sfx` | The three kinds of sound: pads, tags, buses |
-| `ok`, `warn`, `err` | Status: fine, attention, error |
+| `bg` | The background of the page |
+| `panel`, `panel2` | The panels and windows, and the raised parts in them |
+| `line` | The borders |
+| `ink`, `ink2`, `ink3` | The text: primary, secondary and dim |
+| `deckA`, `deckB` | Deck A and deck B: waveform, ring and labels |
+| `music`, `ambience`, `sfx` | The three types of sound: music, ambience and sounds |
+| `ok`, `warn`, `err` | The status: correct, caution and error |
 
-On the `studio` and `fantasy` bases the hardware itself (metal, leather, brass) keeps its materials: the colours
-change the decks, the kinds of sound, the text and the windows, and the hardware's surfaces are restyled in
-`theme.css`. For a theme that is mostly about colour, `classic` is the easiest base.
+In `theme.css`, the same colors are variables:
 
-In CSS these are the variables `--color-bg`, `--color-panel`, `--color-panel-2`, `--color-line`, `--color-ink`,
-`--color-ink-2`, `--color-ink-3`, `--color-deck-a`, `--color-deck-b`, `--color-music`, `--color-ambience`,
-`--color-sfx`, `--color-ok`, `--color-warn`, `--color-err`, and the fonts are `--font-sans` and `--font-display`.
+- `--color-bg`, `--color-panel`, `--color-panel-2`, `--color-line`
+- `--color-ink`, `--color-ink-2`, `--color-ink-3`
+- `--color-deck-a`, `--color-deck-b`
+- `--color-music`, `--color-ambience`, `--color-sfx`
+- `--color-ok`, `--color-warn`, `--color-err`
 
-## theme.css
+The variables of the fonts are `--font-sans` and `--font-display`.
 
-Start every rule with `[data-skin]`: the rule then wins over the base theme's own rule for the same thing.
+## The file theme.css
+
+Start each rule with `[data-skin]`. Then your rule replaces the rule of the base theme.
 
 ```css
 [data-skin] body { background: url("images/wood.webp") center / cover; }
@@ -66,51 +82,202 @@ Start every rule with `[data-skin]`: the rule then wins over the base theme's ow
 [data-skin] .st-pad { border-radius: 14px; }
 ```
 
-To find what to style, open the console in Chrome or Edge (`http://localhost:30100`), right-click the part →
-**Inspect**. The parts of the hardware console (bases `studio` and `fantasy`) are named `.st-…`: `.st-deck` a deck,
-`.st-ring` the jog ring, `.st-display` a deck's screen, `.st-knob` a knob, `.st-xfader` the crossfader,
-`.st-pad` a pad, `.st-btn` a button, `.st-led` a lamp, `.st-panic` the panic stop, `.st-header` the top bar,
-`.st-rtable` / `.st-rdeck` the table and the rooms. These names stay from version to version; the rest of the page
-(the library, the settings) is styled through the colour variables.
+To find the name of a part:
 
-**Not allowed**, so that a theme can never track or slow anyone: nothing from the internet (`url(https://…)`,
-`@import`): put pictures and fonts in the folder and use relative paths. Scripts are not loaded. A theme that breaks
-this shows its colours only, and the settings say why.
+1. Open the console in Chrome or Edge: `http://localhost:30100`.
+2. Right-click the part.
+3. Select "Inspect".
+
+These names stay the same in each version. The names `.st-…` are in all the bases:
+
+| Name | Part |
+|---|---|
+| `.st-header` | The top bar |
+| `.st-deck`, `.st-display` | A deck and its screen |
+| `.st-ring` | The ring of the jog |
+| `.st-knob`, `.st-xfader` | A knob and the crossfader |
+| `.st-pad` | A pad |
+| `.st-btn`, `.st-led` | A button and a lamp |
+| `.st-panic` | The button "Panic stop" |
+| `.st-rtable`, `.st-rdeck` | The table and a room |
+| `.pl-cover`, `.pl-name` | The cover and the name of a playlist |
+| `.pl-play`, `.pl-round` | The large button and the round buttons of a playlist |
+| `.pl-well`, `.pl-row` | The frame of the track list and a track in it |
+| `.pl-item` | A playlist in the left column |
+| `.dlg`, `.ctx`, `.pop` | A window, a right-click menu and a small pop-up window |
+
+The library and the settings do not have such names. Change them with the color variables.
+
+> **CAUTION.** Do not put `isolation`, `transform` or `filter` on `.st-module` or `.st-deck`. The windows that open from a deck go below the other panels.
+
+## What a theme cannot do
+
+- A theme cannot load files from the internet. Skald does not accept `url(https://…)` and `@import`.
+- A theme cannot start scripts.
+
+Put the pictures and the fonts into the folder of the theme. Use relative paths. If a theme does not obey these rules, Skald shows only its colors. The settings show the cause.
 
 ## Speed
 
-The console runs during a game, often on a laptop that also runs Foundry, and on phones. Skald's own themes keep
-these rules, and so should yours:
+The console operates during a game, frequently on a laptop together with Foundry. Obey these rules:
 
-- **Animate only `transform` and `opacity`.** Never `width`, `height`, `top/left`, `box-shadow`, `filter`,
-  `background` or colours: each frame of those is repainted by the processor.
-- **A glow is a separate layer** (a `::before`/`::after` with the shadow drawn once) whose `opacity` changes.
-- **No endless animations on large areas.** A slow spin of a small picture is fine; a pulsing full-screen gradient
-  is not.
-- **Blur** (`backdrop-filter`, `filter: blur`) only on small parts that do not move.
-- Big pictures: `.webp`, no larger than the screen.
+- Animate only `transform` and `opacity`. The processor draws each frame of all other animations.
+- Make a glow as a separate layer. Change only the `opacity` of this layer.
+- Do not animate large areas without an end. A small picture that turns slowly is satisfactory.
+- Use blur only on small parts that do not move.
+- Use `.webp` pictures. A picture must not be larger than the screen.
 
-Developers can measure a theme with `npm run perf` (see [the README](../README.md#для-разработчиков)): it reports
-repaints per second and processor time for each theme with a deck playing.
+The command `npm run perf` measures the load of each theme. The [README](../README.md#для-разработчиков) shows how to start Skald from its code.
 
-## Sharing
+## Send the theme to other GMs
 
-Zip the folder (right-click → Send to → Compressed folder) and send the `.zip`. Others install it in
-**Settings → Install from .zip…**. With the repository: `npm run addons -- zip path/to/theme` packs it and
-`npm run addons -- check path/to/theme` lists the problems.
+1. Pack the folder into a `.zip`.
+2. Send the `.zip`.
+3. The other GM opens "Your own themes and languages" in the settings.
+4. The other GM clicks "Install from .zip…".
 
-## По-русски
+In the repository, two commands help you:
 
-Тема — папка с файлами `theme.json` (название, основа, цвета) и `theme.css` (свои стили). Программировать не нужно:
-пульт показывает изменения сразу после сохранения файла.
+- `npm run addons -- check path/to/theme` shows the errors.
+- `npm run addons -- zip path/to/theme` makes the `.zip`.
 
-1. **Настройки → Свои темы и языки → Создать тему.** Skald создаст папку по шаблону, включит тему и откроет папку.
-2. В `theme.json` поменяйте цвета (таблица выше): `bg` — фон, `panel` — панели, `ink` — текст, `deckA`/`deckB` —
-   деки, `music`/`ambience`/`sfx` — виды звука. Основа `base`: `classic`, `studio` или `fantasy`. В «Студии» и
-   «Фэнтези» металл и кожа пульта остаются своими — их меняют в `theme.css`; для темы «про цвета» удобнее `classic`.
-3. Для большего — CSS в `theme.css`, каждое правило начинайте с `[data-skin]`. Что как называется, видно в Chrome:
-   правая кнопка на детали пульта → «Просмотреть код».
-4. Нельзя загружать что-либо из интернета: картинки и шрифты кладите в папку темы.
-5. Скорость: анимируйте только `transform` и `opacity`, свечение — отдельным слоем с меняющейся прозрачностью,
-   без бесконечных анимаций на больших площадях.
-6. Поделиться: запакуйте папку в `.zip`; её ставят в настройках кнопкой «Установить из .zip…».
+# По-русски
+
+Тема меняет вид пульта: цвета, фон, шрифты и формы. Тема — это папка с двумя файлами. Вы не пишете программу. Пульт показывает каждое изменение, когда вы сохраняете файл.
+
+## Как создать тему
+
+1. Откройте «Настройки» → «Внешний вид» → «Свои темы и языки».
+2. Нажмите «Создать тему».
+3. Впишите название темы. Skald создаст папку, включит тему и откроет папку.
+4. Откройте `theme.json` в текстовом редакторе.
+5. Измените цвета.
+6. Сохраните файл. Пульт сразу покажет изменение.
+7. Если вы знаете CSS, добавьте свои стили в `theme.css`.
+
+Вы можете также скопировать папку [templates/theme](../templates/theme) из этого репозитория. Положите её в папку тем. Настройки показывают путь к этой папке.
+
+## Файл theme.json
+
+```json
+{
+  "name": "Ночная таверна",
+  "authors": ["Ваше имя"],
+  "version": "1.0.0",
+  "base": "classic",
+  "hint": "Одна строка о теме",
+  "colors": { "bg": "#0b0f14", "panel": "#151c24", "deckA": "#6e9bd8" },
+  "fonts": [{ "family": "Tavern", "src": "fonts/Tavern.woff2", "weight": "400" }],
+  "css": "theme.css"
+}
+```
+
+| Поле | Назначение |
+|---|---|
+| `name`, `authors`, `version`, `hint` | Настройки показывают эти тексты в списке тем. |
+| `base` | Встроенная тема под вашей темой. Она даёт расположение и органы управления. |
+| `colors` | Цвета пульта. Цвет, который вы не указали, остаётся как в основе. |
+| `fonts` | Файлы шрифтов в папке. В `theme.css` указывайте шрифт по его `family`. Лучший формат — `.woff2`. |
+| `css` | Файл с вашими стилями. Он не обязателен. |
+
+Основой может быть одна из четырёх тем:
+
+- `classic` — спокойные панели.
+- `studio` — диджейское оборудование с джогами, ручками и индикаторами.
+- `fantasy` — кожа и латунь.
+- `rift` — чёрный камень со светом в трещинах.
+
+Если ваша тема меняет только цвета, возьмите `classic`. В других основах металл, кожа и камень сохраняют свой цвет. Чтобы изменить его, используйте `theme.css`.
+
+## Цвета
+
+Вы можете записать цвет в любом формате CSS: `#0b0f14`, `rgb(…)` или `oklch(…)`.
+
+| Ключ | Назначение |
+|---|---|
+| `bg` | Фон страницы |
+| `panel`, `panel2` | Панели и окна, выпуклые части в них |
+| `line` | Границы |
+| `ink`, `ink2`, `ink3` | Текст: главный, второй и тусклый |
+| `deckA`, `deckB` | Дека A и дека B: волна, кольцо и надписи |
+| `music`, `ambience`, `sfx` | Три типа звука: музыка, эмбиент и звуки |
+| `ok`, `warn`, `err` | Состояние: норма, внимание и ошибка |
+
+В `theme.css` эти же цвета — переменные:
+
+- `--color-bg`, `--color-panel`, `--color-panel-2`, `--color-line`
+- `--color-ink`, `--color-ink-2`, `--color-ink-3`
+- `--color-deck-a`, `--color-deck-b`
+- `--color-music`, `--color-ambience`, `--color-sfx`
+- `--color-ok`, `--color-warn`, `--color-err`
+
+Переменные шрифтов — `--font-sans` и `--font-display`.
+
+## Файл theme.css
+
+Начинайте каждое правило с `[data-skin]`. Тогда ваше правило заменяет правило основы.
+
+```css
+[data-skin] body { background: url("images/wood.webp") center / cover; }
+[data-skin] { --font-sans: "Tavern", system-ui, sans-serif; }
+[data-skin] .st-pad { border-radius: 14px; }
+```
+
+Чтобы найти название детали:
+
+1. Откройте пульт в Chrome или Edge: `http://localhost:30100`.
+2. Нажмите на деталь правой кнопкой мыши.
+3. Выберите «Просмотреть код».
+
+Эти названия не меняются от версии к версии. Названия `.st-…` есть во всех основах:
+
+| Название | Деталь |
+|---|---|
+| `.st-header` | Верхняя строка |
+| `.st-deck`, `.st-display` | Дека и её экран |
+| `.st-ring` | Кольцо джога |
+| `.st-knob`, `.st-xfader` | Ручка и кроссфейдер |
+| `.st-pad` | Пэд |
+| `.st-btn`, `.st-led` | Кнопка и лампа |
+| `.st-panic` | Кнопка «Аварийный стоп» |
+| `.st-rtable`, `.st-rdeck` | Общий стол и комната |
+| `.pl-cover`, `.pl-name` | Обложка и название плейлиста |
+| `.pl-play`, `.pl-round` | Большая кнопка и круглые кнопки плейлиста |
+| `.pl-well`, `.pl-row` | Рамка списка треков и трек в нём |
+| `.pl-item` | Плейлист в левой колонке |
+| `.dlg`, `.ctx`, `.pop` | Окно, меню правой кнопки мыши и маленькое всплывающее окно |
+
+Библиотека и настройки не имеют таких названий. Меняйте их цвета через переменные.
+
+> **ВНИМАНИЕ.** Не задавайте `isolation`, `transform` или `filter` для `.st-module` и `.st-deck`. Окна, которые открывает дека, уйдут под другие панели.
+
+## Чего тема не может
+
+- Тема не может загружать файлы из интернета. Skald не принимает `url(https://…)` и `@import`.
+- Тема не может запускать скрипты.
+
+Положите картинки и шрифты в папку темы. Используйте относительные пути. Если тема нарушает эти правила, Skald показывает только её цвета. Настройки показывают причину.
+
+## Скорость
+
+Пульт работает во время игры, часто на ноутбуке вместе с Foundry. Соблюдайте эти правила:
+
+- Анимируйте только `transform` и `opacity`. Каждый кадр других анимаций рисует процессор.
+- Делайте свечение отдельным слоем. Меняйте только `opacity` этого слоя.
+- Не анимируйте большие области без конца. Маленькая картинка может медленно вращаться.
+- Размывайте только маленькие детали, которые не движутся.
+- Используйте картинки `.webp`. Картинка не должна быть больше экрана.
+
+Команда `npm run perf` измеряет нагрузку каждой темы. [README](../README.md#для-разработчиков) показывает, как запустить Skald из кода.
+
+## Как передать тему другим мастерам
+
+1. Запакуйте папку в `.zip`.
+2. Отправьте `.zip`.
+3. Другой мастер открывает в настройках «Свои темы и языки».
+4. Другой мастер нажимает «Установить из .zip…».
+
+В репозитории вам помогут две команды:
+
+- `npm run addons -- check путь/к/теме` показывает ошибки.
+- `npm run addons -- zip путь/к/теме` создаёт `.zip`.

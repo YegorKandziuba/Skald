@@ -126,7 +126,7 @@ function SizeForm({ page, onDone }: { page: Page; onDone: () => void }) {
   const num = 'w-20 rounded-md border border-line bg-bg px-3 py-2 text-sm';
   return (
     <div className="space-y-3">
-      <p className="text-xs text-ink-3">{tr('Сколько ячеек в странице на широком экране. На телефоне пэды всегда идут по три в ряд.')}</p>
+      <p className="text-xs text-ink-3">{tr('Число ячеек на странице на широком экране. Телефон всегда показывает три пэда в ряд.')}</p>
       <div className="flex items-center gap-2 text-sm">
         <input type="number" min={1} max={12} value={cols} onChange={(e) => setCols(Number(e.target.value))} aria-label={tr('Столбцов')} className={num} />
         <span className="text-ink-3">×</span>
@@ -236,7 +236,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
           await api.putPad(page.id, slot, { type: 'ambience_scene', label: pad.label, color: pad.color, config: { layers } });
           note(tr`В сцене «${pad.label}» слоёв: ${layers.length}`);
         } else {
-          fail(new Error(tr('В этот пэд трек не перетащить: у пула теги, у плейлиста свои треки')));
+          fail(new Error(tr('Этот пэд не принимает трек: пул имеет теги, плейлист имеет свои треки')));
         }
         return;
       }
@@ -334,7 +334,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
         {narrow && pageTabs}
       </div>
 
-      {editing && <p className="st-edithint">{tr('Режим правки: нажмите на пэд, чтобы изменить его, или на пустую ячейку, чтобы добавить.')} {compact ? tr('Номер ячейки меняется в окне пэда.') : tr('Пэды можно перетаскивать, в том числе на место другого: они поменяются местами.')}</p>}
+      {editing && <p className="st-edithint">{tr('Режим правки. Чтобы изменить пэд, нажмите на него. Чтобы добавить пэд, нажмите на пустую ячейку.')} {compact ? tr('Номер ячейки меняется в окне пэда.') : tr('Чтобы переставить пэд, перетащите его. Два пэда могут поменяться местами.')}</p>}
 
       <div className="flex min-h-0 flex-1">
       <div ref={gridRef} className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${studio ? 'px-5 pb-5 pt-2' : 'px-3 pb-3'}`}>
@@ -343,7 +343,7 @@ export function Soundboard({ preview }: { preview?: Preview }) {
             className={`mx-auto mt-6 flex max-w-md flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-10 text-center transition ${dropSlot === 0 ? 'border-ok bg-ok/10' : 'border-line bg-panel/40'}`}>
             <span className="grid size-14 place-items-center rounded-2xl border border-line bg-panel-2 text-ink-2"><Icon name="grid" className="size-7" /></span>
             <h3 className="font-display text-base font-semibold">{tr`Страница «${page.name}» пока пустая`}</h3>
-            <p className="text-sm text-ink-3">{tr('Пэд — большая кнопка для живой игры: трек, случайный трек по тегу, плейлист или звук. Перетащите сюда трек из библиотеки или добавьте пэд вручную.')}</p>
+            <p className="text-sm text-ink-3">{tr('Пэд — это большая кнопка, которая включает трек, плейлист или звук. Перетащите сюда трек из библиотеки. Вы можете также добавить пэд вручную.')}</p>
             <div className="mt-1 flex flex-wrap justify-center gap-2">
               <button type="button" onClick={() => setEditor({ slot: 0, pad: null })} className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-bg">{tr('Добавить пэд')}</button>
               <button type="button" onClick={() => setEditing(true)} className="rounded-lg border border-line bg-panel-2 px-4 py-2 text-sm text-ink-2 hover:text-ink">{tr('Расставить по сетке')}</button>

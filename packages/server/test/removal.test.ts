@@ -121,7 +121,7 @@ describe('taking a track out of the library', () => {
   it('brings a track back as it was: id, edits, marks, tags, places in playlists, pads', async () => {
     const s = setup();
     const [a, b, c] = [await s.add(put('А.wav')), await s.add(put('Б.wav')), await s.add(put('В.wav'))];
-    s.repo.patch(b, { title: 'Погоня', kind: 'music', playback: 'loop', cueStartSec: 0.25, gainOffsetDb: -3, hotCues: [0.5, null, null, null], cueNames: ['Удар', null, null, null] });
+    s.repo.patch(b, { title: 'Погоня', kind: 'music', playback: 'loop', cueStartSec: 0.25, loopArea: { start: 0.1, end: 1.1 }, gainOffsetDb: -3, hotCues: [0.5, null, null, null], cueNames: ['Удар', null, null, null] });
     s.repo.batch({ ids: [b], addTags: ['Битва', 'Лес'] });
     const list = s.playlists.create('Поход', [a, b, c]);
     const page = s.board.board().projects[0]!.pages[0]!.id;
@@ -136,7 +136,7 @@ describe('taking a track out of the library', () => {
     assert.deepEqual(await s.removal.restore({ ids: [b, a] }), { restored: 2, notFound: 0 });
     await until(() => s.repo.get(b)?.cacheStatus === 'ready');
     const back = s.repo.get(b)!;
-    const keep = (x: typeof back) => ({ id: x.id, title: x.title, kind: x.kind, playback: x.playback, cue: x.cueStartSec, gain: x.gainOffsetDb, hot: x.hotCues, names: x.cueNames, edited: x.userFields, dir: x.relDir });
+    const keep = (x: typeof back) => ({ id: x.id, title: x.title, kind: x.kind, playback: x.playback, cue: x.cueStartSec, area: x.loopArea, gain: x.gainOffsetDb, hot: x.hotCues, names: x.cueNames, edited: x.userFields, dir: x.relDir });
     assert.deepEqual(keep(back), keep(before));
     assert.deepEqual(back.tags, ['Битва'], 'a tag deleted meanwhile does not come back');
     assert.deepEqual(s.playlists.get(list.id)?.trackIds, [a, b, c], 'in its old place');

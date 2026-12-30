@@ -37,7 +37,7 @@ export function Popover({ anchor, onClose, label, className = '', children }: {
       <div className="fixed inset-0 z-[1020]" onClick={onClose} />
       <div ref={box} role="dialog" aria-label={label} tabIndex={-1}
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-        className={`fixed z-[1021] max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-line bg-panel shadow-2xl outline-none ${className}`}>{children}</div>
+        className={`pop fixed z-[1021] max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-line bg-panel shadow-2xl outline-none ${className}`}>{children}</div>
     </div>,
     document.body,
   );

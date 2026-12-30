@@ -37,14 +37,14 @@ export async function askRemoveTracks(ids: readonly string[]) {
       : lists ? [tr`Это затронет плейлисты (${lists}).`]
       : pads ? [tr`Это затронет пэды (${pads}).`] : []),
     '',
-    tr('Вернуть всё как было можно в настройках: «Библиотека» → «Удалённые треки».'),
+    tr('Чтобы вернуть треки, откройте в настройках «Библиотека» → «Удалённые треки».'),
   ].join('\n');
   if (!window.confirm(text)) return;
   try {
     const r = await api.removeTracks(items.map((t) => t.id));
     if (r.playing.length) {
       const names = r.playing.slice(0, 3).map((n) => `«${n}»`).join(', ') + (r.playing.length > 3 ? '…' : '');
-      const still = tr`Сейчас играет и поэтому остаётся в библиотеке: ${names}. Остановите и удалите снова.`;
+      const still = tr`Остались в библиотеке, потому что играют сейчас: ${names}. Остановите их. Потом удалите снова.`;
       useStore.setState({ lastError: r.removed ? `${tr`Удалено из библиотеки: ${count(r.removed)}`}. ${still}` : still });
       return;
     }

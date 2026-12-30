@@ -5,16 +5,18 @@ import path from 'node:path';
 import { eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { BoardExport, Playlist } from '@skald/shared';
+import type { BoardExport, LoopArea, Playlist } from '@skald/shared';
 import type { BoardRepo } from '../board/repo.ts';
 import type { AppConfig } from '../config.ts';
 import { chunked, type Db } from '../db/index.ts';
 import { tags, tracks } from '../db/schema.ts';
+import { layerCopyName } from '../library/layer-copies.ts';
 import { playsOriginal, type LibraryRepo } from '../library/repo.ts';
 import type { Scanner } from '../library/scanner.ts';
 import type { PlaylistRepo } from '../playlists/repo.ts';
 import type { Hub } from '../ws/hub.ts';
 import { askedLang, words } from '../i18n.ts';
+import { LoopAreaBody } from './routes.ts';
 
 const EDITABLE = ['title', 'artist', 'album', 'trackNo', 'year', 'genre', 'comment'] as const;
 
@@ -26,6 +28,8 @@ interface BackupTrack {
   kind: 'music' | 'ambience' | 'sfx';
   playback: 'loop' | 'shot';
   cueStartSec: number;
+  /** The part an ambience layer repeats (since 0.16.3). */
+  loopArea?: LoopArea | null;
   gainOffsetDb: number;
   duck: boolean;
   hotCues: (number | null)[];
@@ -59,15 +63,19 @@ interface Deps {
   board: BoardRepo;
   playlists: PlaylistRepo;
   scanner: Scanner;
+  /** A backup was put back: the tracks' settings may be others now. */
+  onRestored?: () => void;
 }
 
 /** Where earlier versions kept cover thumbnails, one per track. */
 const OLD_THUMB_DIR = 'covers/thumbs';
 
-function cacheInventory(cfg: AppConfig, db: Db) {
+function cacheInventory(cfg: AppConfig, db: Db, repo: LibraryRepo) {
   const rows = db.select({ id: tracks.id, missing: tracks.missing, playOriginal: tracks.playOriginal, foundrySrc: tracks.foundrySrc }).from(tracks).all();
   // A Foundry sound now played as it is needs no copy: an old one is not needed any more.
   const known = new Map(rows.filter((r) => !playsOriginal(r)).map((r) => [r.id, r.missing]));
+  // The parts long ambience layers repeat are copies too, beside the tracks' own (of vanished files as well).
+  for (const row of repo.withLoopArea()) { const name = layerCopyName(row); if (name) known.set(name.replace(/\.ogg$/, ''), row.missing); }
   const out = { files: 0, bytes: 0, orphans: [] as string[], orphanBytes: 0, missing: [] as string[], missingBytes: 0, clips: 0, clipBytes: 0, oldThumbs: 0, oldThumbBytes: 0 };
   // Cover thumbnails of earlier versions, one per track (now one per picture, in another folder).
   const old = path.join(cfg.dataDirAbs, OLD_THUMB_DIR);
@@ -92,14 +100,14 @@ function cacheInventory(cfg: AppConfig, db: Db) {
 export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
   /** What the Foundry cache holds: copies of tracks no longer in the library, of tracks whose file is gone, loop clips. */
   app.get('/api/maintenance/cache', async () => {
-    const inv = cacheInventory(d.cfg, d.db);
+    const inv = cacheInventory(d.cfg, d.db, d.repo);
     return { files: inv.files, bytes: inv.bytes, orphans: inv.orphans.length, orphanBytes: inv.orphanBytes, missing: inv.missing.length, missingBytes: inv.missingBytes, clips: inv.clips, clipBytes: inv.clipBytes, oldThumbs: inv.oldThumbs, oldThumbBytes: inv.oldThumbBytes };
   });
 
   /** Delete what nobody needs: copies of tracks not in the library, loop clips, and (on request) copies of vanished tracks. */
   app.post('/api/maintenance/clean-cache', async (req) => {
     const includeMissing = !!(req.body as { includeMissing?: boolean } | undefined)?.includeMissing;
-    const inv = cacheInventory(d.cfg, d.db);
+    const inv = cacheInventory(d.cfg, d.db, d.repo);
     let removed = 0;
     let bytes = 0;
     for (const f of [...inv.orphans, ...(includeMissing ? inv.missing : [])]) {
@@ -126,7 +134,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
       version: 1,
       exportedAt: new Date().toISOString(),
       tracks: all.map((t) => ({
-        id: t.id, file: t.sourcePath, relDir: t.relDir, title: t.title, kind: t.kind, playback: t.playback, cueStartSec: t.cueStartSec,
+        id: t.id, file: t.sourcePath, relDir: t.relDir, title: t.title, kind: t.kind, playback: t.playback, cueStartSec: t.cueStartSec, loopArea: t.loopArea,
         gainOffsetDb: t.gainOffsetDb, duck: t.duck, hotCues: t.hotCues, cueNames: t.cueNames, tags: t.tags,
         edits: Object.fromEntries(t.userFields.filter((f) => (EDITABLE as readonly string[]).includes(f)).map((f) => [f, t[f as (typeof EDITABLE)[number]]])),
       })),
@@ -159,7 +167,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
     const idMap = new Map<string, string>();
 
     const TrackBody = z.object({
-      kind: z.enum(['music', 'ambience', 'sfx']), playback: z.enum(['loop', 'shot']), cueStartSec: z.number().min(0), gainOffsetDb: z.number().min(-24).max(24),
+      kind: z.enum(['music', 'ambience', 'sfx']), playback: z.enum(['loop', 'shot']), cueStartSec: z.number().min(0), loopArea: LoopAreaBody, gainOffsetDb: z.number().min(-24).max(24),
       duck: z.boolean(), hotCues: z.array(z.number().nullable()).max(4), cueNames: z.array(z.string().max(200).nullable()).max(4), tags: z.array(z.string().min(1).max(60)),
     }).partial();
     let restored = 0;
@@ -182,7 +190,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
         if (!ok.success) continue;
         const v = ok.data;
         const edits = Object.fromEntries(Object.entries(bt.edits ?? {}).filter(([k]) => (EDITABLE as readonly string[]).includes(k)));
-        d.repo.patch(id, { kind: v.kind, playback: v.playback, cueStartSec: v.cueStartSec, gainOffsetDb: v.gainOffsetDb, duck: v.duck, hotCues: v.hotCues, cueNames: v.cueNames, ...edits });
+        d.repo.patch(id, { kind: v.kind, playback: v.playback, cueStartSec: v.cueStartSec, loopArea: v.loopArea, gainOffsetDb: v.gainOffsetDb, duck: v.duck, hotCues: v.hotCues, cueNames: v.cueNames, ...edits });
         if (v.tags?.length) d.repo.batch({ ids: [id], addTags: v.tags });
         restored++;
       }
@@ -221,6 +229,7 @@ export function registerMaintenanceRoutes(app: FastifyInstance, d: Deps) {
       }
       if (fresh.projects.length) projectsAdded = d.board.import(fresh).projects;
     }
+    d.onRestored?.();
     d.hub.broadcast({ type: 'library.changed' }, 'console');
     d.hub.broadcast({ type: 'playlists.changed' }, 'console');
     d.hub.broadcast({ type: 'board.changed' });

@@ -3,52 +3,13 @@
 // a click on a track adds it at the end or takes it out, a drag puts a track or a whole album where it lands.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { Track } from '@skald/shared';
-import { api } from './api.ts';
 import { Dialog } from './Dialog.tsx';
 import { carriesTracks, dragTracks, droppedTracks } from './dnd.ts';
 import { iconBtn, LibraryPicker, minutes, PLAYLIST_WORDS, PreviewButton, word, type Preview } from './LibraryPicker.tsx';
+import { placeAt, useOrder } from './playlistOrder.ts';
 import { useStore } from './store.ts';
 import { Cover, fmt, Icon } from './ui.tsx';
 import { tr } from './i18n.ts';
-
-const fail = (e: unknown) => useStore.setState({ lastError: (e as Error).message });
-
-/** `ids` placed before position `at` of `cur` (the end when absent); those already in the list move there. */
-function placeAt(cur: string[], ids: string[], at?: number) {
-  const moving = new Set(ids);
-  const before = at ?? cur.length;
-  const shift = cur.slice(0, before).filter((id) => moving.has(id)).length;
-  const rest = cur.filter((id) => !moving.has(id));
-  const pos = Math.min(rest.length, before - shift);
-  return [...rest.slice(0, pos), ...new Set(ids), ...rest.slice(pos)];
-}
-
-/**
- * The playlist's order as this window last set it. Each change is written whole and the writes go one after
- * another, so quick clicks never undo each other; the server's copy is taken back once nothing is on the way.
- */
-function useOrder(playlistId: number) {
-  const remote = useStore((s) => s.playlists.find((p) => p.id === playlistId)?.trackIds);
-  const [order, setOrder] = useState<string[]>(remote ?? []);
-  const latest = useRef(order);
-  const pending = useRef(0);
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
-  useEffect(() => {
-    if (remote && pending.current === 0) { latest.current = remote; setOrder(remote); }
-  }, [remote]);
-  const update = (change: (cur: string[]) => string[]) => {
-    const next = change(latest.current);
-    if (next.length === latest.current.length && next.every((id, i) => id === latest.current[i])) return;
-    latest.current = next;
-    setOrder(next);
-    pending.current++;
-    chain.current = chain.current
-      .then(() => api.setPlaylistTracks(playlistId, next))
-      .catch(fail)
-      .finally(() => { pending.current--; });
-  };
-  return [order, update] as const;
-}
 
 /** The left side: the playlist itself, in order. */
 function InList({ order, byId, update, preview }: {
@@ -103,7 +64,7 @@ function InList({ order, byId, update, preview }: {
         ))}
         {!items.length && (
           <li className="px-4 py-10 text-center text-sm text-ink-3">
-            {tr('Плейлист пуст. Нажмите на трек в библиотеке справа или перетащите сюда трек или целый альбом.')}
+            {tr('Плейлист пуст. Нажмите на трек в библиотеке справа. Вы можете также перетащить сюда трек или альбом.')}
           </li>
         )}
       </ol>
@@ -132,7 +93,7 @@ export function PlaylistBuilder({ playlistId, onClose, ...preview }: { playlistI
       panelClass="flex h-[min(900px,100%)] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold uppercase tracking-wider text-ink-2">{tr`Сборка плейлиста «${name}»`}</h2>
-        <span className="hidden text-xs text-ink-3 lg:block">{tr('Нажмите на трек — он встанет в конец. Перетащите — встанет, куда отпустите.')}</span>
+        <span className="hidden text-xs text-ink-3 lg:block">{tr('Нажмите на трек, чтобы добавить его в конец. Чтобы выбрать место, перетащите трек.')}</span>
         <button type="button" onClick={onClose} className="shrink-0 rounded-md bg-ink px-4 py-1.5 text-sm font-semibold text-bg">{tr('Готово')}</button>
       </div>
       <div className="flex gap-1 border-b border-line p-1.5 md:hidden" role="tablist" aria-label={tr('Что показывать')}>

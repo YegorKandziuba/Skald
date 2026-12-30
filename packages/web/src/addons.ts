@@ -116,7 +116,7 @@ export async function unzip(buf: ArrayBuffer): Promise<Picked[]> {
     let data: Uint8Array;
     if (method === 0) data = raw;
     else if (method === 8) data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-    else throw new Error(tr`Архив сжат способом, который Skald не знает (${method}). Запакуйте папку заново обычным .zip`);
+    else throw new Error(tr`Skald не знает этот способ сжатия архива (${method}). Запакуйте папку в обычный .zip`);
     out.push({ path: name, data });
   }
   return out;
@@ -138,7 +138,7 @@ export function prepare(picked: Picked[], fallbackName: string): Prepared {
     .filter((p) => !p.path.split('/').some((part) => part === '__MACOSX' || part.startsWith('.')));
   const manifests = clean.filter((p) => /(^|\/)(theme|language)\.json$/.test(p.path)).sort((a, b) => a.path.split('/').length - b.path.split('/').length);
   const top = manifests[0];
-  if (!top) throw new Error(tr('Ни theme.json, ни language.json не найдено: это не тема и не перевод Skald'));
+  if (!top) throw new Error(tr('Архив не содержит theme.json или language.json. Это не тема и не перевод Skald'));
   const root = top.path.slice(0, top.path.lastIndexOf('/') + 1);
   const kind: AddonKind = top.path.endsWith('theme.json') ? 'themes' : 'languages';
   let name = '';

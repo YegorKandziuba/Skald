@@ -1,9 +1,10 @@
 // Controls of the console, drawn for each theme: screws, silk-screen brackets, knobs, faders, level meters, the crossfader,
 // the jog wheel and the segment clock. Every control answers a drag (also with a finger), the mouse wheel, the
 // arrow keys and a double click that sets it back; Shift makes any move finer.
-// Studio and Fantasy share the hardware parts; Fantasy gives them brass and leather (and the jog becomes an astrolabe).
+// The Studio, the Fantasy and the Rift share the hardware parts: grey metal, brass and leather (the jog is an astrolabe), black
+// stone (the jog is a broken disc).
 import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { useFantasy, useStudio } from '../theme.ts';
+import { useFantasy, useRift, useStudio } from '../theme.ts';
 import { runeOnRing } from './runes.ts';
 import { usePlannedMotion, type Part } from '../motion.ts';
 import { holdPointer, useWheel } from '../util.ts';
@@ -68,11 +69,13 @@ function knobArc(a: number, b: number, r: number, c = 26) {
   return `M ${point(a)} A ${r} ${r} 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${point(b)}`;
 }
 
-/** Screws hold the Studio's metal panels, small brass corners the Fantasy leather; the classic look has none. */
+/** Screws hold the Studio's metal panels, small brass corners the Fantasy leather, the Rift's slabs have their corners knocked off; the classic look has none. */
 export function Screws() {
   const studio = useStudio();
   const fantasy = useFantasy();
+  const rift = useRift();
   if (!studio) return null;
+  if (rift) return <>{['tl', 'tr', 'bl', 'br'].map((c) => <span key={c} className={`st-chip ${c}`} aria-hidden="true" />)}</>;
   if (fantasy) {
     return (
       <>
@@ -97,11 +100,11 @@ export function Bracket({ children, style }: { children: ReactNode; style?: CSSP
   return <div className="st-bracket" style={style}><span>{children}</span></div>;
 }
 
-/** Digits on a segment display; the unlit segments show through like on a real one. Fantasy sets them in type,
- *  with true minus signs, which stand at the height of the figures. */
+/** Digits on a segment display; the unlit segments show through like on a real one. Fantasy and the Rift set
+ *  them in type, with true minus signs, which stand at the height of the figures. */
 export function Seg({ text }: { text: string }) {
-  const fantasy = useFantasy();
-  return <span className="st-seg" data-ghost={text.replace(/[0-9-]/g, '8')}>{fantasy ? text.replace(/-/g, '−') : text}</span>;
+  const typed = [useFantasy(), useRift()].includes(true);
+  return <span className="st-seg" data-ghost={text.replace(/[0-9-]/g, '8')}>{!typed ? text : text === '-:--' ? '0:00' : text.replace(/-/g, '−')}</span>;
 }
 
 /** A rotary knob: drag up or down, wheel, arrows; double click — back to `reset`. */
@@ -111,6 +114,8 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
   const n = useNudge(s, max, reset, 0.025);
   const studio = useStudio();
   const fantasy = useFantasy();
+  const rift = useRift();
+  const metal = studio && !fantasy && !rift;
   // Studio: grey metal with white marks. Fantasy: a brass knob on leather, quiet marks, a cream pointer.
   const ink = fantasy ? { tick: '#5a4a3c', off: '#170f0c', rim: 'rgba(255,230,190,.12)', hand: '#f3e6c8' } : { tick: '#6a727b', off: '#15181b', rim: 'rgba(255,255,255,.08)', hand: '#fff' };
   const drag = useRef<{ y: number; v: number } | null>(null);
@@ -141,7 +146,7 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
         aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(s.value * 100) / 100} aria-valuetext={format(s.value)}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={n.onKeyDown} onDoubleClick={n.onDoubleClick}
         onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-        <title>{tr`${label}: ${format(s.value)}. Тяните вверх-вниз или крутите колёсиком; двойной щелчок — ${format(reset)}`}</title>
+        <title>{tr`${label}: ${format(s.value)}. Тяните вверх или вниз, или крутите колесо мыши. Двойное нажатие: ${format(reset)}`}</title>
         {!studio && (
           // Classic: a flat dial, the scale as a groove and the value as a coloured arc over it.
           <>
@@ -172,16 +177,17 @@ export function Knob({ label, s, color, max = 1, reset = 1, format = fmtDb }: {
             <circle cx={at(v, 15.3)[0]} cy={at(v, 15.3)[1]} r={1.25} fill={ink.hand} stroke="#2a1808" strokeWidth={0.5} />
           </>
         )}
-        {studio && !fantasy && Array.from({ length: 11 }, (_, i) => {
+        {rift && <StoneKnob color={color} v={v} at={at} turn={a0 + sweep * v} />}
+        {metal && Array.from({ length: 11 }, (_, i) => {
           const [x, y] = at(i / 10, 24);
           return <circle key={`t${i}`} cx={x} cy={y} r={i % 5 === 0 ? 1.1 : 0.7} fill={ink.tick} />;
         })}
-        {studio && !fantasy && Array.from({ length: 11 }, (_, i) => {
+        {metal && Array.from({ length: 11 }, (_, i) => {
           const [x, y] = at(i / 10, 19.5);
           const on = i / 10 <= v + 1e-6 && v > 0;
           return <circle key={`l${i}`} cx={x} cy={y} r={1.5} fill={on ? color : ink.off} style={on ? { filter: `drop-shadow(0 0 2px ${color})` } : undefined} />;
         })}
-        {studio && !fantasy && (
+        {metal && (
           <g style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.8))' }}>
             <circle cx={c} cy={c} r={14} fill="url(#st-knob-rim)" stroke="#050607" />
             <circle cx={c} cy={c} r={10.5} fill="url(#st-knob-top)" />
@@ -249,9 +255,60 @@ function Cabochon({ x, y, r, color, on }: { x: number; y: number; r: number; col
   );
 }
 
+/** The outline of a hewn stone, eleven corners, each a little off the circle; the same for the knob's rim and its top. */
+const HEWN = [0, 34, 61, 98, 127, 163, 196, 226, 262, 291, 330].map((deg, i) => [deg, [1, 0.94, 1.02, 0.95, 1, 0.93, 1.01, 0.96, 1.03, 0.94, 0.98][i]!] as const);
+
+/**
+ * The Rift's knob: a stone hewn round, its facets lit from the upper left, with a cut from the middle to the edge
+ * that shows where it points and burns the brighter the louder the bus is. Round it, eleven splinters light up.
+ */
+function StoneKnob({ color, v, at, turn }: { color: string; v: number; at: (share: number, r: number) => readonly [number, number]; turn: number }) {
+  const c = 26;
+  const P = (r: number, deg: number) => {
+    const a = ((deg + turn) * Math.PI) / 180;
+    return `${(c + Math.cos(a) * r).toFixed(2)},${(c + Math.sin(a) * r).toFixed(2)}`;
+  };
+  const lit = v > 0.004;
+  // A straight cut from the middle to the edge: where the knob points must be read at a glance.
+  const way = [P(3.4, 0), P(14.9, 0)].join(' ');
+  return (
+    <>
+      {Array.from({ length: 11 }, (_, i) => {
+        const [x, y] = at(i / 10, 21.4);
+        const on = i / 10 <= v + 1e-6 && v > 0;
+        return <path key={i} d="M0-2.9L1.25-.2L.3 2.7L-1.2.5Z" transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${225 + 27 * i})`} fill={on ? color : '#1b2229'} style={on ? { filter: `drop-shadow(0 0 2px ${color})` } : undefined} />;
+      })}
+      <g style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.9))' }}>
+        {HEWN.map(([deg, k], i) => {
+          const [deg2, k2] = HEWN[(i + 1) % HEWN.length]!;
+          const mid = deg + ((deg2 - deg + 360) % 360) / 2;
+          const light = Math.cos(((mid + turn + 135) * Math.PI) / 180);
+          return <polygon key={deg} points={[P(15.2 * k, deg), P(15.2 * k2, deg2), P(10.4 * k2, deg2 + 4), P(10.4 * k, deg + 4)].join(' ')} fill={light > 0 ? mixHex('#11161b', '#46545f', light * 0.9) : mixHex('#11161b', '#030405', -light)} stroke="#020304" strokeWidth={0.4} strokeLinejoin="round" />;
+        })}
+        <polygon points={HEWN.map(([deg, k]) => P(10.4 * k, deg + 4)).join(' ')} fill="url(#st-knob-top)" stroke="#020304" strokeWidth={0.3} />
+      </g>
+      <polyline points={way} fill="none" stroke={lit ? color : '#05070a'} strokeWidth={3.6} strokeLinejoin="round" strokeLinecap="round" opacity={lit ? 0.35 + 0.65 * v : 1} style={lit ? { filter: `drop-shadow(0 0 ${(1.5 + 2.5 * v).toFixed(1)}px ${color})` } : undefined} />
+      <polyline points={way} fill="none" stroke={lit ? mixHex(gemColour(color), '#ffffff', 0.72) : '#6d7f8c'} strokeWidth={1.7} strokeLinejoin="round" strokeLinecap="round" />
+    </>
+  );
+}
+
 /** Gradients shared by all knobs and fader caps; put once on the page. */
 export function KnobDefs() {
-  if (useFantasy()) {
+  const rift = useRift();
+  const fantasy = useFantasy();
+  if (rift) {
+    return (
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+        <defs>
+          <radialGradient id="st-knob-top" cx="38%" cy="28%" r="85%"><stop offset="0" stopColor="#232b32" /><stop offset="1" stopColor="#0a0d10" /></radialGradient>
+          <linearGradient id="st-cap" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stopColor="#3a4650" /><stop offset=".3" stopColor="#1c232a" /><stop offset="1" stopColor="#0b0e11" /></linearGradient>
+          <linearGradient id="st-shard" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stopColor="#333f49" /><stop offset=".5" stopColor="#141a1f" /><stop offset="1" stopColor="#07090b" /></linearGradient>
+        </defs>
+      </svg>
+    );
+  }
+  if (fantasy) {
     return (
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <defs>
@@ -311,15 +368,18 @@ export function VFader({ s, color, lit, label, height = 150 }: { s: Slider; colo
   const up = () => { drag.current = null; };
   const studio = useStudio();
   const fantasy = useFantasy();
+  const rift = useRift();
   const w = studio ? 50 : 24;
-  const ink = fantasy
+  const ink = rift
+    ? { mark: '#3b4852', text: '#8897a3', font: '"Geologica Variable", sans-serif', size: 7.5, weight: 500, slot: '#010203', line: lit ? color : '#5d6d79', hi: 'rgba(190,220,240,.28)' }
+    : fantasy
     ? { mark: '#5a4a3c', text: '#a59784', font: '"Alegreya Sans", sans-serif', size: 8.5, weight: 500, slot: '#060404', line: '#2b1d0c', hi: 'rgba(255,240,200,.4)' }
     : { mark: '#5a616a', text: '#7a838d', font: 'Tektur Variable, sans-serif', size: 7.5, weight: 600, slot: '#030304', line: '#eef1f4', hi: 'rgba(255,255,255,.18)' };
   return (
     <svg ref={n.wheelRef} className="st-fader" viewBox={`0 0 ${w} ${height}`} width={w} height={height} role="slider" tabIndex={0}
       aria-label={label} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.round(v * 100) / 100} aria-valuetext={fmtDb(v)}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={n.onKeyDown} onDoubleClick={n.onDoubleClick}>
-      <title>{tr`${label}: ${fmtDb(v)}. Тяните, крутите колёсиком; двойной щелчок — 0 дБ`}</title>
+      <title>{tr`${label}: ${fmtDb(v)}. Тяните или крутите колесо мыши. Двойное нажатие: 0 дБ`}</title>
       {!studio && (
         <>
           <rect x={10} y={top} width={4} height={len} rx={2} fill="#26313d" />
@@ -483,7 +543,7 @@ export function XFader({ s, liveA, liveB }: { s: Slider; liveA: boolean; liveB: 
     <div ref={(el) => { n.wheelRef(el); }} className="st-xfader" role="slider" tabIndex={0}
       aria-label={tr('Кроссфейдер')} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.round(v * 100) / 100}
       aria-valuetext={v < 0.02 ? tr('Только дека A') : v > 0.98 ? tr('Только дека B') : `A ${Math.round((1 - v) * 100)} % · B ${Math.round(v * 100)} %`}
-      title={tr('Кроссфейдер: влево — дека A, вправо — дека B. Тяните, крутите колёсиком или стрелками ← →')}
+      title={tr('Кроссфейдер: влево — дека A, вправо — дека B. Тяните, крутите колесо мыши или нажимайте ← →')}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={n.onKeyDown}>
       <span className={`lt a ${liveA ? 'live' : ''}`} aria-hidden="true">A</span>
       <span className={`lt b ${liveB ? 'live' : ''}`} aria-hidden="true">B</span>
@@ -512,7 +572,7 @@ export function LevelBar({ s, color, max, label, segments = 20 }: { s: Slider; c
   return (
     <div ref={(el) => { n.wheelRef(el); }} className="st-lvl" style={{ '--k': color } as CSSProperties} role="slider" tabIndex={0}
       aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(s.value * 100) / 100} aria-valuetext={fmtDb(s.value)}
-      title={tr`${label}: ${fmtDb(s.value)}. Нажмите или протяните по шкале, крутите колёсиком; двойной щелчок — 0 дБ`}
+      title={tr`${label}: ${fmtDb(s.value)}. Нажмите на шкалу или крутите колесо мыши. Двойное нажатие: 0 дБ`}
       onPointerDown={(e) => { if (e.button !== 0) return; holdPointer(e); dragging.current = true; at(e); }}
       onPointerMove={(e) => { if (dragging.current) at(e); }}
       onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}
@@ -581,7 +641,9 @@ export function Jog({ color, progress, progressAt = null, playing, letter, cover
   const studio = useStudio();
   const fantasy = useFantasy();
   const [broken, setBroken] = useState<string | null>(null);
+  const rift = useRift();
   const art = cover && broken !== cover ? cover : null;
+  if (rift) return <BrokenDisc id={id} color={color} progress={progress} progressAt={progressAt} playing={playing} letter={letter} art={art} onBroken={setBroken} />;
   if (fantasy) return <Astrolabe id={id} color={color} progress={progress} progressAt={progressAt} playing={playing} letter={letter} art={art} onBroken={setBroken} />;
   if (!studio) {
     return (
@@ -743,6 +805,89 @@ function Astrolabe({ id, color, progress, progressAt, playing, letter, art, onBr
             <text x={c} y={c + 5.6} textAnchor="middle" fontFamily="Forum, serif" fontSize={16} fill={color} opacity={playing ? 1 : 0.7}>{letter}</text>
           </>
         )}
+      </svg>
+    </div>
+  );
+}
+
+/** Uneven numbers that are the same every time: the Rift's disc is broken once. */
+const uneven = (i: number) => { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); };
+const polar = (r: number, deg: number) => [50 + Math.cos((deg * Math.PI) / 180) * r, 50 + Math.sin((deg * Math.PI) / 180) * r] as const;
+const shape = (pts: (readonly [number, number])[]) => `M${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')}Z`;
+
+/** The rim of the disc in eleven pieces with gaps between them, and how much each catches the light from the upper left. */
+const RIM = Array.from({ length: 11 }, (_, i) => {
+  const from = (i * 360) / 11 + uneven(i) * 9 + 1.6, to = ((i + 1) * 360) / 11 + uneven(i + 1) * 9 - 1.6;
+  const at = (k: number) => from + ((to - from) * k) / 4;
+  const outer = [0, 1, 2, 3, 4].map((k) => polar(49.7 - uneven(i * 9 + k) * 1.5, at(k)));
+  const inner = [4, 2.4, 1.1, 0].map((k, j) => polar(43.2 + uneven(i * 7 + j) * 1.3, at(k)));
+  return { d: shape([...outer, ...inner]), light: Math.cos((((from + to) / 2 + 135) * Math.PI) / 180) };
+});
+/** The breaks across the plate: from the core outwards, never straight. */
+const BREAKS = Array.from({ length: 7 }, (_, i) => {
+  const deg = (i * 360) / 7 + uneven(i + 40) * 20;
+  const way = [[12, 0], [17.5, 7], [22, -5], [27, 6], [31, -2], [35.4, 3]].map(([r, d]) => polar(r!, deg + d! * (0.5 + uneven(i * 5 + r!))));
+  const [bx, by] = way[3]!;
+  const [ex, ey] = polar(34, deg + (uneven(i + 60) < 0.5 ? -20 : 20));
+  return `M${way.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')}M${bx.toFixed(2)} ${by.toFixed(2)}L${((bx + ex) / 2 + 1).toFixed(2)} ${((by + ey) / 2 - 1).toFixed(2)}L${ex.toFixed(2)} ${ey.toFixed(2)}`;
+}).join('');
+/** Splinters that circle a cover, with nothing holding them. */
+const SPLINTERS = Array.from({ length: 13 }, (_, i) => {
+  const deg = (i * 360) / 13 + uneven(i + 80) * 12, w = 3.5 + uneven(i + 90) * 6;
+  return shape([polar(34.9, deg), polar(34.6 - uneven(i) * 0.6, deg + w), polar(32.2, deg + w * 0.8), polar(31.7 + uneven(i + 3) * 0.7, deg + w * 0.3)]);
+});
+
+/**
+ * The Rift's jog: a stone disc broken to pieces that something still holds together. The pieces of the rim stand apart
+ * and the deck's light comes through between them; inside, the plate turns with its breaks lit while the music plays,
+ * round a core with the deck's letter (or round the cover, with splinters circling it). The same three layers as the
+ * other jogs: only the breaks turn.
+ */
+function BrokenDisc({ id, color, progress, progressAt, playing, letter, art, onBroken }: {
+  id: string; color: string; progress: number; progressAt: ((ms: number) => number) | null; playing: boolean; letter: string; art: string | null; onBroken: (src: string) => void;
+}) {
+  const c = 50, r = 39.2;
+  const glow = playing ? `url(#gl${id})` : undefined;
+  const hot = mixHex(gemColour(color), '#ffffff', 0.7);
+  return (
+    <div className="st-jogw" aria-hidden="true">
+      <svg viewBox="0 0 100 100" className="st-jogbody">
+        <defs><filter id={`gl${id}`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>
+        <circle cx={c} cy={c} r={48.5} fill="#020304" />
+        <circle cx={c} cy={c} r={46.2} fill="none" stroke={color} strokeWidth={5} opacity={playing ? 0.95 : 0.07} filter={glow} />
+        {RIM.map((p, i) => <path key={i} d={p.d} fill={p.light > 0 ? mixHex('#12171c', '#34414b', p.light * 0.85) : mixHex('#12171c', '#050708', -p.light)} stroke="#030405" strokeWidth={0.5} strokeLinejoin="round" />)}
+        <circle cx={c} cy={c} r={42.6} fill="#020304" />
+        <circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeOpacity={0.1} strokeWidth={3.4} />
+        <circle cx={c} cy={c} r={35.6} fill="url(#st-knob-top)" stroke="#000" strokeWidth={0.8} />
+      </svg>
+      <ProgressRing id={id} progress={progress} progressAt={progressAt} dim={!playing}
+        ring={<circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={3.2} filter={glow} />}
+        head={<path d={`M${c} ${c - r - 4.4}L${c + 2.4} ${c - r - 0.6}L${c + 0.6} ${c - r + 4.2}L${c - 2.2} ${c - r + 0.8}Z`} fill={hot} filter={glow} />} />
+      <div className={`st-spin ${playing ? 'on' : ''}`}>
+        <svg viewBox="0 0 100 100">
+          {art
+            ? SPLINTERS.map((d, i) => <path key={i} d={d} fill={playing ? mixHex('#10151a', gemColour(color), i % 3 ? 0.35 : 0.8) : 'url(#st-shard)'} stroke="#010203" strokeWidth={0.4} />)
+            : (
+              <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+                <path d={BREAKS} stroke={playing ? color : '#010203'} strokeWidth={playing ? 2 : 1.5} filter={glow} />
+                {playing && <path d={BREAKS} stroke={hot} strokeWidth={0.7} />}
+              </g>
+            )}
+        </svg>
+      </div>
+      <svg viewBox="0 0 100 100">
+        <defs><clipPath id={`cv${id}`}><circle cx={c} cy={c} r={30} /></clipPath></defs>
+        {art ? (
+          <>
+            <circle cx={c} cy={c} r={31} fill="#010203" />
+            <image href={art} x={c - 30} y={c - 30} width={60} height={60} preserveAspectRatio="xMidYMid slice" clipPath={`url(#cv${id})`}
+              opacity={playing ? 1 : 0.7} onError={() => onBroken(art)} />
+            <circle cx={c} cy={c} r={30.4} fill="none" stroke={playing ? color : '#26303a'} strokeOpacity={playing ? 0.8 : 1} strokeWidth={0.9} />
+          </>
+        ) : null}
+        <polygon points={HEWN.map(([deg, k]) => polar((art ? 8.6 : 14.4) * k, deg - 20).map((x) => x.toFixed(2)).join(',')).join(' ')} fill="#07090b" stroke={color} strokeOpacity={playing ? 0.9 : 0.35} strokeWidth={art ? 0.9 : 1.1} strokeLinejoin="round" />
+        <text x={c} y={c + (art ? 3.7 : 5.7)} textAnchor="middle" fontFamily='"Geologica Variable", sans-serif' fontWeight={800} fontSize={art ? 10.4 : 16} fill={playing ? hot : color} opacity={playing ? 1 : 0.75}
+          style={{ fontVariationSettings: '"SHRP" 100' }}>{letter}</text>
       </svg>
     </div>
   );

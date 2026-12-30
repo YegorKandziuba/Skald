@@ -10,7 +10,7 @@ import { KIND_LABEL } from './ui.tsx';
 const KINDS: TrackKind[] = ['music', 'ambience', 'sfx'];
 
 /** Why a sound or ambience in a playlist is passed over (a playlist plays on the decks). */
-export const notMusicInPlaylist = () => tr('Плейлисты играют только треки с типом «Музыка»: звуки и эмбиент в плейлисте пропускаются. Тип можно сменить правой кнопкой.');
+export const notMusicInPlaylist = () => tr('Плейлист играет только треки с типом «Музыка». Звуки и эмбиент он пропускает. Чтобы сменить тип, нажмите на трек правой кнопкой мыши.');
 
 /** The type section for these tracks: a tick shows the type all of them have. */
 export function kindEntries(ids: string[]): MenuEntry[] {

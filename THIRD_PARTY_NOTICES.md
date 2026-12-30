@@ -24,8 +24,9 @@ Skald is distributed under the GNU GPL v3 (see [LICENSE](LICENSE)). It bundles c
 | [DSEG7 Classic](https://github.com/keshikan/DSEG) | Keshikan | SIL Open Font License 1.1 |
 | [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) | The Alegreya Sans Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 |
 | [Forum](https://fonts.google.com/specimen/Forum) | Denis Masharov | SIL Open Font License 1.1 |
+| [Geologica](https://github.com/monokromskriftforlag/geologisk) | The Geologisk Project Authors (Monokrom) | SIL Open Font License 1.1 |
 
-Шрифты подключены через пакеты `@fontsource-variable/manrope`, `@fontsource-variable/unbounded`, `@fontsource-variable/tektur`, `@fontsource-variable/ibm-plex-sans`, `@fontsource/fira-sans-condensed`, `@fontsource/alegreya-sans`, `@fontsource/forum` и `dseg`.
+Шрифты подключены через пакеты `@fontsource-variable/manrope`, `@fontsource-variable/unbounded`, `@fontsource-variable/tektur`, `@fontsource-variable/geologica`, `@fontsource-variable/ibm-plex-sans`, `@fontsource/fira-sans-condensed`, `@fontsource/alegreya-sans`, `@fontsource/forum` и `dseg`.
 
 ## Программа и пульт / App and console
 

@@ -11,10 +11,13 @@
 @import "@fontsource/alegreya-sans/500.css";
 @import "@fontsource/alegreya-sans/700.css";
 @import "@fontsource/forum";
+/* The face of the «Разлом» theme: a type with an axis of sharpness, its corners cut like stone in the big names. */
+@import "@fontsource-variable/geologica/shrp.css";
 @import "./console/console.css";
 @import "./console/classic.css";
 @import "./console/studio.css";
 @import "./console/fantasy.css";
+@import "./console/rift.css";
 
 @theme {
   --color-bg: #0b0f14;
@@ -85,3 +88,16 @@ img { image-rendering: auto; }
 @keyframes live-dot { 50% { opacity: .4; } }
 .live-dot { animation: live-dot 2s steps(4) infinite; }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+/* Three bars beside what plays now. The dancing ones are a film of ten pictures that slides behind a window one picture
+   at a time: one animation the GPU plays, a third of the work of three bars moving each on its own. */
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; width: 13px; height: 14px; overflow: hidden; }
+.eq i { width: 3px; height: 55%; border-radius: 1px; background: currentColor; }
+.eq i:nth-child(2) { height: 100%; }
+.eq i:nth-child(3) { height: 75%; }
+.eq b {
+  flex: none; width: 130px; height: 14px; background: currentColor; animation: eq 1.5s steps(10) infinite;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='14'%3E%3Cpath d='M0 9h3v5h-3zM5 2h3v12h-3zM10 6h3v8h-3zM13 6h3v8h-3zM18 0h3v14h-3zM23 9h3v5h-3zM26 2h3v12h-3zM31 5h3v9h-3zM36 7h3v7h-3zM39 0h3v14h-3zM44 9h3v5h-3zM49 3h3v11h-3zM52 4h3v10h-3zM57 6h3v8h-3zM62 0h3v14h-3zM65 8h3v6h-3zM70 1h3v13h-3zM75 4h3v10h-3zM78 5h3v9h-3zM83 0h3v14h-3zM88 8h3v6h-3zM91 1h3v13h-3zM96 4h3v10h-3zM101 6h3v8h-3zM104 5h3v9h-3zM109 8h3v6h-3zM114 2h3v12h-3zM117 8h3v6h-3zM122 5h3v9h-3zM127 3h3v11h-3z'/%3E%3C/svg%3E");
+}
+@keyframes eq { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .eq b { animation: none; } }

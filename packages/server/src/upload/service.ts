@@ -35,6 +35,8 @@ export class UploadService {
   #known = false;
   #inFlight = new Map<string, number>();
   #fails = new Map<string, number>();
+  /** Files of the deck's folder Foundry is known to hold: name → the path it plays them by. */
+  #held = new Map<string, string>();
   #waiters = new Map<string, { resolve: (path: string) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>();
 
   constructor(private readonly d: UploadDeps) {}
@@ -65,6 +67,7 @@ export class UploadService {
     this.#client = client;
     this.#known = true;
     this.#fails.clear();
+    this.#held = new Map(Object.entries(files));
     const changed: Track[] = [];
     for (const t of this.d.repo.list()) {
       const row = this.d.repo.row(t.id);
@@ -85,6 +88,7 @@ export class UploadService {
     this.#inFlight.delete(key);
     const waiter = this.#waiters.get(key);
     if (waiter) { clearTimeout(waiter.timer); this.#waiters.delete(key); waiter.resolve(remotePath); }
+    if (key.startsWith('f:')) this.#held.set(key.slice(2), remotePath);
     if (key.startsWith('t:')) {
       const id = key.slice(2);
       this.#fails.delete(id);
@@ -126,11 +130,16 @@ export class UploadService {
     this.#emit();
   }
 
+  /** The path Foundry plays a file of the deck's folder by; null: it is not known to be there. */
+  held(name: string): string | null {
+    return this.#held.get(name) ?? null;
+  }
+
   /**
    * A loop clip of a long track must be in Foundry before the loop starts: upload it now and wait.
    * `rel` is its path inside the local copies' folder, e.g. "loops/<name>.ogg".
    */
-  ensureFile(rel: string): Promise<string> {
+  ensureFile(rel: string, waitMs = CLIP_WAIT_MS): Promise<string> {
     const client = this.#client;
     if (!client || !this.#known) return Promise.reject(new Error('Foundry не подключён'));
     const key = `f:${rel}`;
@@ -139,7 +148,7 @@ export class UploadService {
     const existing = this.#waiters.get(key);
     if (existing) clearTimeout(existing.timer);
     return new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => { this.#waiters.delete(key); this.#inFlight.delete(key); reject(new Error('Foundry не успел принять файл')); }, CLIP_WAIT_MS);
+      const timer = setTimeout(() => { this.#waiters.delete(key); this.#inFlight.delete(key); reject(new Error('Foundry не успел принять файл')); }, waitMs);
       this.#waiters.set(key, { resolve, reject, timer });
       const parts = rel.split('/');
       const name = parts.pop()!;
@@ -151,13 +160,18 @@ export class UploadService {
     });
   }
 
+  /** Foundry is there and has said what it holds: files can be sent to it. */
+  get ready() {
+    return !!this.#client && this.#known;
+  }
+
   get status(): UploadStatus {
     const waiting = this.#waiting();
     return {
       pending: waiting.length,
       active: [...this.#inFlight.keys()].filter((k) => k.startsWith('t:')).length,
       failed: [...this.#fails.values()].filter((n) => n >= MAX_FAILS).length,
-      ready: !!this.#client && this.#known,
+      ready: this.ready,
     };
   }
 

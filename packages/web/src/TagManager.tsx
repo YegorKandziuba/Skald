@@ -52,8 +52,8 @@ function CategorySelect({ value, onChange, label, className = '' }: { value: num
 function TagRow({ t, category }: { t: Tag; category: TagCategory | null }) {
   const pads = useStore((s) => s.board?.pads.filter((p) => p.type === 'tag_pool' && p.config.tags.includes(t.name)).length ?? 0);
   const remove = () => {
-    const inPads = pads ? ` ${tr`Он нужен пэдам (${pads}): выберите в них другой тег.`}` : '';
-    if (window.confirm(tr`Удалить тег «${t.name}»? Он снимется с ${`${t.count} ${plural(t.count, 'трека|треков|треков')}`}. Сами треки останутся.` + inPads)) api.deleteTag(t.id).catch(fail);
+    const inPads = pads ? ` ${tr`Этот тег используют пэды (${pads}). Выберите в них другой тег.`}` : '';
+    if (window.confirm(tr`Удалить тег «${t.name}»? Skald снимет его с ${`${t.count} ${plural(t.count, 'трека|треков|треков')}`}. Треки останутся.` + inPads)) api.deleteTag(t.id).catch(fail);
   };
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
@@ -97,7 +97,7 @@ export function TagManager({ onClose }: { onClose: () => void }) {
     api.orderCategories(ids).catch(fail);
   };
   const removeCategory = (c: TagCategory, count: number) => {
-    if (!count || window.confirm(tr`Удалить категорию «${c.name}»? Теги из неё (${count}) останутся, но без категории.`)) api.deleteCategory(c.id).catch(fail);
+    if (!count || window.confirm(tr`Удалить категорию «${c.name}»? Её теги (${count}) останутся без категории.`)) api.deleteCategory(c.id).catch(fail);
   };
 
   const searching = !!find.trim();
@@ -118,7 +118,7 @@ export function TagManager({ onClose }: { onClose: () => void }) {
         <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink" aria-label={tr('Закрыть')}><Icon name="close" /></button>
       </div>
       <div className="space-y-2.5 border-b border-line px-4 py-3">
-        <p className="text-xs leading-snug text-ink-3">{tr('Разложите теги по категориям, например «Сцена», «Настроение», «Звучание»: в фильтре и в меню трека они будут идти группами. Цвет тег берёт у категории, если не выбрать ему свой.')}</p>
+        <p className="text-xs leading-snug text-ink-3">{tr('Разложите теги по категориям. Примеры: «Сцена», «Настроение», «Звучание». Фильтр и меню трека показывают категории как группы. Тег без своего цвета берёт цвет категории.')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex min-w-0 flex-1 basis-56 items-center gap-2">
             <EmojiButton name={name} max={NAME_MAX} onName={(n) => { setName(n); requestAnimationFrame(() => nameField.current?.focus()); }} className="size-9" />
@@ -161,7 +161,7 @@ export function TagManager({ onClose }: { onClose: () => void }) {
                         <button type="button" disabled={i === categories.length - 1} onClick={() => move(i, 1)} aria-label={tr`Ниже: ${c.name}`} title={tr('Ниже')} className={small}><Icon name="back" className="size-3.5 -rotate-90" /></button>
                       </>
                     )}
-                    <button type="button" onClick={() => removeCategory(c, tags.filter((t) => t.categoryId === c.id).length)} aria-label={tr`Удалить категорию «${c.name}»`} title={tr('Удалить категорию; теги останутся')} className={`${small} hover:text-err`}><Icon name="close" className="size-3.5" /></button>
+                    <button type="button" onClick={() => removeCategory(c, tags.filter((t) => t.categoryId === c.id).length)} aria-label={tr`Удалить категорию «${c.name}»`} title={tr('Удалить категорию. Теги останутся')} className={`${small} hover:text-err`}><Icon name="close" className="size-3.5" /></button>
                   </>
                 ) : (
                   <h3 className="flex-1 px-1 text-sm font-semibold text-ink-3">{NO_CATEGORY} <span className="font-normal">· {list.length}</span></h3>
@@ -169,7 +169,7 @@ export function TagManager({ onClose }: { onClose: () => void }) {
               </div>
               {!shut && (list.length
                 ? <ul className="pl-7">{list.map((t) => <TagRow key={t.id} t={t} category={c} />)}</ul>
-                : <p className="px-12 py-1 text-xs text-ink-3">{tr('Пусто: создайте тег здесь или выберите эту категорию у готового тега.')}</p>)}
+                : <p className="px-12 py-1 text-xs text-ink-3">{tr('Категория пуста. Создайте тег здесь. Вы можете также выбрать эту категорию у готового тега.')}</p>)}
             </section>
           );
         })}

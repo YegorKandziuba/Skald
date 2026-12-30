@@ -35,6 +35,8 @@ interface State {
   undo: { notice: string; label: string; run: () => void } | null;
   /** The window "Update Skald" (desktop app). */
   updateOpen: boolean;
+  /** The track whose properties window was opened from outside the library (a layer's menu); null: none. */
+  infoTrackId: string | null;
   board: Board | null;
   reloadBoard: () => Promise<void>;
   playlists: Playlist[];
@@ -109,6 +111,7 @@ export const useStore = create<State>((set) => ({
   notice: null,
   undo: null,
   updateOpen: false,
+  infoTrackId: null,
   board: null,
   reloadBoard: async () => { set({ board: await api.board() }); },
   playlists: [],

@@ -21,8 +21,8 @@ export interface AddonFont {
 }
 
 /** The base themes a community theme is drawn over: the console's layout and controls come from them. */
-export type BaseTheme = 'classic' | 'studio' | 'fantasy';
-export const BASE_THEMES: readonly BaseTheme[] = ['classic', 'studio', 'fantasy'];
+export type BaseTheme = 'classic' | 'studio' | 'fantasy' | 'rift';
+export const BASE_THEMES: readonly BaseTheme[] = ['classic', 'studio', 'fantasy', 'rift'];
 
 /** The colours a theme may give in theme.json, and the CSS variables they set. */
 export const THEME_COLORS = {

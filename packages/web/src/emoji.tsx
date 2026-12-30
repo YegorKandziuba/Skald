@@ -91,7 +91,7 @@ function EmojiList({ now, onPick }: { now: string; onPick: (emoji: string) => vo
     </div>
   );
   const note = (text: string) => <p className="py-8 text-center text-sm text-ink-3">{text}</p>;
-  const waiting = () => note(failed ? tr('Не удалось загрузить список. Закройте окно и откройте снова.') : tr('Загрузка…'));
+  const waiting = () => note(failed ? tr('Skald не загрузил список. Закройте окно. Потом откройте его снова.') : tr('Загрузка…'));
   const tab = (picture: string, name: string, value: number | null) => {
     const on = !find.trim() && section === value;
     return (
@@ -109,7 +109,7 @@ function EmojiList({ now, onPick }: { now: string; onPick: (emoji: string) => vo
       </div>
       {/* A list of its own for every section: a new one starts from the top. */}
       <div key={find.trim() || String(section)} className="h-72 overflow-y-auto py-2 pr-1">
-        {find.trim() ? (!data ? waiting() : found.length ? grid(found, true) : note(tr('Ничего не нашлось. Попробуйте другое слово.')))
+        {find.trim() ? (!data ? waiting() : found.length ? grid(found, true) : note(tr('Ничего не найдено. Впишите другое слово.')))
           : section === null ? (
             <div className="space-y-3">
               {GAME.map(([title, list]) => (

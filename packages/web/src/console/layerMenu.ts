@@ -47,6 +47,7 @@ export function layerMenu(id: string): () => MenuEntry[] {
     entries.push(
       { divider: true },
       { label: tr('На пэд (открытая страница)'), disabled: !track, onClick: () => { if (track) void addToPad(track); } },
+      { label: p.kind === 'ambience' ? tr('Свойства и отрезок по кругу…') : tr('Свойства…'), disabled: !track, onClick: () => useStore.setState({ infoTrackId: p.trackId }) },
     );
     if (p.bus === 'environment' && ambience.length) {
       entries.push({
